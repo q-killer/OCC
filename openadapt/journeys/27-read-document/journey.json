@@ -1,0 +1,64 @@
+{
+  "id": "read-document",
+  "title": "Read a document",
+  "blurb": "Text, a labeled value, or a search in a PDF, Word, Excel, PowerPoint file, email or scan.",
+  "description": "Reads a document without changing it: PDF (scanned ones with Windows' OCR), Word, Excel, PowerPoint, CSV, HTML, .eml email, or a photo/scan. Shows its text; or, given a label like 'Invoice No', the value next to it; or every place a word appears. For checking a field against a document, filling forms, merging PDFs or converting, the agent uses tools\\office.ps1 directly.",
+  "keywords": [
+    "read",
+    "document",
+    "pdf",
+    "word",
+    "docx",
+    "excel",
+    "xlsx",
+    "powerpoint",
+    "pptx",
+    "text",
+    "scan",
+    "ocr",
+    "invoice",
+    "field",
+    "value",
+    "label",
+    "search",
+    "find",
+    "what",
+    "says"
+  ],
+  "risk": "read",
+  "summary": [
+    "Show what kind of document it is (pages, sheets, form fields)",
+    "Show its text, or the value next to the label, or where the word appears",
+    "Never changes the file"
+  ],
+  "params": [
+    {
+      "name": "file",
+      "description": "The document's full path",
+      "required": true,
+      "pattern": "^[^\\r\\n\"<>|*?]{3,400}$"
+    },
+    {
+      "name": "label",
+      "description": "Optional: a label whose value you want, e.g. Invoice No",
+      "required": false,
+      "pattern": "^[^\\r\\n\"]{1,120}$"
+    },
+    {
+      "name": "find",
+      "description": "Optional: a word or phrase to find",
+      "required": false,
+      "pattern": "^[^\\r\\n\"]{1,120}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "..\\tools\\read-doc.ps1",
+      "args": {
+        "File": "{param:file}",
+        "Label": "{param:label}",
+        "Find": "{param:find}"
+      }
+    }
+  ]
+}
