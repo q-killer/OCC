@@ -1,0 +1,48 @@
+{
+  "id": "assess-pc",
+  "title": "Assess this PC",
+  "blurb": "Hardware, security and update findings for this PC, with a report.",
+  "description": "Read-only health and setup check of THIS computer: hardware, disks, memory, network, security, updates, recent errors and startup programs, with prioritized findings and fixes. Use for 'check this PC', 'why is it slow', 'what's wrong with this computer', 'inventory this machine'. Nothing is changed and nothing leaves the PC.",
+  "keywords": [
+    "assess",
+    "check",
+    "health",
+    "slow",
+    "diagnose",
+    "inventory",
+    "computer",
+    "pc",
+    "laptop",
+    "problem",
+    "troubleshoot",
+    "wrong",
+    "audit",
+    "hardware"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "risk": "read",
+  "summary": [
+    "Collect facts about this PC (read-only, no admin needed)",
+    "Flag clear problems with fixed rules (disk space, drive health, antivirus, updates, ...)",
+    "Have the local model add observations - each must name the facts it rests on",
+    "Show findings and save a report page in logs\\assess"
+  ],
+  "params": [
+    {
+      "name": "focus",
+      "description": "What the user is worried about, in their own words (e.g. 'slow when opening Outlook', 'wifi drops'). Blank for a general check.",
+      "required": false,
+      "pattern": "^[^\"\\r\\n]{0,120}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\assess.ps1",
+      "args": {
+        "Focus": "{param:focus}"
+      }
+    }
+  ]
+}
