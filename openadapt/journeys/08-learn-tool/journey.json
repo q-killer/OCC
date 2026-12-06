@@ -1,0 +1,54 @@
+{
+  "id": "learn-tool",
+  "title": "Learn a new command-line tool",
+  "audience": "technician",
+  "description": "Teaches Cruise Control to use a command-line program it has never seen (e.g. rea, ffmpeg, git): reads the program's own help, drafts a task card with the exact command and risk level for the job you describe, lets you review and edit it, and saves it as a new task with test requests. Use when the user says learn, add, or teach a tool, program or command.",
+  "keywords": [
+    "learn",
+    "tool",
+    "program",
+    "command",
+    "cli",
+    "add",
+    "new",
+    "teach",
+    "use",
+    "install"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Read the program's help text (and a README next to it, if any)",
+    "Have the local model draft a task card for the job you describe",
+    "Flag options not found in the help and raise the risk for words like flash, erase or delete",
+    "Show you the card to approve or edit, then save it with test requests"
+  ],
+  "params": [
+    {
+      "name": "tool",
+      "description": "The program's name or full path, exactly as typed on a command line (e.g. rea, C:\\tools\\ffmpeg.exe)",
+      "required": true,
+      "pattern": "^[^\"<>|\\r\\n]{1,260}$"
+    },
+    {
+      "name": "task",
+      "description": "What the user wants to use it for, in their words",
+      "required": true,
+      "pattern": "^[^\"\\r\\n]{3,200}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\learn-tool.ps1",
+      "args": {
+        "Tool": "{param:tool}",
+        "Task": "{param:task}"
+      }
+    }
+  ],
+  "tier": "heavy",
+  "examples": [
+    "figure out how to use ffmpeg to shrink video files",
+    "read the help for the nmap command and make a task for it",
+    "teach yourself the 7z command line program"
+  ]
+}
