@@ -17,7 +17,7 @@ param([switch]$Make, [switch]$Verify, [string]$Version = '', [string]$Kit = (Spl
 $ErrorActionPreference = 'Stop'
 $ManifestPath = Join-Path $Kit 'MANIFEST.txt'
 $Shipped = '^(assets|openadapt|tools)/|^[^/]+$'                         # top-level files and these folders
-$Runtime = '(^|/)(__pycache__|logs|python|home|browsers|bin|venv|\.venv|site-packages|node_modules|cache|work|openadapt-demo|results|closeouts)(/|$)'
+$Runtime = '(^|/)(__pycache__|logs|python|home|browsers|bin|venv|\.venv|site-packages|node_modules|cache|work|openadapt-demo|results|closeouts|_backup)(/|$)'
 $ScriptExt = '\.(ps1|psm1|bat|cmd|py|sh|command|js|html|vbs)$'
 $Editable = @('openadapt/settings.json', 'openadapt/agent/soul.md')     # meant to be changed by the owner: reported, not a failure
 
