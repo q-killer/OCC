@@ -31,6 +31,7 @@ REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyp
 RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|book|reserve|'
                    r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
                    r'post|share|approve|reject|accept|agree)\b', re.I)
+ONE_TIME = re.compile(r'one-time|verification code|security code|\b(2fa|mfa|otp|pin|cvv|cvc)\b|authenticat|card ?number|expiration|expiry', re.I)
 SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b|card ?number|\bcvv\b|\bcvc\b|security code|expiration', re.I)
 RISKY_KEYS = re.compile(r'^(delete|del|shift\+delete|shift\+del|alt\+f4|ctrl\+shift\+delete)$', re.I)
 WIN = os.name == 'nt'
@@ -246,7 +247,7 @@ class NoModel:
 
 
 ACTION_NAMES = ['shell', 'python', 'write_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
-                'scroll', 'open_app', 'switch_to', 'wait', 'ask_user', 'remember', 'done', 'give_up']
+                'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'ask_user', 'remember', 'done', 'give_up']
 # What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
 # thoughts, after everything that matters (parse_reply then still uses it), never in the middle of a command.
 DECIDE = {'type': 'object', 'required': ['action', 'text', 'target', 'path', 'task', 'params', 'choices', 'enter', 'risk', 'thinking'],
@@ -278,6 +279,9 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
   open_app     text = the program's name as in the Start menu (or a file, folder or web address to open).
   switch_to    text = (part of) an open window's title, from the look's list of open windows.
   wait         text = seconds (1-60).
+  sign_in      text = a saved sign-in's name (SAVED SIGN-INS, when there are any); target = its user-name or password
+               box; enter = press Enter after. The kit fills it in (you never see the password), and only on the site
+               or program it was saved for. One-time codes and card details: ask_user.
   ask_user     text = one short question; choices = 2-5 likely answers, or [].
   remember     text = a fact worth keeping for next time (where something is, what the person prefers).
   done         text = the final answer for the person, with the real details you found.
@@ -646,6 +650,9 @@ class Agent:
                          (('CAVEATS (from the person who recorded it):\n' + '\n'.join(f'  - {c}' for c in j.get('caveats') or []) + '\n') if j.get('caveats') else '') +
                          f'{self.macro_note}\nFinish the job from the step it stopped at: look at the screen, do that step your own way, then '
                          'the steps after it (use the same values). Say done when the whole task is finished.')
+        if getattr(self, 'logins', None):
+            parts.append('SAVED SIGN-INS (fill them in with sign_in; never type a password yourself):\n' + '\n'.join(
+                f'  {l["name"]}: for {", ".join(l.get("where") or [])}' + (f' (user {l["user"]})' if l.get('user') else '') for l in self.logins))
         notes = load_notes(self.a.task)
         if notes: parts.append('NOTES FROM EARLIER RUNS:\n' + '\n'.join(f'  - {n}' for n in notes))
         if self.log:
@@ -682,6 +689,8 @@ class Agent:
         except Exception:
             h.close(); raise
         self.hands = h
+        try: self.logins = (await asyncio.to_thread(h.call, 'logins', 30) or {}).get('logins') or []   # names and places, no passwords
+        except Exception: self.logins = []
 
     async def hcall(self, cmd, timeout=60, **args):
         await self.ensure_hands()
@@ -966,6 +975,12 @@ class Agent:
             io.emit('fail', 'Not done: a menu is open, and typing into it would press its shortcuts')
             return ('NOT done: a menu is dropped down, so typed letters would trigger its menu commands. Click the menu item '
                     'you want, or press escape to close the menu, then click the text box before typing.')
+        if act == 'type' and el and SECRET.search(f'{el["name"]} {el["group"]}') and getattr(self, 'logins', None) \
+                and not ONE_TIME.search(f'{el["name"]} {el["group"]}'):
+            return ('NOT typed: this is a password box. Use sign_in with one of the saved sign-ins ('
+                    + ', '.join(l['name'] for l in self.logins) + f') and target {tgt}; if none is for this site, ask_user.')
+        if act == 'sign_in':
+            return await self.sign_in(n, text, el, tgt, dec)
         if act == 'type' and el and SECRET.search(f'{el["name"]} {el["group"]}'):
             ans = io.ask('ask', f'This looks like a password or code field ("{el["name"][:50]}"). Please click it and type it yourself, then answer "done".', ['done'])
             return 'the person typed it themselves' if ans is not None else ('gave_up', 'A password is needed and nobody answered.')
@@ -1063,6 +1078,37 @@ class Agent:
                     'this very window, only read it: don\'t type in it, save it or close it.\n' + seen)
         return 'done.\n' + seen
 
+    async def sign_in(self, n, text, el, tgt, dec):
+        io = self.io
+        name, _, want = (text or '').strip().partition(':')
+        if not el: return f'sign_in needs target = the number of the user-name or password box in the latest look (there is no element {tgt})'
+        label = f'{el["name"]} {el["group"]}'
+        if ONE_TIME.search(label):
+            ans = io.ask('ask', f'This box wants a code or card details ("{el["name"][:50]}"). Please type it yourself, then answer "done".', ['done'])
+            return 'the person typed it themselves' if ans is not None else ('gave_up', 'A code is needed and nobody answered.')
+        login = next((l for l in getattr(self, 'logins', None) or [] if l['name'].lower() == name.strip().lower()), None)
+        if not login:
+            return (f'there is no saved sign-in called "{name}". Saved: ' + (', '.join(l['name'] for l in self.logins) if getattr(self, 'logins', None) else 'none')
+                    + '. ask_user to type it, or to save one with tools\\logins.bat.')
+        field = want.strip().lower() if want.strip().lower() in ('user', 'password') else ('password' if SECRET.search(label) else 'user')
+        what = f'fill in the {"password" if field == "password" else "user name"} of the saved sign-in "{login["name"]}" into {el["ctrl"]} "{el["name"][:60]}"'
+        if login.get('ask'):
+            verdict, extra = self.approve(what, 'it uses your saved sign-in', f'sign_in|{login["name"]}|{field}')
+            if verdict == 'no': io.emit('fail', f'Not done: {extra}'); return f'NOT done: {extra}. Ask the person to sign in themselves.'
+            if verdict == 'instead': return f'NOT done; the person says instead: {extra}'
+        if io.stopped(): return ('stopped', 'Stopped by you.')
+        io.emit('act', what, action='sign_in')
+        try:
+            r = await self.hcall('type_login', 60, name=login['name'], field=field, x=el['x'], y=el['y'], enter=bool(dec.get('enter')))
+        except Exception as e:
+            io.emit('fail', str(e))
+            return (f'NOT filled in: {e} Do not type it, paste it or look for it any other way. If this is the right site, '
+                    'ask_user to sign in themselves.')
+        io.emit('ok', f'filled in ({r.get("how")}, {r.get("place")})')
+        self.steps.append({'action': 'sign_in', 'name': login['name'], 'field': field, 'target': f'{el["ctrl"]} "{el["name"][:60]}"', 'enter': bool(dec.get('enter'))})
+        await self.settle()
+        return f'filled in the {field}.\n' + await self.look()
+
     def finish(self, outcome, text):
         self.outcome, self.answer = outcome, text
         kind = {'done': 'done', 'stopped': 'stopped'}.get(outcome, 'gave_up')
@@ -1088,7 +1134,7 @@ def describe(dec, el=None, task=None):
     return {'click': f'click {what}', 'double_click': f'double-click {what}', 'right_click': f'right-click {what}',
             'type': f'type "{short}"' + (f' into {what}' if what else '') + (' and press Enter' if dec.get('enter') else ''),
             'key': f'press {short}', 'scroll': f'scroll {short or "down"} {what}', 'open_app': f'open {short}', 'switch_to': f'switch to "{short}"',
-            'look': 'look at the screen', 'wait': f'wait {short}s'}.get(act, f'{act} {short}')
+            'look': 'look at the screen', 'wait': f'wait {short}s', 'sign_in': f'fill in the saved sign-in "{short}"' + (f' into {what}' if what else '')}.get(act, f'{act} {short}')
 
 
 # ---- notes and learned tasks ---------------------------------------------------------------------------------------
