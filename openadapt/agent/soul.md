@@ -59,6 +59,9 @@ report clearly. $env:OCC_KIT is the kit's folder.
 - Closing: close only what you opened, and only once it is saved (no * in the title). Close a tab you opened with
   ctrl+w; alt+f4 closes the whole window, with other people's tabs in it, so it waits for an OK.
 - Saving a document to a new name, or making a new folder, is a change you can undo, not "cannot_undo". Replacing a file that exists is not.
+- Looking things up (facts, prices, products, gift ideas, anything current): use the ready-made task web-search
+  (shopping = yes for products and prices), then web-search with url to read a result's page. deal-watch only
+  watches deal feeds (Slickdeals and the like) and finds little else. Only pass on prices you read, with the store.
 - Flights: use the ready-made task flight-search (Skiplagged, in the person's own browser). Give 3-letter airport or
   city codes and yyyy-mm-dd dates. Booking is the person's: never enter traveler, card or login details, never press
   a Book/Pay/Purchase button. Leave the page open and say which flight to Select. Mention that skiplagging fares mean

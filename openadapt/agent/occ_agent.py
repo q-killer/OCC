@@ -598,6 +598,10 @@ class Agent:
             with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: self.macro_j = json.load(f)
             with open(os.path.join(a.macro, 'macro.json'), encoding='utf-8-sig') as f: self.macro = json.load(f)
         self.tasks = []
+        self.wrote = set()          # files this run created: rewriting them is not overwriting someone's file
+        self.seen = []              # what the tools returned in this run
+        self.pressed = set()        # (window, button) of send/pay/submit buttons already pressed: never twice
+        self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
         if a.tasks:
             try:
                 with open(a.tasks, encoding='utf-8-sig') as f: self.tasks = json.load(f)
@@ -793,7 +797,7 @@ class Agent:
             if why == 'it can overwrite a file':
                 # Writing a brand-new file loses nothing. Only when every file it names is spelled out and none exists yet.
                 named = held_paths(act, text)
-                there = [f for f in named if os.path.isfile(f)]
+                there = [f for f in named if os.path.isfile(f) and os.path.abspath(f).lower() not in self.wrote]   # its own files are its to redo
                 if named and not there:
                     rules = CANT_UNDO_PS if act == 'shell' else CANT_UNDO_PY      # anything else in it still counts
                     why = next((w for rx, w in rules if w != 'it can overwrite a file' and re.search(rx, text, re.I)), '')
@@ -805,7 +809,8 @@ class Agent:
             return f'"{task.get("title", task["id"])}" ' + ('cannot be undone' if task.get('risk') == 'irreversible' else 'changes something')
         if act == 'write_file':
             p = self.path(path)
-            if os.path.exists(p) and not os.path.abspath(p).startswith(os.path.abspath(self.work)): return 'it overwrites an existing file'
+            if os.path.exists(p) and not os.path.abspath(p).startswith(os.path.abspath(self.work)) \
+                    and os.path.abspath(p).lower() not in self.wrote: return 'it overwrites an existing file'
         closing = (act in ('click', 'double_click') and el and re.match(r'\s*close\b', el.get('name', ''), re.I)) or \
                   (act == 'key' and re.fullmatch(r'\s*(alt\+f4|ctrl\+w|ctrl\+f4)\s*', text, re.I))
         if closing and win and win not in getattr(self, 'own_titles', set()):
@@ -881,7 +886,8 @@ class Agent:
             lm = self.m.last
             io.emit('think', (dec.get('thinking') or '').strip()[:400] or '(no reason given)', secs=lm.get('secs'),
                     tokens=lm.get('answer_tokens'), prompt_tokens=lm.get('prompt_tokens'), model=self.m.name)
-            key = (act, tgt, text, dec.get('task'), dec.get('path'))
+            key = (act, tgt, text, dec.get('task'), dec.get('path'),          # the same step means the same settings too
+                   json.dumps(sorted((str(x.get('name')), str(x.get('value'))) for x in dec.get('params') or [] if isinstance(x, dict))))
             repeats = repeats + 1 if key == last_key else 0
             last_key = key
             if repeats == 2:
@@ -898,6 +904,7 @@ class Agent:
                 io.emit('error', f'{act} failed: {e}', trace=traceback.format_exc()[-2000:])
                 res = f'FAILED: {e}'
             if isinstance(res, tuple): return self.finish(*res)
+            self.seen.append(res)                       # everything it has read, to check prices against
             entry = {'n': n, 'do': describe(dec), 'result': res}
             if res.startswith('SCREEN NOW') or '\nSCREEN NOW' in res: entry['screen'] = self.look_n
             self.log.append(entry)
@@ -948,6 +955,8 @@ class Agent:
         if act in ('type', 'scroll') and tgt and not el:
             return f'there is no element {tgt} in the latest look'
         if act == 'done':
+            bad = self.unread_prices(text)
+            if bad: return self.unread_note(bad, 'answer')
             io.emit('done', text); return ('done', text)
         if act == 'give_up':
             return ('gave_up', text or 'It gave up without saying why.')
@@ -1008,19 +1017,31 @@ class Agent:
 
         io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file') else '')
         if act in ('shell', 'python'):
+            fresh = [f for f in held_paths(act, text) if not os.path.exists(f)]
+            if re.search(r'invoke-webrequest|invoke-restmethod|\biwr\b|\bcurl\b|urllib|requests\.get|http[s]?://', text, re.I): self.looked_up = True
             code, out = run_shell(text, io, self.work, n) if act == 'shell' else run_python(text, io, self.work, n)
             if io.stopped(): return ('stopped', 'Stopped by you (the command was ended).')
             self.steps.append({'action': act, 'text': text})
             io.emit('ok' if code == 0 else 'fail', f'finished (exit {code})' if code == 0 else f'exit code {code}' + (' - there were errors' if code == 1 else ''), exit=code)
+            self.wrote.update(os.path.abspath(f).lower() for f in fresh if os.path.isfile(f))   # files this run made
             named = [f for f in sorted(held_paths(act, text)) if os.path.isfile(f)]
             files = ''.join(f'\nfile now: {f} ({os.path.getsize(f)} bytes, changed {time.strftime("%H:%M:%S", time.localtime(os.path.getmtime(f)))})'
                             for f in named[:10])          # so it can see a write worked without writing it again
-            return f'exit {code}\n' + (out.strip()[-6000:] or '(no output)') + files
+            return f'exit {code}\n' + clip(out) + files
         if act == 'write_file':
             p = self.path(dec.get('path') or '')
             if not (dec.get('path') or '').strip(): return 'write_file needs a path'
+            t = text.strip()
+            if not t or (len(t) < 300 and '\n' not in t and (os.path.abspath(t).lower() == os.path.abspath(p).lower()
+                                                              or re.fullmatch(r'[A-Za-z]:\\\S.*|\S*[\\/]\S+\.\w{1,5}', t))):
+                return ('NOT written: text must be the whole content of the file, and you gave ' + ('nothing' if not t else 'a file path')
+                        + '. Put the complete content in text and the path in path.')
+            bad = self.unread_prices(text)
+            if bad: return self.unread_note(bad, 'file')
+            existed = os.path.exists(p)
             os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f: f.write(text)
+            if not existed: self.wrote.add(os.path.abspath(p).lower())
             self.steps.append({'action': act, 'path': p}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
             return f'wrote {p}'
         if act == 'use_task' and task.get('macro'):
@@ -1036,14 +1057,24 @@ class Agent:
                     'Look at the screen and do that step and the ones after it yourself.')
         if act == 'use_task':
             params = {str(x.get('name', '')): str(x.get('value', '')) for x in dec.get('params') or [] if x.get('name')}
+            if re.search(r'web-search|deal|flight|price|site-check|page-watch', task.get('id', '')): self.looked_up = True
             code, out = run_task(task, params, io, self.work)
             if io.stopped(): return ('stopped', 'Stopped by you (the task was ended).')
             self.steps.append({'action': act, 'task': task['id'], 'params': params})
             ok = code == 0 and not re.search(r'Result:\s*(fail|error)|cancelled|stopped before', out, re.I)
             io.emit('ok' if ok else 'fail', f'task {task["id"]} ' + ('finished' if ok else f'had a problem (exit {code})'), exit=code)
-            return f'exit {code}\n' + (out.strip()[-6000:] or '(no output)')
+            # the plan header (task, steps, trust) is for people; the agent needs what the task found, first
+            if re.match(r'\s*PLAN\b', out or ''): out = re.sub(r'^.*?\n[ \t]*> [^\n]*\n', '', out, count=1, flags=re.S)
+            return f'exit {code}\n' + clip(out)
 
         # screen actions
+        if act in ('click', 'double_click') and el and re.search(r'^\s*(send|submit|pay|place order|buy|purchase|book|post|publish|transfer)\b', el.get('name', ''), re.I):
+            once = (getattr(self, 'front_title', ''), el['name'].strip().lower())
+            if once in self.pressed:
+                io.emit('fail', f'refused: "{el["name"][:40]}" was already pressed in this window')
+                return (f'NOT clicked: you already pressed "{el["name"][:40]}" in this window in this run. Pressing it again can do it twice '
+                        '(a second email, a second order). Check what happened instead (look; for email, the Sent folder), then go on.')
+            self.pressed.add(once)
         try:
             if act in ('click', 'double_click', 'right_click'):
                 await self.hcall('click', x=el['x'], y=el['y'], button='right' if act == 'right_click' else 'left', clicks=2 if act == 'double_click' else 1)
@@ -1061,6 +1092,7 @@ class Agent:
                 if el: a.update({'x': el['x'], 'y': el['y']})
                 await self.hcall('scroll', **a)
             elif act == 'open_app':
+                self.pressed.clear()        # something new is opened (a new compose, a new order): its buttons are new
                 r = await self.hcall('open', name=text); io.emit('ok', r.get('how', 'opened'))
                 self.owning = True                              # windows in front from here on are this run's own...
             elif act == 'switch_to':
@@ -1077,6 +1109,26 @@ class Agent:
             seen = ('Note: this window was already open before this run (it is the person\'s). Unless the request is about '
                     'this very window, only read it: don\'t type in it, save it or close it.\n' + seen)
         return 'done.\n' + seen
+
+    PRICE = re.compile(r'\$\s?(\d{1,3}(?:,\d{3})*|\d+)(\.\d{1,2})?')
+
+    def unread_prices(self, text):
+        """Prices in text that appear nowhere in what this run read (or the request), when it looked things up online.
+        A made-up price is the worst thing it can hand someone, so these are refused."""
+        if not self.looked_up: return []
+        def norm(m): return f'{float(m.group(1).replace(",", "") + (m.group(2) or "")):.2f}'
+        seen = {norm(m) for t in self.seen + [self.a.task] for m in self.PRICE.finditer(str(t))}
+        out = []
+        for m in self.PRICE.finditer(text or ''):
+            v = norm(m)
+            if v not in seen and m.group(0) not in out: out.append(m.group(0))
+        return out
+
+    def unread_note(self, bad, what):
+        self.io.emit('fail', f'refused: prices it never read ({", ".join(bad[:6])})')
+        return (f'NOT accepted: this {what} has prices that are in nothing you read in this run: {", ".join(bad[:10])}. '
+                'Never make up a product or a price. Use only products and prices exactly as a page or search showed them '
+                '(search again if you need to), or leave that item out.')
 
     async def sign_in(self, n, text, el, tgt, dec):
         io = self.io
@@ -1120,6 +1172,14 @@ class Agent:
         self.io.emit('end', text, outcome=outcome, steps=len(self.steps), can_save=bool(outcome == 'done' and self.steps and not self.a.learned and not self.macro))
         return outcome
 
+
+def clip(out, head=2400, tail=2000):
+    """Long output: keep the start and the end, and say what was cut and how to read it (it used to keep only the end)."""
+    out = (out or '').strip()
+    if len(out) <= head + tail + 200: return out or '(no output)'
+    cut = out[head:-tail]
+    return (out[:head] + f'\n... ({cut.count(chr(10)) + 1} lines / {len(cut)} characters in the middle not shown. To read a long file, '
+            'read it in parts: Get-Content <file> | Select-Object -Skip <n> -First 80, or Select-String for the lines you need) ...\n' + out[-tail:])
 
 def describe(dec, el=None, task=None):
     act, text = dec.get('action'), str(dec.get('text') or '')
