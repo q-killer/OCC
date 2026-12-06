@@ -1,0 +1,39 @@
+{
+  "id": "mouse-check",
+  "title": "Find out why the mouse misclicks",
+  "blurb": "Mouse drivers, mouse software and the Windows settings that break clicks and drags.",
+  "description": "Read-only, no admin: lists the connected mice and their drivers (and who made them), mouse software installed or running (Razer Synapse, X-Mouse Button Control, AutoHotkey, debounce tools, the kit's Click Steady), and the Windows settings that affect clicking and dragging: ClickLock, double-click speed and area, drag threshold, swapped buttons, pointer precision. Saves logs\\mouse-check.txt. For a worn switch (double-clicks, drags that drop) the fix is tools\\click-steady.bat, which the person runs.",
+  "keywords": [
+    "mouse",
+    "click",
+    "clicks",
+    "double",
+    "double-click",
+    "drag",
+    "dragging",
+    "misclick",
+    "misclicking",
+    "ghost",
+    "razer",
+    "naga",
+    "logitech",
+    "button",
+    "switch",
+    "clicklock",
+    "drops"
+  ],
+  "risk": "read",
+  "summary": [
+    "List connected mice and keyboards and their drivers",
+    "List mouse software installed, running or starting with Windows",
+    "Read ClickLock, double-click and drag settings",
+    "Save logs\\mouse-check.txt"
+  ],
+  "params": [],
+  "commands": [
+    {
+      "ps": "..\\tools\\mouse-check.ps1",
+      "args": {}
+    }
+  ]
+}
