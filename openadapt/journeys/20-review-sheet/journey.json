@@ -1,0 +1,48 @@
+{
+  "id": "review-sheet",
+  "title": "Review a spreadsheet",
+  "blurb": "Finds the mistakes in a spreadsheet and explains them, with cell addresses.",
+  "description": "Reviews an Excel or CSV spreadsheet, or a Google Sheet or SharePoint link (one anyone with the link can open): formula errors, numbers typed over formulas, totals that don't add up, numbers stored as text, duplicates, blanks, outliers, odd dates. Writes a plain review with cell addresses and questions to ask, plus a highlighted copy. Read-only: never changes the original. Use for 'review this spreadsheet', 'check my budget sheet', 'is anything wrong in the Q3 numbers', 'look over this Google Sheet'.",
+  "keywords": [
+    "spreadsheet",
+    "excel",
+    "xlsx",
+    "csv",
+    "sheet",
+    "workbook",
+    "review",
+    "check",
+    "totals",
+    "google sheets",
+    "budget",
+    "numbers"
+  ],
+  "risk": "read",
+  "summary": [
+    "Open the spreadsheet (a file, the newest one in Downloads, or a shared link)",
+    "Code checks every cell: errors, overwritten formulas, totals, text numbers, duplicates, blanks, outliers",
+    "The model explains what matters; anything it says about a cell the checks didn't flag is removed",
+    "Save a review page and a copy with each problem highlighted; the original is untouched"
+  ],
+  "params": [
+    {
+      "name": "file",
+      "description": "The spreadsheet's file path or web link, exactly as the user wrote it (blank = newest spreadsheet in Downloads)",
+      "required": false
+    },
+    {
+      "name": "question",
+      "description": "Anything specific the user wants checked, in their words (blank if none)",
+      "required": false
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\review-sheet.ps1",
+      "args": {
+        "File": "{param:file}",
+        "Question": "{param:question}"
+      }
+    }
+  ]
+}
