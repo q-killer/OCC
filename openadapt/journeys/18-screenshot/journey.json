@@ -1,0 +1,19 @@
+{
+  "id": "screenshot",
+  "title": "Look at a screenshot",
+  "blurb": "Explains an error, reads a serial number or checks a screen, from a screenshot.",
+  "description": "Looks at a screenshot (the picture on the clipboard, a saved image file, or the whole screen right now) and answers a question about it: what an error means and how to fix it, what to click next, read a serial number, model, license key or settings, check a form. The picture stays on this computer. Use for 'what does this error mean', 'look at my screen', 'read this screenshot', 'what's on this picture'.",
+  "keywords": ["screenshot", "screen", "picture", "error", "look", "read", "image", "photo", "dialog", "what"],
+  "risk": "read",
+  "summary": [
+    "Take the picture from the clipboard (Win+Shift+S first), a file you name, or the screen right now",
+    "Ask a model that can see pictures your question",
+    "Show the answer and keep it with the picture"
+  ],
+  "params": [
+    { "name": "question", "description": "What the user wants to know about the picture, in their words (blank = explain what it shows and any error)", "required": false, "pattern": "^[^\\r\\n]{0,300}$" },
+    { "name": "file", "description": "Path of a picture file, only if the user names one (blank = the clipboard)", "required": false, "pattern": "^[^\"\\r\\n<>|?*]{0,260}$" },
+    { "name": "capture", "description": "'now' only if the user asks to take a screenshot of the screen now; otherwise blank", "required": false, "pattern": "^(now|no)?$" }
+  ],
+  "commands": [ { "ps": "skills\\screenshot.ps1", "args": { "Question": "{param:question}", "File": "{param:file}", "Capture": "{param:capture}" } } ]
+}
