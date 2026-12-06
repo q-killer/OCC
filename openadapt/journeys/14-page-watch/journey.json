@@ -1,0 +1,47 @@
+{
+  "id": "page-watch",
+  "title": "Tell me when a web page changes",
+  "blurb": "Get a notice when a web page changes.",
+  "description": "Checks a public web page (status page, notices, bid board, price page, PDF) against last time and sends a notice when it changes, or when a given phrase appears or disappears. Read-only; schedule it to check regularly. Not for pages behind a sign-in.",
+  "keywords": [
+    "page",
+    "changes",
+    "changed",
+    "monitor",
+    "status",
+    "notify",
+    "appears",
+    "watch",
+    "website",
+    "update"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read the page (with changedetection.io when installed), ignoring clocks and 'minutes ago'",
+    "Compare with last time, or check whether your phrase is on it",
+    "Send a notice when something changed"
+  ],
+  "params": [
+    {
+      "name": "url",
+      "description": "The page's web address, exactly as the user wrote it (may include a port, or an intranet name with http://)",
+      "required": true,
+      "pattern": "^(https?://[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*|([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}|\\d{1,3}(\\.\\d{1,3}){3})(:\\d{1,5})?(/\\S*)?$"
+    },
+    {
+      "name": "contains",
+      "description": "Only if the user names a word or phrase to look for (e.g. 'outage'); blank otherwise",
+      "required": false,
+      "pattern": "^[^\"\\r\\n]{0,80}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\page-watch.ps1",
+      "args": {
+        "Url": "{param:url}",
+        "Contains": "{param:contains}"
+      }
+    }
+  ]
+}
