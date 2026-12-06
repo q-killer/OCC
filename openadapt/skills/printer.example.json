@@ -1,0 +1,14 @@
+{
+  "_about": "Copy to printer.json and fill in. Paths can be absolute. Leave out what you don't have.",
+  "openscad": "Q:\\fieldkit\\tools\\openscad\\openscad.exe",
+  "slicer": "C:\\Program Files\\Prusa3D\\PrusaSlicer\\prusa-slicer-console.exe",
+  "slicer_profile": "Q:\\fieldkit\\tools\\slicer\\my-printer-PLA.ini",
+  "_slice_args_note": "Default arguments suit PrusaSlicer. For another slicer, give its command line with {profile} {gcode} {stl} placeholders.",
+  "slice_args": ["--export-gcode", "--load", "{profile}", "--output", "{gcode}", "{stl}"],
+  "auto_slice": false,
+  "printer": {
+    "type": "octoprint",
+    "host": "192.168.1.50",
+    "api_key": "paste-your-OctoPrint-API-key"
+  }
+}

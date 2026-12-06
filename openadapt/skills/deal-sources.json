@@ -1,0 +1,35 @@
+{
+  "_how": "Each source is an RSS feed. {q} in a url is replaced by the search words; feeds without {q} are category feeds that get filtered locally. Set enabled to false to turn one off. Add any deal site that offers an RSS link (check its robots.txt and terms first). Feeds are cached for 60 minutes and fetched at most once per hour each.",
+  "sources": [
+    {
+      "name": "Slickdeals",
+      "url": "https://slickdeals.net/newsearch.php?rss=1&q={q}&searcharea=deals&searchin=first&isUserSearch=1&sort=newest",
+      "enabled": true,
+      "note": "Search feed. Slickdeals' robots.txt disallows /newsearch.php?*rss=* for crawlers: personal, low-frequency use only; don't deploy to clients."
+    },
+    {
+      "name": "DealNews Computers",
+      "url": "https://www.dealnews.com/c39/Computers/?rss=1",
+      "enabled": true,
+      "note": "DealNews publishes RSS for use in readers. Its terms: attribute DealNews if you show the content publicly, and don't use it in a public browser extension. robots.txt asks for a 2-second crawl delay."
+    },
+    {
+      "name": "DealNews Electronics",
+      "url": "https://www.dealnews.com/c142/Electronics/?rss=1",
+      "enabled": true,
+      "note": "See DealNews Computers."
+    },
+    {
+      "name": "DealNews Home & Garden",
+      "url": "https://www.dealnews.com/c196/Home-Garden/?rss=1",
+      "enabled": true,
+      "note": "See DealNews Computers. Bird feeders and similar land here."
+    },
+    {
+      "name": "My DealNews alert",
+      "url": "",
+      "enabled": false,
+      "note": "Best DealNews option: create a keyword alert on dealnews.com, choose RSS delivery, paste its feed URL here and set enabled to true."
+    }
+  ]
+}
