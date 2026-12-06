@@ -1,0 +1,46 @@
+{
+  "id": "activity-report",
+  "title": "Make an activity report for IT or my manager",
+  "blurb": "Who did what, when and how - for IT, a manager or an audit.",
+  "description": "A record of every task Open Cruise Control ran or was asked to run: when, computer, user, task, how it was started (typed, page, message, schedule), outcome, values the person corrected, and the values used (hidden by default). Saves CSV and HTML. Read-only. Use for 'audit log', 'activity report', 'what has it done this month', 'compliance'.",
+  "keywords": [
+    "activity",
+    "audit",
+    "report",
+    "log",
+    "compliance",
+    "history",
+    "record",
+    "month",
+    "it"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read the run log for the period",
+    "List each run with who, where, how it was started and the outcome",
+    "Save it as a spreadsheet (CSV) and a page to read or print"
+  ],
+  "params": [
+    {
+      "name": "days",
+      "description": "How many days back (blank = 30)",
+      "required": false,
+      "pattern": "^\\d{1,4}$"
+    },
+    {
+      "name": "redact",
+      "description": "'no' only if the user asks to include the actual values; otherwise blank (values hidden)",
+      "required": false,
+      "pattern": "^(yes|no)$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\activity-report.ps1",
+      "args": {
+        "Days": "{param:days}",
+        "Redact": "{param:redact}"
+      }
+    }
+  ]
+}
