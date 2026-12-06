@@ -1,0 +1,62 @@
+{
+  "id": "deal-subscriptions",
+  "title": "Check whether deals need a subscription",
+  "blurb": "Checks whether the cheapest deals need a paid subscription.",
+  "description": "For the cheapest deal results (reposts of the same product merged) for a product (optionally under a price), reads each deal page and reports whether the product's smart/AI features need a paid subscription, with a quoted phrase as evidence. Read-only.",
+  "keywords": [
+    "subscription",
+    "monthly",
+    "fee",
+    "plan",
+    "trial",
+    "cloud",
+    "paywall",
+    "deal",
+    "deals",
+    "top",
+    "cheapest",
+    "check"
+  ],
+  "risk": "read",
+  "summary": [
+    "Use the latest Slickdeals results for the product (fetching them first if needed)",
+    "Open the cheapest few deal posts, pausing a few seconds between each",
+    "Find what each post says about subscriptions, plans or trials",
+    "Report yes / no / trial / unclear, with the quoted phrase it is based on"
+  ],
+  "params": [
+    {
+      "name": "query",
+      "description": "Product to check (e.g. bird feeder camera)",
+      "required": true,
+      "pattern": "^[A-Za-z0-9 .'&+-]{2,60}$"
+    },
+    {
+      "name": "max_price",
+      "description": "Highest price in dollars (blank = no limit)",
+      "required": false,
+      "pattern": "^\\d{1,5}(\\.\\d{1,2})?$"
+    },
+    {
+      "name": "count",
+      "description": "How many products to check (1-10, default 8)",
+      "required": false,
+      "pattern": "^([1-9]|10)$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\deal-detail.ps1",
+      "args": {
+        "Query": "{param:query}",
+        "MaxPrice": "{param:max_price}",
+        "Count": "{param:count}"
+      }
+    }
+  ],
+  "examples": [
+    "do any of the cheap doorbell cameras need a monthly plan",
+    "which budget dash cams under $90 charge a monthly fee",
+    "find out if the cheapest few security cameras require a subscription"
+  ]
+}
