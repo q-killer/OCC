@@ -6,7 +6,7 @@ const LABELS = {
   target_rate: 'Your rate ($/hour; first block = rate x minimum hours)', dispatch_fee: 'Dispatch fee per trip ($)', dispatch_free_miles: 'Miles the dispatch fee covers',
   per_mile: '$ per mile after that', round_trip: 'Count miles round trip', road_factor: 'Road factor',
   busy_buffer_minutes: 'Gap kept around assigned work (min)', request_if_at_target: 'Posting already covers rate + dispatch: request as posted',
-  mode: 'Mode (dry = tell me only; live comes next)', poll_minutes: 'Check every (minutes)', active_hours: 'Active hours',
+  auto: 'Automatic checks (false = only when you press Check now)', mode: 'Mode (dry = tell me only; live comes next)', poll_minutes: 'Check every (minutes)', active_hours: 'Active hours',
   daily_counter_cap: 'Most counters per day'
 };
 

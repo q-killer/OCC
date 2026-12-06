@@ -1,10 +1,10 @@
-OCC Field Nation Assistant - Chrome extension (v0.4)
+OCC Field Nation Assistant - Chrome extension (v0.4.1)
 =====================================================
 Runs inside your own Chrome with the Field Nation login you already have. No second browser, no extra program,
 nothing listening on any network port. Talks only to app.fieldnation.com and api.telegram.org.
 
 What it does
-  Every 17 minutes (06:00-20:00) it reads your Available, Routed and Assigned work - the same requests the Field
+  Once you switch it on, every 17 minutes (06:00-20:00) it reads your Available, Routed and Assigned work - the same requests the Field
   Nation page makes when you open those lists - and judges each NEW work order by your rules:
     skip     past 22 driving miles, under $60/h effective (2 h minimum), clashes with assigned work (+-1 h),
              or pay it can't work out
@@ -33,4 +33,5 @@ Files
   popup.*        the icon's window       options.*      settings and Telegram
   qr.js          the QR code maker (a copy of openadapt\qr.js; no outside code)
   test_rules.mjs, test_normalize.mjs     node <file> checks the rules against real Field Nation pay shapes
-Stop it any time: chrome://extensions -> switch it off.
+Automatic checks start switched off: the icon's "Start automatic checks" turns them on, "Stop automatic checks"
+turns them off again (Check now always works). Remove it entirely: chrome://extensions -> switch it off.

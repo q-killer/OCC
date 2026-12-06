@@ -11,7 +11,8 @@ const FN = 'https://app.fieldnation.com';
 const ALARM = 'occ-fn-check';
 const get = (k) => chrome.storage.local.get(k);
 const set = (o) => chrome.storage.local.set(o);
-const SETTINGS = { mode: 'dry', poll_minutes: 17, active_hours: '06:00-20:00', daily_counter_cap: 6 };
+// auto: checks on a timer. Off until you switch it on (popup), so a fresh install never polls before you set it up.
+const SETTINGS = { auto: false, mode: 'dry', poll_minutes: 17, active_hours: '06:00-20:00', daily_counter_cap: 6 };
 
 chrome.runtime.onInstalled.addListener(async () => {
   const s = await get(['rules', 'settings']);
@@ -28,6 +29,7 @@ chrome.storage.onChanged.addListener((ch) => { if (ch.settings) schedule(); });
 async function schedule() {
   const { settings = SETTINGS } = await get('settings');
   await chrome.alarms.clear(ALARM);
+  if (settings.auto !== true) { await status('Automatic checks are off (Check now still works)'); return; }
   await chrome.alarms.create(ALARM, { periodInMinutes: Math.max(5, Number(settings.poll_minutes) || 17), delayInMinutes: 0.2 });
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) check(false).catch((e) => status(`Check failed: ${e.message}`)); });
@@ -103,6 +105,7 @@ const listPath = (name) => `/v2/workorders?default_view=list&list=${name}&per_pa
 
 async function check(manual) {
   const { settings = SETTINGS, rules = DEFAULTS, seen = {} } = await get(['settings', 'rules', 'seen']);
+  if (!manual && settings.auto !== true) return;                         // switched off: only "Check now"
   if (!manual && !inHours(settings.active_hours)) return status(`Outside active hours (${settings.active_hours})`);
 
   let avail, routed, assigned;
