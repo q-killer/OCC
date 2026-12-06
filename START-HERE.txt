@@ -95,6 +95,11 @@ On the page
               "Try rules only" shows what it would decide without doing anything.
   SAVED TASKS what you recorded or saved (a dot = recorded); "Run", and "Schedule" once a task has earned it
 
+Flights
+  "Find flights from Chicago to New York on January 15" opens skiplagged.com in your own browser, reads the results
+  and lists the cheapest; skiplagging (hidden-city) fares are flagged. Booking is yours: press Select on the open
+  page. OCC never enters traveler or card details. Also tools\flight-search.bat. History: openadapt\logs\flights.
+
 Updates
   It checks GitHub once a day (only a small version file) and shows a bar when a new version is out; by default it
   updates by itself 15 seconds later unless you press Not now, and never while a task runs. Setup > Updates turns

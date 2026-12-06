@@ -44,6 +44,11 @@ What it touches
                       (before v6.0 the connector's sign-in requested its full set of about 65 permissions).
   Browser:            the kit no longer attaches to browsers (v7.1 removed remote debugging and its own Chromium).
                       Web pages are used like any other window: through the screen, as the user.
+  Flight search:      openadapt/skills/flight-search.ps1 opens a skiplagged.com search URL in the default browser
+                      (Start-Process) and reads the results through Windows UI Automation, as a screen reader
+                      would. No scraping requests, no account, no stored cookies. It never fills forms or books;
+                      the agent will not type card details (card number, CVV, expiry are treated as secrets) and
+                      asks before any Book/Reserve/Pay click. Results: openadapt/logs/flights.
   Recording tasks:    openadapt/hands.ps1 -Record, started from the page as the user (hidden Windows PowerShell).
                       It polls the mouse buttons and a short list of keys (Enter, Tab, Esc, arrows, F-keys, and
                       shortcuts with Ctrl/Alt/Win) with GetAsyncKeyState: no hooks, no injected DLL. Ordinary typing

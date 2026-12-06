@@ -61,9 +61,21 @@ every command it runs.
 3. `Make an Excel file in my Documents folder called test.xlsx with columns Date, Job, Miles, three example rows and a total of the Miles column.`
 4. `Open Notepad and type hello from OCC.`
 5. `Check deal sites for a gaming laptop under $800.`
+6. `Find flights from Chicago to New York on January 15.`
 
 The first two only read, so they won't ask you anything. The others make something new, so they shouldn't ask
 either. If it ever asks **Yes / No**, read what it wants to do first. **No** always stops that step.
+
+## Flights (Skiplagged)
+
+Ask in plain words: `Find flights from ORD to Denver Feb 3, back Feb 6, for 2, under $400.` OCC opens the search on
+skiplagged.com in your own browser, reads the results off the page and lists the cheapest. It flags **skiplagging**
+fares (hidden city: you get off at the connection, so carry-on only, one way, and don't do it often with the same
+airline). The page stays open: press **Select** and book there yourself. OCC never fills in traveler or card details
+and never presses Book or Pay. Without the page: double-click `tools\flight-search.bat`.
+
+To be told when a fare drops, save the task with a price in "notify below" and schedule it; each check is kept in
+`openadapt\logs\flights\`.
 
 ## Get notices on your phone (optional, 3 minutes)
 
