@@ -1,0 +1,23 @@
+{
+  "note": "Small, widely used command-line tools OCC installs on demand with tools\\get.ps1 (Scoop, no admin). 'read': the agent may run it without asking, unless it uses a flag that writes or runs other programs (see occ_agent.py read_only).",
+  "windows": [
+    { "name": "rg",      "app": "ripgrep",  "use": "search text in files, fast: rg -n PATTERN PATH",                       "read": true  },
+    { "name": "fd",      "app": "fd",       "use": "find files by name: fd PATTERN PATH",                                  "read": true  },
+    { "name": "jq",      "app": "jq",       "use": "read and filter JSON: jq '.items[].name' file.json",                   "read": true  },
+    { "name": "yq",      "app": "yq",       "use": "the same for YAML, XML and TOML: yq '.key' file.yaml",                 "read": false },
+    { "name": "sqlite3", "app": "sqlite",   "use": "open and query SQLite databases",                                      "read": false },
+    { "name": "duckdb",  "app": "duckdb",   "use": "SQL straight over CSV, JSON and Parquet files",                        "read": false },
+    { "name": "7z",      "app": "7zip",     "use": "open, list and make any archive (zip, 7z, rar, iso, tar, cab, msi)",   "read": false },
+    { "name": "uv",      "app": "uv",       "use": "run a Python script with its packages in a throwaway environment",    "read": false },
+    { "name": "gh",      "app": "gh",       "use": "GitHub from the command line: releases, repos, issues",               "read": false },
+    { "name": "dust",    "app": "dust",     "use": "what is using the disk space: dust PATH",                              "read": true  },
+    { "name": "tldr",    "app": "tealdeer", "use": "short worked examples for a command: tldr tar",                        "read": true  }
+  ],
+  "router": {
+    "note": "On a router or NAS reached over SSH, use its own package library. OpenWrt 25.12+ uses apk, OpenWrt 24.10 and older and Entware (stock-firmware routers and NAS, under /opt) use opkg.",
+    "detect": "command -v apk || command -v opkg || ls /opt/bin/opkg",
+    "apk":  { "update": "apk update",  "install": "apk add {pkg}",                     "remove": "apk del {pkg}",    "list": "apk list -I" },
+    "opkg": { "update": "opkg update", "install": "opkg install {pkg}",                "remove": "opkg remove {pkg}", "list": "opkg list-installed" },
+    "useful": [ "tcpdump", "iperf3", "ethtool", "mtr", "bind-dig", "curl", "nano", "htop", "iw", "luci-app-statistics" ]
+  }
+}

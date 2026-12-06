@@ -1,0 +1,9 @@
+{
+  "_about": "Copy to sign-kit.json (kept off the stick if you prefer). Values come from your Artifact Signing account in the Azure portal.",
+  "endpoint": "https://eus.codesigning.azure.net",
+  "account": "your-signing-account-name",
+  "profile": "your-public-trust-profile-name",
+  "signtool": "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\signtool.exe",
+  "dlib": "C:\\ArtifactSigning\\bin\\x64\\Azure.CodeSigning.Dlib.dll",
+  "timestamp": "http://timestamp.acs.microsoft.com"
+}
