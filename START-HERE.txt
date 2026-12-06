@@ -95,6 +95,11 @@ On the page
               "Try rules only" shows what it would decide without doing anything.
   SAVED TASKS what you recorded or saved (a dot = recorded); "Run", and "Schedule" once a task has earned it
 
+Sign-ins
+  tools\logins.bat saves a sign-in (name, where it may be used: intuit.com or app:TurboTax, user, password) in
+  Windows Credential Manager. The agent fills it in when that site or program asks, without seeing the password,
+  and nowhere else. One-time codes stay with you.
+
 Flights
   "Find flights from Chicago to New York on January 15" opens skiplagged.com in your own browser, reads the results
   and lists the cheapest; skiplagging (hidden-city) fares are flagged. Booking is yours: press Select on the open

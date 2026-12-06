@@ -29,6 +29,7 @@ Full instructions are in [START-HERE.txt](START-HERE.txt).
 |---|---|
 | **The agent** | Plain-language requests carried out with PowerShell, Python, the kit's tasks and the screen ([openadapt/agent](openadapt/agent)). Its brief is [soul.md](openadapt/agent/soul.md). |
 | **Recorded tasks** | Do a task once and it replays it, finding things that moved and waiting for slow windows. The agent finishes any step that goes differently. |
+| **Sign-ins** | Saved in Windows Credential Manager, filled in only on the sites or programs you allow; the AI never sees the password. |
 | **Ready-made tasks** | Flight search on Skiplagged (you book), deal watching, site checks, page watching, reading documents, downloads, share copies, hardware/Wi-Fi/network surveys, activity reports, 3D parts ([openadapt/journeys](openadapt/journeys)). |
 | **Documents** | `tools\office.ps1` reads, fills, converts and compares PDF, Word, Excel, PowerPoint, HTML, email and scanned images. |
 | **Away mode** | Keeps watch while you're away. Anything it can't settle on its own waits for your OK on your phone. Telegram connects by scanning two QR codes. |

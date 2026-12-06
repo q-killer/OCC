@@ -80,6 +80,16 @@ and never presses Book or Pay. Without the page: double-click `tools\flight-sear
 To be told when a fare drops, save the task with a price in "notify below" and schedule it; each check is kept in
 `openadapt\logs\flights\`.
 
+## Let it sign in for you (optional)
+
+Double-click `tools\logins.bat` and choose **Add**. Give each sign-in a short name (`intuit`), say where it may be
+used (a web site like `intuit.com`, or a program like `app:TurboTax`), then type the user name and password. They
+are kept in Windows Credential Manager, encrypted for your Windows account. When OCC meets that sign-in box it
+fills it in (typed, or pasted if you chose that) without the AI ever seeing the password, and only on the site or
+program you listed: in a browser it checks the address bar, so a look-alike page gets nothing. One-time codes from
+a text or an authenticator app still come to you. Remove a sign-in the same way, or in Windows' Credential Manager
+(entries named `OCC:login:...`).
+
 ## Get notices on your phone (optional, 3 minutes)
 
 OCC can tell you on your phone, through Telegram, when something needs you. Nothing to type except one paste:
