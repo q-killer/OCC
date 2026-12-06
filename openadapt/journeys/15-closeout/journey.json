@@ -1,0 +1,56 @@
+{
+  "id": "closeout",
+  "title": "Write a service report from my notes",
+  "blurb": "Turns rough notes into a clean report; flags anything not in the notes.",
+  "description": "Turns the technician's rough notes (from the clipboard, or a notes file) into a clean closeout / service / visit / incident report with summary, work performed, findings, parts and follow-ups; checks that no number was invented; saves an HTML report and puts a plain-text copy on the clipboard for the ticket. Use for 'write up my notes', 'closeout', 'service report', 'site visit report', 'incident summary'.",
+  "keywords": [
+    "closeout",
+    "report",
+    "notes",
+    "write",
+    "summary",
+    "visit",
+    "service",
+    "ticket",
+    "incident",
+    "write-up"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read your notes from the clipboard (copy them first) or the file you named",
+    "Rewrite them as a report, using only what the notes say",
+    "Flag any number that isn't in your notes, save the report, and copy a plain-text version to the clipboard"
+  ],
+  "params": [
+    {
+      "name": "file",
+      "description": "Path of a notes file, only if the user names one (blank = use the clipboard)",
+      "required": false,
+      "pattern": "^[^\"\\r\\n<>|?*]{0,260}$"
+    },
+    {
+      "name": "client",
+      "description": "Customer or site name, copied exactly as the user wrote it (blank if not given)",
+      "required": false,
+      "exact": true,
+      "pattern": "^[A-Za-z0-9 .,'&()/-]{0,80}$"
+    },
+    {
+      "name": "ticket",
+      "description": "Ticket or work order number exactly as written (blank if not given)",
+      "required": false,
+      "exact": true,
+      "pattern": "^[A-Za-z0-9#._/-]{0,40}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\closeout.ps1",
+      "args": {
+        "File": "{param:file}",
+        "Client": "{param:client}",
+        "Ticket": "{param:ticket}"
+      }
+    }
+  ]
+}
