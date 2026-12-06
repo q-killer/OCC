@@ -1,0 +1,65 @@
+{
+  "id": "web-search",
+  "title": "Look it up on the web",
+  "blurb": "Searches the web (or shopping results) in your browser and reads the results.",
+  "description": "Looks something up on the web the way you would: opens a Bing search (or Bing shopping results, with products, prices and stores, or any page you name) in your own browser, reads the page's text and links, and closes the tab. Use it for current facts, prices, products and gift ideas, then read a result's page with url to check details. Prices are as shown at that moment.",
+  "keywords": [
+    "buy",
+    "deal",
+    "deals",
+    "find",
+    "gift",
+    "google",
+    "internet",
+    "look up",
+    "lookup",
+    "online",
+    "page",
+    "price",
+    "prices",
+    "product",
+    "research",
+    "search",
+    "shop",
+    "shopping",
+    "store",
+    "web",
+    "website"
+  ],
+  "risk": "read",
+  "summary": [
+    "Open the search (or the page) in your default browser",
+    "Wait for it to load and read its text and links (as a screen reader would)",
+    "Print them for the agent, then close the tab it opened"
+  ],
+  "params": [
+    {
+      "name": "query",
+      "description": "What to look up, in a few words (blank if a url is given).",
+      "required": false,
+      "pattern": "^.{0,200}$"
+    },
+    {
+      "name": "shopping",
+      "description": "yes for shopping results (products, prices, stores); blank or no for ordinary web results.",
+      "required": false,
+      "pattern": "^(yes|no)?$"
+    },
+    {
+      "name": "url",
+      "description": "A page to read instead of searching (https://...). Blank to search.",
+      "required": false,
+      "pattern": "^(https?://\\S+)?$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\web-search.ps1",
+      "args": {
+        "Query": "{param:query}",
+        "Shopping": "{param:shopping}",
+        "Url": "{param:url}"
+      }
+    }
+  ]
+}
