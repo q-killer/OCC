@@ -663,3 +663,5 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
 - **Field Nation assistant 0.4**: the same QR pairing (scan, tap Start; no /pair message), and names from Telegram
   are escaped on the settings page.
 - GETTING-STARTED.md (new to it? start there) and LICENSE (MIT).
+- 7.6.1: the Field Nation assistant's automatic checks are now a switch (icon: Start / Stop automatic checks) and
+  start switched off; Check now always works.
