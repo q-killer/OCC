@@ -1,0 +1,1340 @@
+"""
+occ_agent.py - Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+
+  soul.md (next to this file) says who it is and how it works; edit it freely. The actions it can take, and the
+  safety rules, are here in code, so editing soul.md can't break them.
+  Hands: PowerShell and Python (run here, output streamed to the log), files, the kit's ready-made tasks (ask.ps1),
+  recorded tasks (macros, replayed exactly; it only steps in where one fails), and the screen through ../hands.ps1:
+  Windows' own UI Automation, mouse and keys, screenshots and OCR. Nothing extra installed. Private pipe, no network.
+  Safety (code, not the model): things that can't be undone (delete, send, install, admin, security changes...)
+  wait for the person's yes; never types passwords; Stop on the page, Esc, or the mouse in the top-left corner.
+  Everything goes to <run>/events.jsonl, which the page shows live; screenshots are saved per look.
+
+  python occ_agent.py --task "..." [--ui console|page] [--run-dir DIR] [--tasks tasks.json] [--model M]
+                      [--learned DIR] [--after DIR] [--approve cant_undo|changes|never] [--max-steps 30]
+  python occ_agent.py --macro <journey dir> [--params JSON]   replay a recorded task; take over only where a step fails
+  python occ_agent.py --draft-macro DIR       describe a fresh recording (DIR/macro.json -> DIR/draft.json)
+  python occ_agent.py --save-run DIR          save a finished run as a reusable task (journeys/learned-*)
+Exit: 0 done, 1 gave up or failed, 2 stopped, 3 can't start.
+"""
+import argparse, asyncio, base64, datetime, json, os, queue, re, subprocess, sys, threading, time, traceback, urllib.request, uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OA = os.path.dirname(HERE)                                   # openadapt\
+LOGS = os.path.join(OA, 'logs', 'agent')
+NOTES = os.path.join(LOGS, 'notes.jsonl')
+JOURNEYS = os.path.join(OA, 'journeys')
+# gemma4:12b first: in the Dec 2026 test runs qwen3-vl:8b ignored "think off" and spent its whole answer thinking on
+# most first steps (40-70 s lost each time), while gemma4:12b answered every step in 3-18 s and also reads the screen.
+PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b']
+REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyper-v|parallels|\brdp\b|vnc|mstsc|wfica', re.I)
+RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|'
+                   r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
+                   r'post|share|approve|reject|accept|agree)\b', re.I)
+SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b', re.I)
+RISKY_KEYS = re.compile(r'^(delete|del|shift\+delete|shift\+del|alt\+f4|ctrl\+shift\+delete)$', re.I)
+WIN = os.name == 'nt'
+# for the agent's own commands: where the kit and its Python are ($env:OCC_KIT\tools\office.ps1, fetch.ps1, put.ps1 ...)
+os.environ.setdefault('OCC_KIT', os.path.dirname(OA))
+os.environ.setdefault('OCC_PY', sys.executable)
+# small tools installed on demand (tools\get.ps1, Scoop, per user): reachable even if this process started before they were
+_shims = os.path.join(os.environ.get('SCOOP') or os.path.join(os.path.expanduser('~'), 'scoop'), 'shims')
+if WIN and os.path.isdir(_shims) and _shims.lower() not in os.environ.get('PATH', '').lower():
+    os.environ['PATH'] = _shims + os.pathsep + os.environ.get('PATH', '')
+
+for s in (sys.stdout, sys.stderr):
+    try: s.reconfigure(errors='replace', line_buffering=True)
+    except Exception: pass
+
+
+def now(): return datetime.datetime.now().isoformat(timespec='seconds')
+
+
+# ---- the log the page shows, and how the person answers ------------------------------------------------------------
+class IO:
+    """Every event goes to events.jsonl (the page polls it) and, in a console, to the screen. Answers come from
+    inbox.jsonl (written by the page) or from the keyboard. A file named 'stop' in the run folder stops the run."""
+    COLORS = {'think': '\033[90m', 'act': '\033[96m', 'ok': '\033[92m', 'done': '\033[92m', 'fail': '\033[91m',
+              'error': '\033[91m', 'gave_up': '\033[91m', 'stopped': '\033[91m', 'ask': '\033[93m', 'approve': '\033[93m',
+              'output': '\033[37m', 'say': '\033[95m', 'look': '\033[96m'}
+
+    def __init__(self, ui, run_dir):
+        self.ui, self.dir = ui, run_dir
+        self.n = 0; self.lock = threading.Lock()
+        self.events = os.path.join(run_dir, 'events.jsonl')
+        self.inbox = os.path.join(run_dir, 'inbox.jsonl'); self.inbox_pos = 0
+        self.says = []
+        self.watch = StopWatch()
+        threading.Thread(target=self._heartbeat, daemon=True).start()
+        if os.path.exists(self.events):
+            with open(self.events, encoding='utf-8') as f: self.n = sum(1 for _ in f)
+
+    def _heartbeat(self):
+        """'heartbeat' is touched every 3 s while this process lives: the page can tell a waiting run from a dead one,
+        even after the page's own window was restarted."""
+        hb = os.path.join(self.dir, 'heartbeat')
+        while True:
+            try:
+                with open(hb, 'w') as f: f.write(now())
+            except Exception: pass
+            time.sleep(3)
+
+    def emit(self, kind, text='', **kw):
+        with self.lock:
+            self.n += 1
+            rec = {'n': self.n, 't': now(), 'kind': kind, 'text': str(text)}
+            rec.update(kw)
+            with open(self.events, 'a', encoding='utf-8') as f: f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+        if self.ui == 'console' and kind not in ('start', 'end'):
+            c = self.COLORS.get(kind, '')
+            body = str(text) if kind != 'output' else '\n'.join('      ' + l for l in str(text).splitlines()[-25:])
+            if kw.get('secs') is not None: body += f'  ({kw["secs"]:.0f} s)'
+            print(f'{c}  {rec["t"][11:]} {kind:<7} {body}\033[0m' if c else f'  {kind}: {body}', flush=True)
+        return rec
+
+    def _read_inbox(self):
+        try:
+            with open(self.inbox, encoding='utf-8') as f:
+                f.seek(self.inbox_pos); data = f.read(); self.inbox_pos = f.tell()
+        except FileNotFoundError:
+            return []
+        out = []
+        for line in data.splitlines():
+            try: out.append(json.loads(line))
+            except Exception: pass
+        return out
+
+    def take_says(self):
+        """Corrections typed while it works ('tell it something')."""
+        if self.ui == 'page':
+            for m in self._read_inbox():
+                if m.get('id') == 'say' and str(m.get('text', '')).strip(): self.says.append(str(m['text']).strip())
+        out, self.says = self.says, []
+        return out
+
+    def stopped(self):
+        return self.watch.stopped or os.path.exists(os.path.join(self.dir, 'stop'))
+
+    def ask(self, kind, text, choices=(), timeout=1800, **kw):
+        """kind 'ask' (a question) or 'approve' (yes / no / always / an instruction). None = no answer."""
+        qid = uuid.uuid4().hex[:10]
+        self.emit(kind, text, id=qid, choices=list(choices), **kw)
+        if self.ui == 'console':
+            if not (sys.stdin and sys.stdin.isatty()) and os.environ.get('OCC_AGENT_INTERACTIVE') != '1': return None
+            bring_console_forward()
+            for i, c in enumerate(choices, 1): print(f'\033[93m      {i}. {c}\033[0m')
+            if kind == 'approve': print('\033[90m      Enter or y = do it   n = don\'t   a = always in this run   or type what to do instead\033[0m')
+            try: ans = input('    > ').strip()
+            except EOFError: return None
+        else:
+            t0, ans = time.time(), None
+            while ans is None:
+                if self.stopped() or time.time() - t0 > timeout: return None
+                for m in self._read_inbox():
+                    if m.get('id') == qid and ans is None: ans = str(m.get('text', '')).strip()   # the first answer counts; repeats are ignored
+                    elif m.get('id') == 'say' and str(m.get('text', '')).strip(): self.says.append(str(m['text']).strip())
+                if ans is None: time.sleep(0.4)
+        if choices and ans.isdigit() and 1 <= int(ans) <= len(choices): ans = choices[int(ans) - 1]
+        self.emit('answer', ans, id=qid)
+        return ans
+
+
+def bring_console_forward():
+    if not WIN: return
+    try:
+        import ctypes
+        k, u = ctypes.windll.kernel32, ctypes.windll.user32
+        h = k.GetConsoleWindow()
+        if h:
+            fg = u.GetForegroundWindow()
+            t1 = u.GetWindowThreadProcessId(fg, None); t2 = k.GetCurrentThreadId()
+            u.AttachThreadInput(t1, t2, True); u.ShowWindow(h, 9); u.SetForegroundWindow(h); u.AttachThreadInput(t1, t2, False)
+    except Exception:
+        pass
+
+
+# ---- the model -----------------------------------------------------------------------------------------------------
+def _http(url, body=None, timeout=900):
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json'})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))     # 127.0.0.1: never through a proxy
+    with opener.open(req, timeout=timeout) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+
+def parse_reply(text):
+    """The model's JSON, or None. A reply cut off inside "thinking" (the last field, so everything the agent acts on
+    is complete) is closed and used; a reply cut off anywhere else is never guessed at (it could be half a command)."""
+    text = (text or '').strip()
+    if not text: return None
+    i = text.find('{')
+    if i < 0: return None
+    body = text[i:]
+    try:
+        v = json.loads(body); return v if isinstance(v, dict) else None
+    except Exception: pass
+    for tail in ('"}', '}', '\"}'):
+        try: v = json.loads(body + tail)
+        except Exception: continue
+        if isinstance(v, dict) and list(v)[-1:] == ['thinking'] and v.get('action') in ACTION_NAMES: return v
+    return None
+
+
+class Model:
+    def __init__(self, url, wanted='', ctx=16384):
+        self.url, self.ctx = url.rstrip('/'), ctx
+        self.last = {}
+        try: tags = [m['name'] for m in _http(self.url + '/api/tags', timeout=10).get('models', [])]
+        except Exception as e: raise SystemExit(f"The model engine (Ollama) isn't answering at {self.url} ({e}). Start Open Cruise Control, or Setup > Model engine.")
+        names = set(tags) | {t[:-7] for t in tags if t.endswith(':latest')}
+        if wanted:
+            if wanted not in names: raise SystemExit(f'The model {wanted} (settings.json agent.model) is not installed: ollama pull {wanted}')
+            self.name = wanted
+        else:
+            self.name = next((m for m in PREFER if m in names), None) or (os.environ.get('FK_MODEL') if os.environ.get('FK_MODEL') in names else None) or \
+                        next((t for t in tags if 'embed' not in t), None)
+            if not self.name: raise SystemExit('No model is installed. Setup > Model downloads one that fits this PC.')
+        self.installed = [t for t in tags if 'embed' not in t]
+        try: caps = _http(self.url + '/api/show', {'model': self.name}, timeout=30).get('capabilities', [])
+        except Exception: caps = []
+        self.vision, self.thinking = 'vision' in caps, 'thinking' in caps
+
+    def json(self, system, user, schema, image=None, tokens=1500):
+        msg = {'role': 'user', 'content': user}
+        self.bad = []                                          # raw replies that failed, kept for the run's log
+        if image is not None and self.vision: msg['images'] = [base64.b64encode(image).decode()]
+        why = ''
+        for attempt in (1, 2):                                 # the second try gets twice the room
+            body = {'model': self.name, 'stream': False, 'format': schema, 'keep_alive': '20m',
+                    'messages': [{'role': 'system', 'content': system}, msg],
+                    'options': {'temperature': 0.2 if attempt == 1 else 0.4, 'num_ctx': self.ctx, 'num_predict': tokens * attempt}}
+            if self.thinking: body['think'] = False
+            t0 = time.time()
+            out = _http(self.url + '/api/chat', body)
+            m = out.get('message') or {}
+            self.last = {'secs': round(time.time() - t0, 1), 'prompt_tokens': out.get('prompt_eval_count'),
+                         'answer_tokens': out.get('eval_count'), 'stop': out.get('done_reason'), 'attempt': attempt}
+            # Some models put the answer in "thinking" even when asked not to think: read both.
+            for cand in (m.get('content'), m.get('thinking')):
+                got = parse_reply(cand)
+                if got is not None: return got
+            got_text = (m.get('content') or m.get('thinking') or '').strip()
+            self.bad.append({'attempt': attempt, 'stop': out.get('done_reason'), 'eval_count': out.get('eval_count'),
+                             'content': (m.get('content') or '')[-4000:], 'thinking': (m.get('thinking') or '')[-4000:]})
+            if not (m.get('content') or '').strip() and (m.get('thinking') or '').strip():
+                # It spent its whole answer thinking (and the schema never applied). If "think off" wasn't sent because
+                # the engine didn't list the capability, send it now; if it was sent and ignored, more room only buys a
+                # longer ramble, so stop here and let the run switch to another model.
+                if not self.thinking:
+                    self.thinking = True; why = 'it only "thought" and never answered'; continue
+                self.rambles = True
+                raise RuntimeError(f'it only "thought" and never answered, even with thinking turned off '
+                                   f'({out.get("eval_count")} tokens in {self.last["secs"]:.0f} s, model {self.name})')
+            if out.get('done_reason') == 'length':
+                why = f'it hit its length limit ({out.get("eval_count")} tokens) before finishing'
+            elif not got_text:
+                why = 'it answered nothing'
+            else:
+                why = f'it answered in the wrong shape: {got_text[:160]!r}'
+        raise RuntimeError(f'{why} (in {self.last["secs"]:.0f} s, {self.last.get("prompt_tokens") or "?"} tokens of prompt, model {self.name})')
+
+
+class NoModel:
+    """No model engine: recorded tasks still replay; the agent just can't take over a failed step."""
+    def __init__(self, why): self.name, self.vision, self.installed, self.last, self.why, self.url, self.ctx = '(no model)', False, [], {}, why, '', 0
+    def json(self, *a, **k): raise RuntimeError(self.why)
+
+
+ACTION_NAMES = ['shell', 'python', 'write_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
+                'scroll', 'open_app', 'switch_to', 'wait', 'ask_user', 'remember', 'done', 'give_up']
+# What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
+# thoughts, after everything that matters (parse_reply then still uses it), never in the middle of a command.
+DECIDE = {'type': 'object', 'required': ['action', 'text', 'target', 'path', 'task', 'params', 'choices', 'enter', 'risk', 'thinking'],
+          'properties': {
+              'action': {'type': 'string', 'enum': ACTION_NAMES},
+              'text': {'type': 'string'},
+              'target': {'type': 'integer'},
+              'path': {'type': 'string'},
+              'task': {'type': 'string'},
+              'params': {'type': 'array', 'items': {'type': 'object', 'required': ['name', 'value'],
+                                                    'properties': {'name': {'type': 'string'}, 'value': {'type': 'string'}}}},
+              'choices': {'type': 'array', 'items': {'type': 'string'}},
+              'enter': {'type': 'boolean'},
+              'risk': {'type': 'string', 'enum': ['none', 'changes_something', 'cannot_undo']},
+              'thinking': {'type': 'string', 'maxLength': 300}}}
+
+ACTIONS = """# Your tools: answer with exactly ONE action per step (unused fields: "" / 0 / [] / false)
+  shell        text = PowerShell to run on this PC (Windows PowerShell 5.1). Output comes back to you.
+  python       text = a Python 3.12 script to run (saved to a work folder; print what you need to see).
+  write_file   path = where (relative = the run's work folder), text = the whole content.
+  use_task     task = a ready-made task's id (list below), params = [{name, value}] for its settings. Recorded
+               tasks replay exactly; if one stops at a step, you get the screen and finish that part yourself.
+  look         see the front window now: a numbered list of its buttons, fields and text (and a picture with the
+               numbers on it, if you can see images). text = "read" also reads the text off the screen (Citrix, RDP).
+  click / double_click / right_click   target = a number from the latest look.
+  type         text = what to type; target = the field's number (0 = where the cursor is); enter = press Enter after.
+  key          text = keys, e.g. "ctrl+s", "win+r", "enter", "esc", "alt+tab".
+  scroll       target = number (0 = where the mouse is); text = "down" or "up".
+  open_app     text = the program's name as in the Start menu (or a file, folder or web address to open).
+  switch_to    text = (part of) an open window's title, from the look's list of open windows.
+  wait         text = seconds (1-60).
+  ask_user     text = one short question; choices = 2-5 likely answers, or [].
+  remember     text = a fact worth keeping for next time (where something is, what the person prefers).
+  done         text = the final answer for the person, with the real details you found.
+  give_up      text = what stopped you and what the person could do.
+risk: "none" = only looks; "changes_something" = changes that can be put back; "cannot_undo" = delete, send,
+install, buy, format, accounts, security settings, admin. Mark it honestly: the person approves "cannot_undo" steps.
+After a screen action you are shown the screen again. "thinking" comes last: one short sentence, why this step."""
+
+
+# ---- the screen: ..\hands.ps1 -Serve, a private pipe of JSON lines --------------------------------------------------
+class Hands:
+    """Windows' own UI Automation, SendInput, screenshots and OCR, in one Windows PowerShell process started on demand."""
+    def __init__(self, errlog):
+        self.errlog, self.p, self.n, self.q = errlog, None, 0, queue.Queue()
+
+    def start(self):
+        cmd = json.loads(os.environ['OCC_HANDS']) if os.environ.get('OCC_HANDS') else \
+              [powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(OA, 'hands.ps1'), '-Serve']
+        if not WIN and not os.environ.get('OCC_HANDS'):
+            raise RuntimeError('seeing and using the screen works on Windows only. Commands, scripts and tasks still work.')
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errlog,
+                                  creationflags=0x08000000 if WIN else 0)
+        threading.Thread(target=self._reader, daemon=True).start()
+        first = self._next(90)
+        if not (first or {}).get('ready'): raise RuntimeError("the screen helper (hands.ps1) didn't start; see hands.log in the run folder")
+
+    def _reader(self):
+        for raw in iter(self.p.stdout.readline, b''):
+            line = raw.decode('utf-8', errors='replace').strip()
+            if line.startswith('{'):
+                try: self.q.put(json.loads(line))
+                except Exception: pass
+        self.q.put(None)
+
+    def _next(self, timeout):
+        try: return self.q.get(timeout=timeout)
+        except queue.Empty: return None
+
+    def call(self, cmd, timeout=60, **args):
+        self.n += 1
+        self.p.stdin.write((json.dumps({'id': self.n, 'cmd': cmd, 'args': args}) + '\n').encode('utf-8')); self.p.stdin.flush()
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            r = self._next(timeout - (time.time() - t0))
+            if r is None: raise RuntimeError('the screen helper stopped (see hands.log in the run folder)')
+            if r.get('id') == self.n:
+                if not r.get('ok'): raise RuntimeError(r.get('error') or f'{cmd} failed')
+                return r.get('result')
+        raise RuntimeError(f'the screen helper took longer than {timeout}s to {cmd}')
+
+    def close(self):
+        if not self.p: return
+        try: self.p.stdin.close(); self.p.wait(3)
+        except Exception:
+            try: self.p.kill()
+            except Exception: pass
+
+
+def macro_steps_text(macro, failed=0, params=None):
+    """A recorded macro's steps in plain words, for the person and the model (failed = the step it stopped at)."""
+    out = []
+    for i, st in enumerate(macro.get('steps') or [], 1):
+        t = st.get('target') or {}
+        what = ' '.join(x for x in (t.get('type', ''), f'"{t["name"]}"' if t.get('name') else '', f'next to "{t["anchor"]["name"]}"' if (t.get('anchor') or {}).get('name') else '',
+                                    f'in "{(t.get("window") or {}).get("title", "")}"' if (t.get('window') or {}).get('title') else '') if x)
+        do = st.get('do')
+        line = {'click': f'click {what}', 'type': f'type "{st.get("text", "")[:80]}" into {what}', 'type_secret': f'(you type a password into {what})',
+                'key': f'press {st.get("keys")}', 'wait_for': f'wait for {what}', 'wait_gone': f'wait until {what} is gone',
+                'open': f'open {st.get("name")}', 'for_each': f'for each row of {st.get("list")}:', 'end': '(end of the repeated steps)',
+                'wait': f'wait {st.get("secs")}s'}.get(do, do)
+        for k, v in (params or {}).items(): line = line.replace('{' + k + '}', str(v))
+        if st.get('note'): line += f'  -- {st["note"]}'
+        mark = '  <-- STOPPED HERE' if i == failed else ('  (done)' if failed and i < failed else '')
+        out.append(f'  {i}. {line}{mark}')
+    return '\n'.join(out)
+
+
+# ---- what runs without asking in "changes" mode ----------------------------------------------------------------------
+SAFE_CMDLETS = {c.lower() for c in '''Get-ChildItem Get-Item Get-ItemProperty Get-Content Get-Process Get-Service Get-Date
+  Get-Volume Get-PSDrive Get-Disk Get-Partition Get-CimInstance Get-WmiObject Get-ComputerInfo Get-NetAdapter Get-NetIPAddress
+  Get-NetIPConfiguration Get-DnsClientServerAddress Get-HotFix Get-Printer Get-LocalUser Get-WinEvent Get-StartApps Get-Command
+  Get-Location Get-Culture Get-TimeZone Get-Uptime Get-FileHash Get-Acl Get-AppxPackage Get-Package Get-ScheduledTask
+  Test-Path Test-Connection Test-NetConnection Resolve-DnsName Resolve-Path Split-Path Join-Path
+  Select-Object Select-String Measure-Object Sort-Object Group-Object Where-Object Format-Table Format-List Format-Wide
+  Compare-Object ConvertTo-Json ConvertTo-Csv ConvertFrom-Json ConvertFrom-Csv Out-String Write-Output'''.split()}
+SAFE_ALIASES = {'dir', 'ls', 'gci', 'gi', 'gp', 'cat', 'gc', 'type', 'ps', 'gps', 'gsv', 'select', 'sort', 'where', '?',
+                'ft', 'fl', 'fw', 'measure', 'group', 'sls', 'echo', 'pwd', 'gl', 'gcim', 'gwmi', 'hostname', 'whoami',
+                'ipconfig', 'systeminfo', 'tasklist', 'nslookup', 'ping', 'tracert', 'driverquery', 'ver', 'where.exe',
+                'rg', 'fd', 'jq', 'dust', 'tldr'}                     # tools\get.ps1 tools that only read (see TOOL_WRITES)
+# ...except with the flags that make them run other programs or write: rg --pre, fd -x/-X, tldr --update/--clear-cache
+TOOL_WRITES = re.compile(r'\b(rg|fd|tldr)\b[^|;]*\s(--pre\b|--pre-glob\b|-x\b|-X\b|--exec\b|--exec-batch\b|-u\b|--update\b|--clear-cache\b|--seed-config\b)', re.I)
+SAFE_METHODS = {'tostring', 'toupper', 'tolower', 'trim', 'substring', 'split', 'contains', 'startswith', 'endswith',
+                'replace', 'padleft', 'padright', 'round', 'tolocaltime', 'getfilename'}
+
+
+PS_VERBS = set("""add approve assert backup block build checkpoint clear close compare complete compress confirm connect
+  convert convertfrom convertto copy debug deny deploy disable disconnect dismount edit enable enter exit expand export find
+  foreach format get grant group hide import initialize install invoke join limit lock measure merge mount move new open
+  optimize out ping pop protect publish push read receive redo register remove rename repair request reset resize resolve
+  restart restore resume revoke save search select send set show skip sort split start step stop submit suspend switch
+  sync tee test trace unblock undo uninstall unlock unprotect unpublish unregister update use wait watch where write""".split())
+
+
+# The kit's own document readers count as read-only when called exactly like this: one call, every argument a plain
+# word, a '...' string or a "..." string without $ (nothing PowerShell would run: no $(...), (...), {...}, ;, |, >),
+# and no option that writes (--out, --csv, --force).
+KIT_CALL = re.compile(r"""^\s*&\s*(?:"\$env:OCC_KIT[\\/]tools[\\/](office|ocr-image)\.ps1"|\$env:OCC_KIT[\\/]tools[\\/](office|ocr-image)\.ps1)"""
+                      r"""((?:\s+(?:'[^']*'|"[^"$`]*"|[^\s'"$`();{}&|<>@,]+))*)\s*$""", re.I)
+KIT_TOKEN = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
+
+
+def kit_read(c):
+    m = KIT_CALL.match(c)
+    if not m: return False
+    args = [t.strip('\'"').lower() for t in KIT_TOKEN.findall(m.group(3))]
+    if (m.group(1) or m.group(2)).lower() == 'ocr-image': return True
+    return bool(args) and args[0] in ('text', 'info', 'find', 'value', 'tables', 'fields', 'compare', 'help') and \
+        not any(a in ('--out', '--csv', '--force') for a in args)
+
+
+def read_only(cmd):
+    """True only if every command in it just reads. Anything unknown counts as NOT read-only, so it is shown to you."""
+    c = cmd.strip()
+    if not c: return False
+    if kit_read(c): return True
+    if TOOL_WRITES.search(c): return False
+    # a program named by path (.\x.exe, ..\x, C:\x, \\server\x) or starting with a digit (7z) is never assumed to only read
+    if re.search(r'(?:^|[|;{(])\s*(?:\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\\/]|\d+[A-Za-z_])', c): return False
+    if re.search(r'[>`]|&&|\|\||\biex\b|(^|[\s;|({])&', c, re.I): return False        # redirection, call operator, escapes
+    for m in re.finditer(r'(\[[\w.]+\])?\s*::\s*\w+', c):                                  # .NET static calls: only [math]
+        if not (m.group(1) or '').lower() == '[math]': return False
+    if re.search(r'\[(system\.)?(io|diagnostics|net|reflection|runtime|environment|activator|appdomain)\b', c, re.I): return False
+    for m in re.finditer(r'\.(\w+)\(', c):                                                  # methods: only harmless text ones
+        if m.group(1).lower() not in SAFE_METHODS: return False
+    for m in re.finditer(r'\b([A-Za-z]+)-([A-Za-z]+)\b', c):                                 # every Verb-Noun anywhere, script blocks too
+        if m.group(1).lower() in PS_VERBS and m.group(0).lower() not in SAFE_CMDLETS: return False
+    for m in re.finditer(r'(?:^|[|;{(])\s*([A-Za-z][\w.?-]*)\b(?!\s*=)', c):              # what starts each command (not @{key=...})
+        w = m.group(1).lower()
+        if w in ('if', 'else', 'elseif', 'foreach', 'true', 'false', 'null', 'not', 'and', 'or'): continue
+        if '-' in w:
+            if w not in SAFE_CMDLETS: return False
+        elif w not in SAFE_ALIASES: return False
+    return not re.search(r'\b(rm|del|erase|rd|rmdir|ri|mv|move|cp|copy|ren|kill|spps|sc|ni|md|mkdir|shutdown|format|reg|'
+                         r'net|takeown|icacls|cipher|diskpart|bcdedit|schtasks|wmic|curl|wget|iwr|irm)\b(?!-)', c, re.I)
+
+
+
+class StopWatch:
+    def __init__(self):
+        self.stopped = False; self.quiet_until = 0
+        if os.name == 'nt': threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32; pt = wintypes.POINT()
+        while not self.stopped:
+            if time.time() > self.quiet_until:
+                if u.GetAsyncKeyState(0x1B) & 0x8000: self.stopped = True          # Esc = emergency stop. Only Esc is ever read.
+                if u.GetCursorPos(ctypes.byref(pt)) and pt.x <= 2 and pt.y <= 2: self.stopped = True
+            time.sleep(0.08)
+
+
+
+
+# ---- what can't be undone -----------------------------------------------------------------------------------------
+CANT_UNDO_PS = [
+    (r'\bremove-\w+|\b(rm|del|erase|rd|rmdir|ri)\b(?!-)|\.delete\(|clear-recyclebin|clear-content|clear-disk|\bcleanmgr\b', 'it deletes something'),
+    (r'format-volume|\bformat\s+[a-z]:|diskpart|initialize-disk|new-partition|set-disk|resize-partition|\bvssadmin\b|\bwbadmin\b', 'it changes disks or partitions'),
+    (r'\b(un)?install-\w+|\bwinget\s+(install|uninstall|upgrade|remove)|\bchoco\s+(install|uninstall|upgrade)|\bmsiexec\b|\.msi\b|remove-appxpackage|\bscoop\s+(install|uninstall)', 'it installs or uninstalls software'),
+    (r'stop-computer|restart-computer|\bshutdown\b|\blogoff\b', 'it shuts down, restarts or signs out'),
+    (r'send-mailmessage|invoke-(webrequest|restmethod)[^|;]*-method\s+(post|put|delete|patch)|\bcurl\b[^|;]*\s-(x|d|-data)\b', 'it sends something'),
+    (r'set-executionpolicy|set-mppreference|add-mppreference|netsh\s+advfirewall|set-netfirewall|disable-netfirewall|new-netfirewallrule|'
+     r'bcdedit|\bmanage-bde\b|disable-bitlocker|\bcipher\s+/w|takeown|icacls[^|;]*/(grant|deny|remove|reset|setowner)|set-acl|\buac\b|enablelua', 'it changes security settings'),
+    (r'\bnet\s+(user|localgroup|accounts)\b|new-localuser|set-localuser|add-localgroupmember|disable-localuser|set-aduser|new-aduser', 'it changes accounts'),
+    (r'-verb\s+runas|\brunas\b|start-process[^|;]*-verb', 'it runs something as administrator'),
+    (r'\breg(\.exe)?\s+(delete|add|import)|set-itemproperty\s+[^|;]*hklm|new-itemproperty\s+[^|;]*hklm', 'it changes the machine registry'),
+    (r'stop-process|\btaskkill\b|\bkill\b|stop-service|disable-scheduledtask|unregister-scheduledtask|set-service[^|;]*disabled', 'it stops programs or services (unsaved work can be lost)'),
+    (r'disable-netadapter|set-netipaddress|remove-netipaddress|set-dnsclientserveraddress|netsh\s+interface|route\s+(delete|add|change)', 'it changes network settings (this PC could lose its connection)'),
+    (r'set-content|out-file(?![^|;]*-append)|(?<![>2])>(?!>)|copy-item[^|;]*-force|move-item[^|;]*-force|\[io\.file\]::write', 'it can overwrite a file'),
+]
+CANT_UNDO_PY = [
+    (r'os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|\.unlink\(|\.rmdir\(|send2trash', 'it deletes files'),
+    (r'subprocess|os\.system|os\.popen|ctypes', 'it runs other programs'),
+    (r'requests\.(post|put|delete|patch)|urlopen\([^)]*data=|smtplib|\.sendmail\(|send_message', 'it sends something'),
+    (r'winreg\.(SetValue|DeleteKey|DeleteValue|CreateKey)', 'it changes the registry'),
+]
+
+
+WIN_PATH = re.compile(r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n\'`;,()]+\\)*[^\\/:*?"<>|\r\n\'`;,()\s]+\.\w{1,5}')
+
+
+def held_paths(act, text, path=''):
+    """The file paths a refused step would have changed, lower-case, so a later step can't reach them another way."""
+    found = {path.lower()} if path else set()
+    if act in ('shell', 'python'): found |= {m.group(0).lower() for m in WIN_PATH.finditer(text.replace('\\\\', '\\'))}
+    return {f for f in found if len(f) > 6}
+
+
+def cant_undo(kind, text):
+    rules = CANT_UNDO_PS if kind == 'shell' else CANT_UNDO_PY
+    for rx, why in rules:
+        if re.search(rx, text, re.I): return why
+    return ''
+
+
+# ---- running commands, scripts, tasks -----------------------------------------------------------------------------
+PS_PREFIX = ("$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Continue'; try { [Console]::OutputEncoding=[Text.Encoding]::UTF8 } catch {}\n"
+             "$__e = $Error.Count; $global:LASTEXITCODE = 0\n"
+             # "python" in a command means the kit's Python (it has openpyxl, python-docx, pypdf...), not whatever is on PATH
+             "if ($env:OCC_PY) { function python { & $env:OCC_PY @args }; function py { & $env:OCC_PY @args } }\n"
+             "try { & {\n")
+PS_SUFFIX = ("\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord] -and $_.FullyQualifiedErrorId -like 'NativeCommandError*') "
+             "{ $_.Exception.Message } else { $_ } } | Out-String -Stream -Width 220 } catch { \"ERROR: $($_.Exception.Message)\"; exit 1 }\n"
+             # a program's own messages on stderr (uv, git, 7z...) are not failures: its exit code decides
+             "if ($LASTEXITCODE) { exit $LASTEXITCODE }\n"
+             "if (@($Error | Select-Object -First ($Error.Count - $__e) | Where-Object { $_.FullyQualifiedErrorId -notlike 'NativeCommandError*' }).Count) { exit 1 }")
+
+
+def powershell_exe():
+    if WIN: return os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), r'System32\WindowsPowerShell\v1.0\powershell.exe')
+    return 'pwsh'
+
+
+def run_process(argv, io, cwd, timeout=900, label=''):
+    """Run, stream the output into the log every second or so, stop on Stop. -> (exit code, full output)."""
+    flags = 0x08000000 if WIN else 0                       # CREATE_NO_WINDOW: no console windows flashing up
+    p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                         creationflags=flags)
+    lines, sent = [], 0
+    def reader():
+        for raw in iter(p.stdout.readline, b''):
+            lines.append(raw.decode('utf-8', errors='replace').rstrip('\r\n'))
+    th = threading.Thread(target=reader, daemon=True); th.start()
+    t0, last = time.time(), time.time()
+    while p.poll() is None:
+        time.sleep(0.25)
+        if io.stopped() or time.time() - t0 > timeout:
+            if WIN: subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, creationflags=flags)   # and what it started
+            else: p.kill()
+            th.join(2)
+            lines.append('(stopped by you)' if io.stopped() else f'(stopped: took longer than {timeout}s)')
+            break
+        if len(lines) > sent and time.time() - last > 1.2:
+            io.emit('output', '\n'.join(lines[sent:])[-4000:], live=True); sent = len(lines); last = time.time()
+    th.join(5)
+    code = p.returncode if p.returncode is not None else -1
+    if len(lines) > sent: io.emit('output', '\n'.join(lines[sent:])[-4000:], live=True)
+    return code, '\n'.join(lines)
+
+
+def stream_process(argv, io, cwd, on_line, timeout=3600):
+    """Run and hand each output line to on_line as it comes; on Stop, write <run>/stop (the program stops itself), then end it."""
+    flags = 0x08000000 if WIN else 0
+    p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
+    q = queue.Queue()
+    def reader():
+        for raw in iter(p.stdout.readline, b''): q.put(raw.decode('utf-8', errors='replace').rstrip('\r\n'))
+        q.put(None)
+    threading.Thread(target=reader, daemon=True).start()
+    t0, asked = time.time(), 0
+    while True:
+        try: line = q.get(timeout=0.25)
+        except queue.Empty: line = ''
+        if line is None: break
+        if line: on_line(line)
+        if (io.stopped() or time.time() - t0 > timeout) and not asked:
+            asked = time.time()
+            try:
+                with open(os.path.join(io.dir, 'stop'), 'w') as f: f.write('stop')
+            except Exception: pass
+        if asked and time.time() - asked > 5 and p.poll() is None:
+            if WIN: subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, creationflags=flags)
+            else: p.kill()
+    p.wait(10)
+    return p.returncode if p.returncode is not None else -1
+
+
+def run_shell(cmd, io, work, step=0):
+    # The command goes into a plain, readable script file in this run's folder (stepNN.ps1) and runs with -File, the
+    # same way as run_python. Deliberately NOT -EncodedCommand: base64-encoded PowerShell is what malware uses, so
+    # antivirus and IT monitoring flag it, and nobody can read afterwards what ran. The file stays as the record.
+    f = os.path.join(work, f'step{step:02d}.ps1')
+    with open(f, 'w', encoding='utf-8-sig') as h: h.write(PS_PREFIX + cmd + PS_SUFFIX)   # BOM: Windows PowerShell 5.1 reads UTF-8
+    return run_process([powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', f], io, work)
+
+
+def run_python(code, io, work, step):
+    f = os.path.join(work, f'step{step:02d}.py')
+    with open(f, 'w', encoding='utf-8') as h: h.write(code)
+    return run_process([sys.executable, '-X', 'utf8', f], io, work)
+
+
+def run_task(task, params, io, work):
+    vals = os.path.join(work, f'values-{task["id"]}.json')
+    with open(vals, 'w', encoding='utf-8') as h: json.dump(params, h)
+    return run_process([powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+                        os.path.join(OA, 'ask.ps1'), '-Journey', task['id'], '-Values', vals, '-Approve', 'none'], io, work, timeout=3600)
+
+
+# ---- the agent ------------------------------------------------------------------------------------------------------
+class Agent:
+    def __init__(self, a, model, io, run_dir):
+        self.a, self.m, self.io, self.dir = a, model, io, run_dir
+        self.work = os.path.join(run_dir, 'work'); os.makedirs(self.work, exist_ok=True)
+        self.log = []                      # what happened, for the prompt: {'n', 'do', 'result'}
+        self.qa, self.steps, self.notes_added = [], [], []
+        self.allowed = set(); self.max_risk = 'none'
+        self.held, self.unanswered = set(), 0          # paths a refused or unanswered step would have changed
+        self.els, self.last_png, self.look_n = [], None, 0
+        self.hands = None; self.errlog = None
+        self.macro = None; self.macro_note = ''
+        if getattr(a, 'macro', ''):
+            with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: self.macro_j = json.load(f)
+            with open(os.path.join(a.macro, 'macro.json'), encoding='utf-8-sig') as f: self.macro = json.load(f)
+        self.tasks = []
+        if a.tasks:
+            try:
+                with open(a.tasks, encoding='utf-8-sig') as f: self.tasks = json.load(f)
+            except Exception as e: io.emit('fail', f"Couldn't read the task list: {e}")
+        self.learned = None
+        if a.learned:
+            with open(os.path.join(a.learned, 'journey.json'), encoding='utf-8-sig') as f: self.learned = json.load(f).get('learned') or {}
+            self.allowed |= set(self.learned.get('approved') or [])
+        self.similar = [] if self.learned else similar_learned(a.task)
+        self.before = None
+        if a.after:
+            try:
+                with open(os.path.join(a.after, 'state.json'), encoding='utf-8') as f: self.before = json.load(f)
+            except Exception: pass
+        try:
+            with open(os.path.join(HERE, 'soul.md'), encoding='utf-8-sig') as f: self.soul = f.read().strip()
+        except Exception:
+            self.soul = 'You operate this Windows PC for the person and finish what they ask, one careful step at a time.'
+
+    # -- the prompt
+    def system(self):
+        cat = ''
+        if self.tasks:
+            rows = []
+            for t in self.tasks:
+                ps = ', '.join(f'{p["name"]}{"*" if p.get("required") and not p.get("default") else ""}' for p in t.get('params') or [])
+                rows.append(f'  {t["id"]}: {t.get("summary") or t.get("title")}' + (f'  [{ps}]' if ps else '') +
+                            ('  (cannot be undone)' if t.get('risk') == 'irreversible' else ''))
+            cat = '\n# Ready-made tasks (use_task; * = needed)\n' + '\n'.join(rows)
+        plat = 'Windows' if WIN else sys.platform
+        return f'{self.soul}\n\n{ACTIONS}\n{cat}\n\n# This computer\n  {plat}, user {os.environ.get("USERNAME") or os.environ.get("USER", "?")}, ' \
+               f'{now()}, work folder {self.work}'
+
+    def prompt(self):
+        parts = [f'REQUEST: {self.a.task}']
+        if self.before:
+            parts.append(f'EARLIER IN THIS CONVERSATION: they asked "{self.before.get("task", "")}" and you answered: '
+                         f'{str(self.before.get("answer", ""))[:1500]}')
+        if self.learned:
+            parts.append('YOU HAVE DONE THIS BEFORE. What worked (follow it unless things look different):\n' +
+                         '\n'.join(f'  {i}. {s}' for i, s in enumerate(self.learned.get('recipe') or [], 1)) +
+                         ''.join(f'\n  Last time they answered (may not apply; today\'s request wins): {q["q"]} -> {q["a"]}'
+                                 for q in self.learned.get('answers') or []))
+        for j in self.similar:
+            parts.append(f'SOMETHING SIMILAR YOU DID BEFORE ("{j.get("title")}", from: "{j["learned"].get("request", "")}"). What worked:\n' +
+                         '\n'.join(f'  {i}. {s}' for i, s in enumerate(j['learned'].get('recipe') or [], 1)))
+        if self.macro and self.macro_note:
+            j = self.macro_j
+            parts.append(f'A RECORDED TASK WAS REPLAYING: "{j.get("title")}". {j.get("description", "")}\n' +
+                         (('CAVEATS (from the person who recorded it):\n' + '\n'.join(f'  - {c}' for c in j.get('caveats') or []) + '\n') if j.get('caveats') else '') +
+                         f'{self.macro_note}\nFinish the job from the step it stopped at: look at the screen, do that step your own way, then '
+                         'the steps after it (use the same values). Say done when the whole task is finished.')
+        notes = load_notes(self.a.task)
+        if notes: parts.append('NOTES FROM EARLIER RUNS:\n' + '\n'.join(f'  - {n}' for n in notes))
+        if self.log:
+            lines, recent = [], self.log[-14:]
+            for i, e in enumerate(recent):
+                r = e['result']
+                keep = 5000 if i >= len(recent) - 2 else 700
+                if e.get('screen') and e['screen'] != self.look_n: r = re.sub(r'SCREEN NOW:.*', '(screen list replaced by a newer look)', r, flags=re.S)
+                lines.append(f'{e["n"]}. {e["do"]}\n   -> {r[:keep]}' + (' ...(cut)' if len(r) > keep else ''))
+            parts.append(('(earlier steps omitted)\n' if len(self.log) > 14 else '') + 'WHAT YOU HAVE DONE:\n' + '\n'.join(lines))
+        else:
+            parts.append('Nothing done yet.')
+        parts.append('Your next single action?')
+        return '\n\n'.join(parts)
+
+    def fallback(self):
+        """Another installed model to try when this one keeps failing: the planner's model first, then the preferred list."""
+        tried = getattr(self, 'tried', set()); tried.add(self.m.name); self.tried = tried
+        order = [os.environ.get('FK_MODEL', '')] + PREFER + ['lfm3:1.7b'] + self.m.installed
+        for name in order:
+            if name and name not in tried and (name in self.m.installed or name + ':latest' in self.m.installed):
+                try:
+                    alt = Model(self.m.url, name, self.m.ctx); tried.add(name); return alt
+                except SystemExit:
+                    continue
+        return None
+
+    # -- the screen
+    async def ensure_hands(self):
+        if self.hands: return
+        self.errlog = open(os.path.join(self.dir, 'hands.log'), 'a', encoding='utf-8')
+        h = Hands(self.errlog)
+        try: await asyncio.to_thread(h.start)
+        except Exception:
+            h.close(); raise
+        self.hands = h
+
+    async def hcall(self, cmd, timeout=60, **args):
+        await self.ensure_hands()
+        return await asyncio.to_thread(self.hands.call, cmd, timeout, **args)
+
+    async def look(self, read=False):
+        self.look_n += 1
+        shot = f'look{self.look_n:02d}.jpg'
+        r = await self.hcall('look', 120, read=bool(read), shot=os.path.join(self.dir, shot), marks=bool(self.m.vision))
+        win = r.get('window') or {}
+        els = []
+        for e in r.get('elements') or []:
+            meta = ' '.join(x for x in ('password field' if e.get('password') else '', 'greyed out' if e.get('enabled') is False else '',
+                                        'read off the screen' if e.get('type') == 'ScreenText' else '') if x)
+            els.append({'x': int(e['x'] + e['w'] / 2), 'y': int(e['y'] + e['h'] / 2), 'ctrl': e.get('type', ''), 'name': e.get('name') or '',
+                        'window': win.get('title', ''), 'group': '', 'meta': meta})
+        self.els = els
+        # How many menu items this window shows when no menu is dropped down (the fewest seen): more than that = a menu is open.
+        title, menus = win.get('title', ''), sum(1 for e in els if e['ctrl'] == 'MenuItem')
+        base = getattr(self, 'menu_base', {}); self.menu_base = base
+        base[title] = min(base.get(title, menus), menus)
+        self.menu_open, self.front_title = menus > base[title], title
+        if getattr(self, 'owning', False): self.own_titles = getattr(self, 'own_titles', set()) | {title}
+        try:
+            with open(os.path.join(self.dir, shot), 'rb') as f: self.last_png = f.read()
+        except Exception: self.last_png, shot = None, ''
+        note = r.get('note') or ''
+        self.io.emit('look', f'{len(els)} things in "{win.get("title", "?")[:60]}"' + (f' ({note})' if note else ''), image=shot)
+        rows = [f'[{i}] {e["ctrl"]} "{e["name"][:80]}"' + (f'  [{e["meta"]}]' if e['meta'] else '') for i, e in enumerate(els, 1)]
+        others = [t for t in r.get('windows') or [] if t and t != win.get('title')]
+        hint = ''
+        if REMOTE.search(f'{win.get("title", "")} {win.get("process", "")}') and not read:
+            hint = '\n(this is a remote or virtual desktop: its insides are a picture. Use look with text "read" to get its text.)'
+        return (f'SCREEN NOW:\nfront window: "{win.get("title", "")}" ({win.get("process", "")})\n'
+                f'other open windows: {"; ".join(others[:25])[:900] or "(none)"}{hint}\n' +
+                ('\n'.join(rows) if rows else '(nothing listed: try look with text "read", or keys)'))
+
+    async def settle(self, longer=False):
+        """Go on as soon as the screen has changed and stopped changing, instead of fixed pauses."""
+        try: await self.hcall('settle', 20, max=8.0 if longer else 3.0, quiet=2.5 if longer else 0.8)
+        except Exception: await asyncio.sleep(1.0)
+
+    # -- recorded tasks
+    async def replay(self, macro_dir, params, start=1):
+        """Run a recorded macro with hands.ps1 -RunMacro; every step shows in the log. -> (exit code, failed step, error)."""
+        ps = os.path.join(self.work, 'macro-params.json')
+        with open(ps, 'w', encoding='utf-8') as f: json.dump(params or {}, f)
+        stop = os.path.join(self.dir, 'stop')
+        cmd = json.loads(os.environ['OCC_HANDS']) if os.environ.get('OCC_HANDS') else \
+              [powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(OA, 'hands.ps1')]
+        cmd = cmd[:-1] if cmd[-1] == '-Serve' else cmd
+        argv = cmd + ['-RunMacro', os.path.join(macro_dir, 'macro.json'), '-Params', ps, '-From', str(start), '-StopFile', stop]
+        failed, err, code = 0, '', 0
+        def on_line(line):
+            nonlocal failed, err
+            try: e = json.loads(line)
+            except Exception: return
+            st = e.get('status')
+            if st in ('ok', 'healed'):
+                self.io.emit('ok', f'step {e.get("step")}: {e.get("did", "")}' + (f' (found by {e["how"]})' if st == 'healed' else ''))
+            elif st == 'fail':
+                failed, err = int(e.get('step') or 0), e.get('error', '')
+                self.io.emit('fail', f'step {failed} stopped: {err}')
+            elif st == 'needs_you':
+                failed, err = int(e.get('step') or 0), e.get('did', '')
+            elif st == 'saved':
+                self.io.emit('ok', e.get('did', ''))
+        code = await asyncio.to_thread(stream_process, argv, self.io, self.work, on_line)
+        return code, failed, err
+
+    # -- asking
+    def approve(self, what, why, key):
+        if key in self.allowed or self.a.approve == 'never': return 'yes', ''
+        ans = self.io.ask('approve', what, ['Yes, do it', 'No', 'Always, in this run'], why=why)
+        if ans is None: return 'no', 'nobody answered'
+        low = ans.lower()
+        if low in ('', 'y', 'yes', 'yes, do it'): return 'yes', ''
+        if low in ('a', 'always', 'always, in this run'): self.allowed.add(key); return 'yes', ''
+        if low in ('n', 'no'): return 'no', 'the person said no'
+        return 'instead', ans
+
+    def needs_ok(self, act, text, risk, el, task, path=''):
+        """Why this step must wait for a yes ('' = it can just run). Decided here, not by the model."""
+        if self.a.approve == 'never': return ''
+        changes = self.a.approve == 'changes'
+        win = str((el or {}).get('window', '') or getattr(self, 'front_title', ''))
+        if act in ('click', 'double_click', 'key', 'type') and re.search(r'confirm save|replace|overwrite', win, re.I):
+            return f'"{win[:40]}" is asking to replace a file that already exists'
+        if risk == 'cannot_undo' and act in ('click', 'double_click') and el \
+                and re.fullmatch(r'\s*(save|save as|save as\.\.\.|ok|open|cancel)\s*', el.get('name', ''), re.I):
+            risk = 'changes_something'                         # saving a document is undoable; replacing one is asked above
+        if risk == 'cannot_undo' and act == 'shell' and re.fullmatch(
+                r'\s*(new-item\s+(-itemtype\s+directory\s+|-path\s+\S+\s+|-force\s+)*(-path\s+)?\S+(\s+-itemtype\s+directory)?(\s+-force)?'
+                r'|(mkdir|md)\s+\S+)\s*(\|\s*out-null)?\s*', text.replace('"', '').replace("'", ''), re.I) \
+                and re.search(r'directory|mkdir|\bmd\b', text, re.I):
+            risk = 'changes_something'                         # making a folder loses nothing
+        if risk == 'cannot_undo': return 'the agent says this cannot be undone'
+        if act in ('shell', 'python'):
+            why = cant_undo(act, text)
+            if why == 'it can overwrite a file':
+                # Writing a brand-new file loses nothing. Only when every file it names is spelled out and none exists yet.
+                named = held_paths(act, text)
+                there = [f for f in named if os.path.isfile(f)]
+                if named and not there:
+                    rules = CANT_UNDO_PS if act == 'shell' else CANT_UNDO_PY      # anything else in it still counts
+                    why = next((w for rx, w in rules if w != 'it can overwrite a file' and re.search(rx, text, re.I)), '')
+                elif there:                                    # say which file, so the agent can check whether it is already done
+                    why = f'it overwrites {there[0]}, which already exists'
+            if why: return why
+            if changes and not (act == 'shell' and read_only(text)): return 'it may change something'
+        if act == 'use_task' and task and (task.get('risk') == 'irreversible' or (changes and task.get('risk') != 'read')):
+            return f'"{task.get("title", task["id"])}" ' + ('cannot be undone' if task.get('risk') == 'irreversible' else 'changes something')
+        if act == 'write_file':
+            p = self.path(path)
+            if os.path.exists(p) and not os.path.abspath(p).startswith(os.path.abspath(self.work)): return 'it overwrites an existing file'
+        closing = (act in ('click', 'double_click') and el and re.match(r'\s*close\b', el.get('name', ''), re.I)) or \
+                  (act == 'key' and re.fullmatch(r'\s*(alt\+f4|ctrl\+w|ctrl\+f4)\s*', text, re.I))
+        if closing and win and win not in getattr(self, 'own_titles', set()):
+            return f'"{win[:40]}" is not a window this run opened; closing it can lose someone\'s work'
+        if act in ('click', 'double_click') and el and re.match(r'\s*close\b', el.get('name', ''), re.I) \
+                and str(el.get('window', '')).lstrip().startswith('*'):
+            return f'"{str(el.get("window", ""))[:40]}" has unsaved changes; closing it can lose someone\'s work'
+        if act in ('click', 'double_click', 'type') and el and RISKY.search(f'{el["name"]} {el["group"]}'):
+            return f'"{el["name"][:40]}" looks like it sends, deletes, installs or confirms something'
+        if act == 'key' and RISKY_KEYS.match(text.strip()): return f'{text} can delete or close things'
+        if changes and act in ('click', 'double_click', 'type', 'key') and risk == 'changes_something': return 'it changes something'
+        return ''
+
+    def touches_held(self, act, text, path=''):
+        """A held path this step would reach ('' = none). Reading it is fine; only steps that can change things count."""
+        if not self.held or act not in ('shell', 'python', 'write_file', 'use_task', 'type'): return ''
+        if act == 'shell' and read_only(text): return ''
+        hay = (text + ' ' + (self.path(path) if path else '')).lower().replace('/', '\\').replace('\\\\', '\\')
+        hit = next((h for h in sorted(self.held) if h in hay), '')
+        if hit: return hit
+        # the same file reached by name alone (a script's own variables, a Save As box): long-enough names only
+        return next((h for h in sorted(self.held) if len(os.path.basename(h)) >= 8
+                     and re.search(r'(?<![\w.-])' + re.escape(os.path.basename(h)) + r'(?![\w.-])', hay)), '')
+
+    def path(self, p):
+        p = os.path.expandvars(os.path.expanduser(p.strip().strip('"')))
+        return p if os.path.isabs(p) else os.path.join(self.work, p)
+
+    # -- the loop
+    async def run(self):
+        io = self.io
+        io.emit('start', self.a.task, model=self.m.name, vision=self.m.vision, approve=self.a.approve,
+                learned=bool(self.learned), tasks=len(self.tasks))
+        if io.ui == 'console':
+            print(f'\033[90m  Using {self.m.name}{" (can see the screen)" if self.m.vision else ""}, {len(self.tasks)} ready-made tasks. '
+                  f'Esc or the mouse in the top-left corner stops it.\033[0m', flush=True)
+        budget, n, last_key, repeats, errors = self.a.max_steps, 0, None, 0, 0
+        if self.macro:
+            r = await self.replay_first()
+            if r: return r
+        while True:
+            if io.stopped(): return self.finish('stopped', 'Stopped by you.')
+            for s in io.take_says():
+                io.emit('say', s); self.log.append({'n': n, 'do': 'THE PERSON SAYS', 'result': s}); self.qa.append({'q': '(correction)', 'a': s})
+            if n >= budget:
+                ans = io.ask('ask', f'{n} steps so far and not finished. Keep going?', ['Keep going', 'Stop here'])
+                if not ans or not ans.lower().startswith('keep'): return self.finish('gave_up', f'Not finished after {n} steps.')
+                budget += self.a.max_steps
+            n += 1
+            img = self.last_png if (self.m.vision and self.last_png and self.log and self.log[-1].get('screen') == self.look_n) else None
+            try:
+                dec = self.m.json(self.system(), self.prompt(), DECIDE, image=img)
+                errors = 0
+            except Exception as e:
+                errors += 1
+                io.emit('error', f'The model failed: {e}', model=self.m.name)
+                try:                                           # keep what it actually said, to see why it failed
+                    with open(os.path.join(self.dir, f'model-fail-{n:02d}-{errors}.json'), 'w', encoding='utf-8') as f:
+                        json.dump(getattr(self.m, 'bad', []), f, indent=1, ensure_ascii=False)
+                except Exception: pass
+                if errors >= 2 or getattr(self.m, 'rambles', False):
+                    alt = self.fallback()
+                    if alt:
+                        io.emit('error', f'{self.m.name} ' + ('keeps thinking without answering' if getattr(self.m, 'rambles', False) else 'failed twice in a row')
+                                + f'; switching to {alt.name} for the rest of this run.')
+                        self.m = alt; errors = 0; n -= 1; continue
+                    return self.finish('failed', f'The model can\'t produce a usable step ({e}). '
+                                       'On a PC without a graphics card, try a smaller or text-only model: Setup > How careful > Model for the agent '
+                                       f'(installed: {", ".join(self.m.installed) or "none"}).')
+                n -= 1; continue
+            act = dec.get('action'); text = str(dec.get('text') or ''); tgt = int(dec.get('target') or 0)
+            risk = dec.get('risk') or 'none'
+            lm = self.m.last
+            io.emit('think', (dec.get('thinking') or '').strip()[:400] or '(no reason given)', secs=lm.get('secs'),
+                    tokens=lm.get('answer_tokens'), prompt_tokens=lm.get('prompt_tokens'), model=self.m.name)
+            key = (act, tgt, text, dec.get('task'), dec.get('path'))
+            repeats = repeats + 1 if key == last_key else 0
+            last_key = key
+            if repeats == 2:
+                self.log.append({'n': n, 'do': f'{act} (again)', 'result': 'You have now tried exactly this three times. It is not working: do something different, or ask_user.'})
+                io.emit('fail', 'Repeating the same step; told it to change approach.'); continue
+            if repeats >= 4:
+                ans = io.ask('ask', f'I keep trying the same thing ({act} {text[:60]}) and it is not working. What should I do?')
+                if not ans: return self.finish('gave_up', 'Stuck, and nobody answered.')
+                self.qa.append({'q': 'stuck', 'a': ans}); self.log.append({'n': n, 'do': 'asked for help', 'result': f'the person says: {ans}'})
+                repeats = 0; continue
+            try:
+                res = await self.do(n, act, text, tgt, risk, dec)
+            except Exception as e:
+                io.emit('error', f'{act} failed: {e}', trace=traceback.format_exc()[-2000:])
+                res = f'FAILED: {e}'
+            if isinstance(res, tuple): return self.finish(*res)
+            entry = {'n': n, 'do': describe(dec), 'result': res}
+            if res.startswith('SCREEN NOW') or '\nSCREEN NOW' in res: entry['screen'] = self.look_n
+            self.log.append(entry)
+
+    async def replay_first(self):
+        """--macro: replay the recording exactly. Only if a step fails does the model take over (with the description,
+        the caveats and the screen). None = carry on with the model; otherwise the finished outcome."""
+        io, start = self.io, 1
+        j = self.macro_j
+        if j.get('risk') == 'irreversible' and not self.a.approved and self.a.approve != 'never':
+            if self.a.unattended: return self.finish('stopped', f'"{j.get("title")}" cannot be undone, so it needs your OK, and nobody was there.')
+            verdict, extra = self.approve(f'run the recorded task "{j.get("title")}"', 'it was saved as something that cannot be undone (it sends, deletes or buys)', f'macro|{j.get("id")}')
+            if verdict != 'yes': return self.finish('stopped', 'Not run: ' + (extra or 'you said no') + '.')
+        params = json.loads(self.a.params or '{}')
+        for p in self.macro_j.get('params') or []: params.setdefault(p['name'], p.get('default') or '')
+        self.params_used = params
+        while True:
+            code, failed, err = await self.replay(self.a.macro, params, start)
+            if code == 0:
+                self.steps.append({'action': 'replay', 'macro': self.macro_j.get('id'), 'params': params})
+                io.emit('done', f'Done: "{self.macro_j.get("title")}" ran every step.')
+                return self.finish('done', f'Done: "{self.macro_j.get("title")}" ran every step.')
+            if code == 2 or io.stopped(): return self.finish('stopped', 'Stopped by you.')
+            if code == 5:                                   # a password goes in: the person types it, then it carries on
+                ans = io.ask('ask', f'Step {failed}: {err}. Type it, then answer "done".', ['done'])
+                if ans is None: return self.finish('gave_up', 'A password was needed and nobody typed it.')
+                start = failed + 1; continue
+            break
+        if self.a.unattended:
+            who = 'the model engine is not running' if isinstance(self.m, NoModel) else 'nobody was there to help'
+            return self.finish('failed', f'Step {failed} of the recorded task failed ({err}); {who}, so it stopped there.')
+        self.macro_note = f'Its steps:\n{macro_steps_text(self.macro, failed, params)}\nIt stopped at step {failed}: {err}'
+        io.emit('think', f'The recording stopped at step {failed}; working that step out on screen.')
+        self.log.append({'n': 0, 'do': 'replay the recorded steps', 'result': f'stopped at step {failed}: {err}'})
+        return None
+
+    async def do(self, n, act, text, tgt, risk, dec):
+        r = await self._do(n, act, text, tgt, risk, dec)
+        if isinstance(r, str) and r.startswith(('there is no', 'a click needs', 'write_file needs', 'unknown action')):
+            self.io.emit('fail', r)                  # a step it got wrong shows in the log, not only in the model's notes
+        return r
+
+    async def _do(self, n, act, text, tgt, risk, dec):
+        io = self.io
+        el = self.els[tgt - 1] if 1 <= tgt <= len(self.els) else None
+        if act in ('click', 'double_click', 'right_click') and not el:
+            return f'there is no element {tgt} in the latest look; look first, then use a number from that list'
+        if act in ('type', 'scroll') and tgt and not el:
+            return f'there is no element {tgt} in the latest look'
+        if act == 'done':
+            io.emit('done', text); return ('done', text)
+        if act == 'give_up':
+            return ('gave_up', text or 'It gave up without saying why.')
+        if act == 'ask_user':
+            ans = io.ask('ask', text or 'What should I do next?', [c for c in dec.get('choices') or [] if c][:5])
+            if ans is None: return ('gave_up', f'I needed an answer to: {text}')
+            self.qa.append({'q': text, 'a': ans}); return f'the person answered: {ans}'
+        if act == 'remember':
+            save_note(text, self.a.task); self.notes_added.append(text); io.emit('ok', f'Noted: {text}'); return 'noted'
+        if act == 'wait':
+            secs = max(1, min(60, int(re.sub(r'\D', '', text) or 2)))
+            for _ in range(secs * 4):
+                if io.stopped(): break
+                await asyncio.sleep(0.25)
+            return f'waited {secs}s'
+        if act == 'look':
+            try: return await self.look(read='read' in text.lower())
+            except Exception as e: io.emit('fail', f"Can't see the screen: {e}"); return f'FAILED: {e}'
+
+        task = None
+        if act == 'use_task':
+            task = next((t for t in self.tasks if t['id'] == (dec.get('task') or '').strip()), None)
+            if not task: return f'there is no ready-made task "{dec.get("task")}". The ids are in the list.'
+        if act == 'type' and not el and getattr(self, 'menu_open', False):
+            io.emit('fail', 'Not done: a menu is open, and typing into it would press its shortcuts')
+            return ('NOT done: a menu is dropped down, so typed letters would trigger its menu commands. Click the menu item '
+                    'you want, or press escape to close the menu, then click the text box before typing.')
+        if act == 'type' and el and SECRET.search(f'{el["name"]} {el["group"]}'):
+            ans = io.ask('ask', f'This looks like a password or code field ("{el["name"][:50]}"). Please click it and type it yourself, then answer "done".', ['done'])
+            return 'the person typed it themselves' if ans is not None else ('gave_up', 'A password is needed and nobody answered.')
+        held = self.touches_held(act, text, dec.get('path') or '')
+        if held:
+            io.emit('fail', f'Not done: it changes {held}, which is waiting for an OK')
+            return (f'NOT done: this changes {held}, and changing it is waiting for the person\'s OK. Do not change it '
+                    'any other way (no script, command, or screen route). Finish the rest, then say what is waiting.')
+        why = self.needs_ok(act, text, risk, el, task, dec.get('path') or '')
+        if risk in ('changes_something', 'cannot_undo') and self.max_risk != 'cannot_undo': self.max_risk = risk
+        if why:
+            self.max_risk = 'cannot_undo'
+            verdict, extra = self.approve(describe(dec, el, task), why, f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}')
+            if verdict == 'no':
+                io.emit('fail', f'Not done: {extra}')
+                self.held |= held_paths(act, text, self.path(dec['path']) if act == 'write_file' and dec.get('path') else '')
+                if extra == 'nobody answered':
+                    self.unanswered += 1
+                    if self.unanswered >= 2:
+                        return ('gave_up', f'Waiting for your OK: {describe(dec, el, task)} ({why}). Nothing else was changed.')
+                return (f'NOT done ({why}): {extra}. Do not make the same change another way (a script, a command or the screen '
+                        'count as the same change). Do something else, ask_user, or finish and say what is waiting for an OK.')
+            if verdict == 'instead': self.qa.append({'q': f'about to {describe(dec, el, task)}', 'a': extra}); return f'NOT done; the person says instead: {extra}'
+        if io.stopped(): return ('stopped', 'Stopped by you.')
+
+        io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file') else '')
+        if act in ('shell', 'python'):
+            code, out = run_shell(text, io, self.work, n) if act == 'shell' else run_python(text, io, self.work, n)
+            if io.stopped(): return ('stopped', 'Stopped by you (the command was ended).')
+            self.steps.append({'action': act, 'text': text})
+            io.emit('ok' if code == 0 else 'fail', f'finished (exit {code})' if code == 0 else f'exit code {code}' + (' - there were errors' if code == 1 else ''), exit=code)
+            named = [f for f in sorted(held_paths(act, text)) if os.path.isfile(f)]
+            files = ''.join(f'\nfile now: {f} ({os.path.getsize(f)} bytes, changed {time.strftime("%H:%M:%S", time.localtime(os.path.getmtime(f)))})'
+                            for f in named[:10])          # so it can see a write worked without writing it again
+            return f'exit {code}\n' + (out.strip()[-6000:] or '(no output)') + files
+        if act == 'write_file':
+            p = self.path(dec.get('path') or '')
+            if not (dec.get('path') or '').strip(): return 'write_file needs a path'
+            os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
+            with open(p, 'w', encoding='utf-8') as f: f.write(text)
+            self.steps.append({'action': act, 'path': p}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
+            return f'wrote {p}'
+        if act == 'use_task' and task.get('macro'):
+            params = {str(x.get('name', '')): str(x.get('value', '')) for x in dec.get('params') or [] if x.get('name')}
+            for p in task.get('params') or []:
+                params.setdefault(p['name'], p.get('default') or '')
+            code, failed, err = await self.replay(task['macro'], params)
+            if io.stopped(): return ('stopped', 'Stopped by you.')
+            self.steps.append({'action': act, 'task': task['id'], 'params': params})
+            if code == 0: io.emit('ok', f'recorded task {task["id"]} finished'); return f'the recorded task "{task.get("title")}" ran every step.'
+            with open(os.path.join(task['macro'], 'macro.json'), encoding='utf-8-sig') as f: m = json.load(f)
+            return (f'the recorded task "{task.get("title")}" stopped at step {failed}: {err}\nIts steps:\n{macro_steps_text(m, failed, params)}\n'
+                    'Look at the screen and do that step and the ones after it yourself.')
+        if act == 'use_task':
+            params = {str(x.get('name', '')): str(x.get('value', '')) for x in dec.get('params') or [] if x.get('name')}
+            code, out = run_task(task, params, io, self.work)
+            if io.stopped(): return ('stopped', 'Stopped by you (the task was ended).')
+            self.steps.append({'action': act, 'task': task['id'], 'params': params})
+            ok = code == 0 and not re.search(r'Result:\s*(fail|error)|cancelled|stopped before', out, re.I)
+            io.emit('ok' if ok else 'fail', f'task {task["id"]} ' + ('finished' if ok else f'had a problem (exit {code})'), exit=code)
+            return f'exit {code}\n' + (out.strip()[-6000:] or '(no output)')
+
+        # screen actions
+        try:
+            if act in ('click', 'double_click', 'right_click'):
+                await self.hcall('click', x=el['x'], y=el['y'], button='right' if act == 'right_click' else 'left', clicks=2 if act == 'double_click' else 1)
+                if re.match(r'\s*close\b', el.get('name', ''), re.I): self.owning = False   # what comes to front next isn't ours
+            elif act == 'type':
+                a = {'text': text, 'enter': bool(dec.get('enter'))}
+                if el: a.update({'x': el['x'], 'y': el['y'], 'clear': True})
+                await self.hcall('type', 120, **a)
+            elif act == 'key':
+                if 'esc' in text.lower(): io.watch.quiet_until = time.time() + 1.0      # its own Esc isn't you pressing stop
+                await self.hcall('key', keys=text)
+                if re.fullmatch(r'\s*(alt\+f4|ctrl\+w|ctrl\+f4)\s*', text, re.I): self.owning = False
+            elif act == 'scroll':
+                a = {'dir': 'up' if 'up' in text.lower() else 'down'}
+                if el: a.update({'x': el['x'], 'y': el['y']})
+                await self.hcall('scroll', **a)
+            elif act == 'open_app':
+                r = await self.hcall('open', name=text); io.emit('ok', r.get('how', 'opened'))
+                self.owning = True                              # windows in front from here on are this run's own...
+            elif act == 'switch_to':
+                self.owning = False                             # ...until it switches to some other window
+                r = await self.hcall('focus', title=text); io.emit('ok', f'now in front: {r.get("title")}')
+            else:
+                return f'unknown action {act}'
+        except Exception as e:
+            io.emit('fail', f'{act} failed: {e}'); return f'FAILED: {e}'
+        self.steps.append({'action': act, 'target': el and f'{el["ctrl"]} "{el["name"][:60]}"', 'text': text, 'enter': bool(dec.get('enter'))})
+        await self.settle(longer=(act in ('open_app', 'switch_to')))
+        seen = await self.look()
+        if act == 'switch_to' and self.front_title not in getattr(self, 'own_titles', set()):
+            seen = ('Note: this window was already open before this run (it is the person\'s). Unless the request is about '
+                    'this very window, only read it: don\'t type in it, save it or close it.\n' + seen)
+        return 'done.\n' + seen
+
+    def finish(self, outcome, text):
+        self.outcome, self.answer = outcome, text
+        kind = {'done': 'done', 'stopped': 'stopped'}.get(outcome, 'gave_up')
+        if outcome != 'done': self.io.emit(kind, text)
+        state = {'outcome': outcome, 'answer': text, 'task': self.a.task, 'model': self.m.name, 'steps': self.steps,
+                 'questions': self.qa, 'max_risk': self.max_risk, 'allowed': sorted(self.allowed), 'notes': self.notes_added,
+                 'learned': self.a.learned or '', 'time': now()}
+        with open(os.path.join(self.dir, 'state.json'), 'w', encoding='utf-8') as f: json.dump(state, f, indent=1)
+        self.io.emit('end', text, outcome=outcome, steps=len(self.steps), can_save=bool(outcome == 'done' and self.steps and not self.a.learned and not self.macro))
+        return outcome
+
+
+def describe(dec, el=None, task=None):
+    act, text = dec.get('action'), str(dec.get('text') or '')
+    short = text if len(text) < 140 else text[:137] + '...'
+    if act == 'shell': return f'run: {short}'
+    if act == 'python': return f'run a Python script ({len(text.splitlines())} lines)'
+    if act == 'write_file': return f'write the file {dec.get("path")}'
+    if act == 'use_task':
+        ps = ', '.join(f'{x.get("name")}={x.get("value")}' for x in dec.get('params') or [])
+        return f'use the task "{(task or {}).get("title", dec.get("task"))}"' + (f' ({ps})' if ps else '')
+    what = f'{el["ctrl"]} "{el["name"][:60]}"' if el else (f'#{dec.get("target")}' if dec.get('target') else '')
+    return {'click': f'click {what}', 'double_click': f'double-click {what}', 'right_click': f'right-click {what}',
+            'type': f'type "{short}"' + (f' into {what}' if what else '') + (' and press Enter' if dec.get('enter') else ''),
+            'key': f'press {short}', 'scroll': f'scroll {short or "down"} {what}', 'open_app': f'open {short}', 'switch_to': f'switch to "{short}"',
+            'look': 'look at the screen', 'wait': f'wait {short}s'}.get(act, f'{act} {short}')
+
+
+# ---- notes and learned tasks ---------------------------------------------------------------------------------------
+def load_notes(task, n=8):
+    try: rows = [json.loads(l) for l in open(NOTES, encoding='utf-8') if l.strip()]
+    except Exception: return []
+    words = set(re.findall(r'[a-z0-9]{3,}', task.lower()))
+    def score(r): return len(words & set(re.findall(r'[a-z0-9]{3,}', (r.get('text', '') + ' ' + r.get('task', '')).lower())))
+    return [r['text'] for r in sorted(rows, key=lambda r: -score(r))[:n] if score(r)]
+
+
+def similar_learned(task, n=2):
+    """Saved tasks (journeys/learned-*) that sound like this request: their recipes go into the prompt."""
+    words = set(re.findall(r'[a-z0-9]{3,}', task.lower())) - {'the', 'and', 'for', 'what', 'tell', 'with', 'this', 'that', 'from', 'are', 'which', 'most', 'can', 'you'}
+    found = []
+    try: dirs = [d for d in os.listdir(JOURNEYS) if d.startswith('learned-')]
+    except Exception: return []
+    for d in dirs:
+        try:
+            with open(os.path.join(JOURNEYS, d, 'journey.json'), encoding='utf-8-sig') as f: j = json.load(f)
+        except Exception: continue
+        if not j.get('learned'): continue
+        hay = set(re.findall(r'[a-z0-9]{3,}', ' '.join([j.get('title', ''), ' '.join(j.get('keywords') or []), j['learned'].get('request', '')]).lower()))
+        score = len(words & hay)
+        if score >= 2: found.append((score, j))
+    return [j for _, j in sorted(found, key=lambda x: -x[0])[:n]]
+
+
+def save_note(text, task):
+    os.makedirs(LOGS, exist_ok=True)
+    with open(NOTES, 'a', encoding='utf-8') as f:
+        f.write(json.dumps({'time': now(), 'text': text[:300], 'task': task[:200]}, ensure_ascii=False) + '\n')
+
+
+GENERALIZE = {'type': 'object', 'required': ['title', 'blurb', 'keywords', 'params', 'template', 'recipe'],
+              'properties': {'title': {'type': 'string'}, 'blurb': {'type': 'string'},
+                             'keywords': {'type': 'array', 'items': {'type': 'string'}},
+                             'params': {'type': 'array', 'items': {'type': 'object', 'required': ['name', 'description', 'example'],
+                                        'properties': {'name': {'type': 'string'}, 'description': {'type': 'string'}, 'example': {'type': 'string'}}}},
+                             'template': {'type': 'string'},
+                             'recipe': {'type': 'array', 'items': {'type': 'string'}}}}
+
+
+def save_learned(state, model):
+    steps = '\n'.join('- ' + json.dumps({k: v for k, v in s.items() if v}, ensure_ascii=False)[:300] for s in state['steps'])
+    qa = '\n'.join(f'- Q: {q["q"]} A: {q["a"]}' for q in state['questions'])
+    user = (f'REQUEST: {state["task"]}\nSTEPS THAT WORKED:\n{steps}\nQUESTIONS AND ANSWERS:\n{qa or "(none)"}\nRESULT: {state["answer"][:600]}\n\n'
+            'Turn this into a reusable task. title: short, starts with a verb. blurb: one sentence. keywords: 4-10 words people '
+            'would use. params: only the parts that would change next time (a drive, a file, a host, a name), 0-3 of them, name in '
+            'lower_case; example = the value from this request. template: the request rewritten with {name} where each param goes. '
+            'recipe: the steps in plain words, 3-10 lines, general enough to follow again (include the exact commands that worked).')
+    g = model.json('You turn a finished computer task into a reusable task description. Plain, short, accurate.', user, GENERALIZE, tokens=1200)
+    params = []
+    for p in (g.get('params') or [])[:3]:
+        name = re.sub(r'[^a-z0-9_]', '', str(p.get('name', '')).lower())[:20]
+        if re.match(r'^[a-z][a-z0-9_]*$', name) and '{' + name + '}' in g.get('template', ''):
+            params.append({'name': name, 'description': str(p.get('description', ''))[:120], 'required': False,
+                           'default': str(p.get('example', ''))[:200]})
+    template = g.get('template') or state['task']
+    for p in params: template = template.replace('{' + p['name'] + '}', '{param:' + p['name'] + '}')
+    template = re.sub(r'\s+', ' ', re.sub(r'\{(?!param:)[^}]*\}', '', template)).strip()
+    title = (g.get('title') or state['task'])[:70]
+    slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40] or 'task'
+    d = os.path.join(JOURNEYS, f'learned-{slug}'); k = 2
+    while os.path.exists(d): d = os.path.join(JOURNEYS, f'learned-{slug}-{k}'); k += 1
+    risk = {'none': 'read', 'changes_something': 'reversible', 'cannot_undo': 'irreversible'}.get(state.get('max_risk'), 'reversible')
+    recipe = [str(s)[:300] for s in (g.get('recipe') or [])][:10] or [json.dumps(s)[:200] for s in state['steps']]
+    defaults = {p['default'].strip().lower() for p in params}
+    j = {'id': os.path.basename(d), 'title': title, 'blurb': (g.get('blurb') or '')[:160],
+         'description': f'{g.get("blurb", "")} Learned on {datetime.date.today()} from: "{state["task"]}".',
+         'keywords': [str(x)[:30] for x in (g.get('keywords') or [])][:10], 'risk': risk,
+         'platforms': ['windows' if WIN else 'macos' if sys.platform == 'darwin' else 'linux'],   # where it was worked out
+         'summary': recipe[:6], 'params': params,
+         'learned': {'request': state['task'], 'template': template, 'recipe': recipe,
+                     'answers': [q for q in state['questions'] if q['a'].strip().lower() not in defaults and q['q'] != '(correction)'],
+                     'approved': sorted(x for x in state.get('allowed', []) if '{' not in x), 'model': model.name,
+                     'date': datetime.date.today().isoformat(), 'notes': state.get('notes', [])},
+         'commands': [{'ps': 'skills\\figure-it-out.ps1', 'args': {'Task': template, 'Learned': '{journey}'}}]}
+    os.makedirs(d)
+    with open(os.path.join(d, 'journey.json'), 'w', encoding='utf-8') as f: json.dump(j, f, indent=2, ensure_ascii=False)
+    return j
+
+
+DRAFT = {'type': 'object', 'required': ['title', 'describe', 'caveats', 'params', 'keywords'],
+         'properties': {'title': {'type': 'string'}, 'describe': {'type': 'string'},
+                        'caveats': {'type': 'array', 'items': {'type': 'string'}},
+                        'params': {'type': 'array', 'items': {'type': 'object', 'required': ['step', 'name', 'description'],
+                                   'properties': {'step': {'type': 'integer'}, 'name': {'type': 'string'}, 'description': {'type': 'string'}}}},
+                        'keywords': {'type': 'array', 'items': {'type': 'string'}}}}
+
+
+def draft_macro(d, url, wanted=''):
+    """A fresh recording -> a first draft of its description, caveats and settings, for the person to correct.
+    The waits the recording saw become caveats by themselves; the model only words things."""
+    with open(os.path.join(d, 'macro.json'), encoding='utf-8-sig') as f: m = json.load(f)
+    steps = m.get('steps') or []
+    typed = [(i, st) for i, st in enumerate(steps, 1) if st.get('do') == 'type' and st.get('text')]
+    seen = []
+    for i, st in enumerate(steps, 1):
+        t = st.get('target') or {}
+        what = f'"{t.get("name") or (t.get("anchor") or {}).get("name") or t.get("type", "it")}"'
+        if float(st.get('gap') or 0) >= 2.5:
+            seen.append(f'Step {i}: {what} took about {st["gap"]:.0f}s to be ready when recorded; it waits up to {st.get("wait", 8)}s.')
+        if st.get('do') == 'type_secret': seen.append(f'Step {i}: a password goes into {what}; you will be asked to type it.')
+        if st.get('do') == 'click' and not (t.get('name') or t.get('aid')) and not (t.get('anchor') or {}).get('name'):
+            seen.append(f'Step {i}: the thing clicked has no name; it is found by its picture or its place in the window.')
+    draft = {'title': 'Recorded task', 'describe': '', 'caveats': seen, 'keywords': [],
+             'params': [{'step': i, 'name': '', 'description': '', 'value': st['text']} for i, st in typed], 'model': ''}
+    try:
+        model = Model(url, wanted)
+        user = (f'RECORDED STEPS:\n{macro_steps_text(m)}\n\nWHAT THE RECORDING NOTICED:\n' + ('\n'.join(seen) or '(nothing)') +
+                '\n\nWrite: title (short, starts with a verb); describe (2-3 sentences: what this does and what it is for, plainly); '
+                'caveats (things that can go differently next time: slow windows, boxes that move, things to check first; 0-5); '
+                'params: which typed steps hold a value that changes each time (a name, an address, a number, a message), '
+                'with a lower_case name and a short description; keywords (4-8 words someone would use to ask for it).')
+        g = model.json('You describe a recorded computer task so another person (and a computer) can repeat it reliably. Plain and short.',
+                       user, DRAFT, tokens=1200)
+        draft['model'] = model.name
+        draft['title'] = (g.get('title') or draft['title'])[:70]
+        draft['describe'] = (g.get('describe') or '')[:600]
+        draft['caveats'] = seen + [str(c)[:200] for c in (g.get('caveats') or [])[:5] if str(c).strip()]
+        draft['keywords'] = [str(k)[:30] for k in (g.get('keywords') or [])[:8]]
+        want = {int(p.get('step') or 0): p for p in g.get('params') or []}
+        for p in draft['params']:
+            q = want.get(p['step'])
+            if q:
+                p['name'] = re.sub(r'[^a-z0-9_]', '', str(q.get('name', '')).lower())[:20]
+                p['description'] = str(q.get('description', ''))[:120]
+    except SystemExit as e:
+        draft['error'] = f'No model to describe it ({e.code}); fill it in yourself.'
+    except Exception as e:
+        draft['error'] = f'The model could not describe it ({e}); fill it in yourself.'
+    with open(os.path.join(d, 'draft.json'), 'w', encoding='utf-8') as f: json.dump(draft, f, indent=1, ensure_ascii=False)
+    return 0
+
+
+# ---- main ----------------------------------------------------------------------------------------------------------
+async def run_agent(a):
+    run_dir = a.run_dir or os.path.join(LOGS, datetime.datetime.now().strftime('%Y%m%d-%H%M%S-') +
+                                        re.sub(r'[^a-z0-9]+', '-', a.task.lower())[:40].strip('-'))
+    os.makedirs(run_dir, exist_ok=True)
+    rq = os.path.join(run_dir, 'request.txt')
+    if not os.path.exists(rq):
+        with open(rq, 'w', encoding='utf-8') as f: f.write(a.task)          # the page lists runs by their request
+    io_ = IO(a.ui, run_dir)
+    try:
+        model = Model(a.ollama, a.model, a.ctx)
+    except SystemExit as e:
+        if not a.macro:
+            io_.emit('error', str(e.code)); io_.emit('end', str(e.code), outcome='failed', steps=0, can_save=False); return 3
+        model = NoModel(str(e.code)); a.unattended = True     # a recording replays without a model; it just can't step in
+    agent = Agent(a, model, io_, run_dir)
+    try:
+        outcome = await agent.run()
+    except Exception as e:
+        io_.emit('error', f'The agent crashed: {e}', trace=traceback.format_exc()[-3000:])
+        agent.finish('failed', f'The agent crashed: {e}'); outcome = 'failed'
+    finally:
+        if agent.hands: agent.hands.close()
+        if agent.errlog: agent.errlog.close()
+    if a.macro and a.log_journey: log_macro_run(agent, outcome)
+    if a.ui == 'console': console_wrapup(agent, io_, run_dir)
+    if outcome == 'done' and agent.macro and agent.macro_note: return 6        # done, but the agent had to finish a step
+    return {'done': 0, 'stopped': 2}.get(outcome, 1)
+
+
+def log_macro_run(agent, outcome):
+    """The task's track record (logs/journeys.jsonl, as ask.ps1 writes it): a clean replay earns trust; one the agent had
+    to finish, or that failed, starts the streak again."""
+    o = 'ok' if outcome == 'done' and not agent.macro_note else ('failed (finished by the agent)' if outcome == 'done' else
+                                                                  'cancelled: stopped' if outcome == 'stopped' else f'failed: {outcome}')
+    e = {'prompt': agent.a.task, 'planner': 'recorded task (page)', 'journey': agent.macro_j.get('id'), 'params': getattr(agent, 'params_used', None) or json.loads(agent.a.params or '{}'),
+         'outcome': o, 'run': agent.dir, 'time': datetime.datetime.now().astimezone().isoformat(),
+         'computer': os.environ.get('COMPUTERNAME', ''), 'user': os.environ.get('USERNAME') or os.environ.get('USER', '')}
+    try:
+        os.makedirs(os.path.join(OA, 'logs'), exist_ok=True)
+        with open(os.path.join(OA, 'logs', 'journeys.jsonl'), 'a', encoding='utf-8') as f: f.write(json.dumps(e, ensure_ascii=False) + '\n')
+    except Exception: pass
+
+
+def console_wrapup(agent, io_, run_dir):
+    print(f'\033[90m  Full log: {run_dir}\033[0m')
+    if agent.outcome != 'done' or agent.a.learned or agent.macro or not agent.steps: return
+    ok = io_.ask('ask', 'Did that do what you wanted? (y / n / or say what was wrong)')
+    if ok and ok.lower() in ('y', 'yes'):
+        if (io_.ask('ask', 'Save it as a task, so next time is quicker? (y/n)') or '').lower() in ('y', 'yes'):
+            save_run(run_dir, io_)
+    elif ok and ok.lower() not in ('n', 'no'):
+        save_note(f'For "{agent.a.task}" the person said the result was wrong: {ok}', agent.a.task)
+
+
+def save_run(run_dir, io_=None):
+    io_ = io_ or IO('page', run_dir)
+    try:
+        with open(os.path.join(run_dir, 'state.json'), encoding='utf-8') as f: state = json.load(f)
+        if state.get('outcome') != 'done' or not state.get('steps'): raise RuntimeError('only a finished run with steps can be saved')
+        if state.get('saved_as'): raise RuntimeError(f'it is already saved as {state["saved_as"]}')
+        model = Model(os.environ.get('FK_OLLAMA', 'http://127.0.0.1:11434'), state.get('model', ''))
+        j = save_learned(state, model)
+        state['saved_as'] = j['id']
+        with open(os.path.join(run_dir, 'state.json'), 'w', encoding='utf-8') as f: json.dump(state, f, indent=1)
+        io_.emit('saved', f'Saved as a task: "{j["title"]}". It starts in watch mode and earns trust like a taught task.',
+                 id=j['id'], params=[p['name'] for p in j['params']])
+        return 0
+    except SystemExit as e:
+        io_.emit('fail', f"Couldn't save it: {e.code}"); return 1
+    except Exception as e:
+        io_.emit('fail', f"Couldn't save it: {e}"); return 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--task', default='')
+    ap.add_argument('--task-file', default='', help='read the request from this file (the page uses this)')
+    ap.add_argument('--ui', choices=['console', 'page'], default='console')
+    ap.add_argument('--run-dir', default='')
+    ap.add_argument('--tasks', default='', help='ready-made tasks (JSON list written by the front door / figure-it-out.ps1)')
+    ap.add_argument('--model', default='')
+    ap.add_argument('--ollama', default=os.environ.get('FK_OLLAMA', 'http://127.0.0.1:11434'))
+    ap.add_argument('--learned', default='')
+    ap.add_argument('--after', default='', help='an earlier run this one follows up on')
+    ap.add_argument('--approve', choices=['cant_undo', 'changes', 'never'], default='cant_undo')
+    ap.add_argument('--max-steps', type=int, default=30)
+    ap.add_argument('--ctx', type=int, default=16384)
+    ap.add_argument('--save-run', default='')
+    ap.add_argument('--macro', default='', help='a recorded task (journey folder with macro.json) to replay')
+    ap.add_argument('--params', default='', help='its values as JSON: {"name": "value"}, or @file.json')
+    ap.add_argument('--unattended', action='store_true', help='nobody is watching: if a step fails, stop and report')
+    ap.add_argument('--approved', action='store_true', help='the person already said yes to running it (ask.ps1 asked)')
+    ap.add_argument('--log-journey', action='store_true', help='write the run to logs/journeys.jsonl (the page; ask.ps1 logs its own)')
+    ap.add_argument('--draft-macro', default='', help='describe a fresh recording: DIR/macro.json -> DIR/draft.json')
+    a = ap.parse_args()
+    if a.save_run: sys.exit(save_run(a.save_run))
+    if a.draft_macro: sys.exit(draft_macro(a.draft_macro, a.ollama, a.model))
+    if a.unattended or os.environ.get('FK_SCHEDULED') == '1': a.unattended = True
+    if a.params.startswith('@'):                          # --params @file.json (Windows PowerShell 5.1 mangles quotes in arguments)
+        with open(a.params[1:], encoding='utf-8-sig') as f: a.params = f.read()
+    if a.params: json.loads(a.params)                     # fail early on bad JSON
+    if a.macro and not a.task.strip():
+        with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: a.task = json.load(f).get('title', 'recorded task')
+    if a.task_file:
+        with open(a.task_file, encoding='utf-8-sig') as f: a.task = f.read().strip()
+    if not a.task.strip(): raise SystemExit('Say what you want done (--task).')
+    try: sys.exit(asyncio.run(run_agent(a)))
+    except KeyboardInterrupt: print('\n  Stopped (Ctrl+C).'); sys.exit(2)
+
+
+if __name__ == '__main__':
+    main()
