@@ -6,6 +6,7 @@ time. Or record a task once and it repeats it exactly, earning trust with each c
 
 - **No servers, no admin.** Everything runs as you. The only thing listening is Ollama on `127.0.0.1`.
 - **Asks before anything it can't undo**, and a "no" stays a no. A refused change can't be made another way.
+- **Keeps itself up to date** from this repository, checking every file before it uses it, with one-step rollback.
 - **Shows every step.** One box and one live log, with every command it ran saved as a readable file.
 - **Windows first**, with Mac and Linux launchers. It sees and uses the screen through Windows' own UI Automation,
   input and OCR, with nothing extra to install.
@@ -30,7 +31,7 @@ Full instructions are in [START-HERE.txt](START-HERE.txt).
 | **Recorded tasks** | Do a task once and it replays it, finding things that moved and waiting for slow windows. The agent finishes any step that goes differently. |
 | **Ready-made tasks** | Deal watching, site checks, page watching, reading documents, downloads, share copies, hardware/Wi-Fi/network surveys, activity reports, 3D parts ([openadapt/journeys](openadapt/journeys)). |
 | **Documents** | `tools\office.ps1` reads, fills, converts and compares PDF, Word, Excel, PowerPoint, HTML, email and scanned images. |
-| **Away mode** | Keeps watch while you're away. Anything it can't settle on its own waits for your OK (Telegram or other notices). |
+| **Away mode** | Keeps watch while you're away. Anything it can't settle on its own waits for your OK on your phone. Telegram connects by scanning two QR codes. |
 | **Field Nation assistant** | A Chrome extension that filters Field Nation work orders by distance, rate and schedule and texts you the good ones, with a counter-offer ([tools/fn-assist/chrome](tools/fn-assist/chrome/README.txt)). |
 | **Test bench** | `tools\occ-test.bat` runs eight everyday requests through the agent with nobody answering ([tools/occ-test](tools/occ-test/README.txt)). |
 
@@ -72,10 +73,11 @@ assets\                    icons
 - Check the kit: `tools\test-all.ps1` (everything), `test-platform.ps1` (this computer), `tools\test-hands.bat`
   (the screen), `tools\occ-test.bat` (the agent end to end).
 - Field Nation rules: `node tools/fn-assist/chrome/test_rules.mjs` and `test_normalize.mjs`.
-- Release: `pwsh tools/manifest.ps1 -Make -Version <x.y>` rewrites `MANIFEST.txt`. Add the paths of any files the
-  release drops to `removed-files.txt`.
+- Release: bump `VERSION`, run `pwsh tools/manifest.ps1 -Make -Version <x.y>` to rewrite `MANIFEST.txt`, and add the
+  paths of any files the release drops to `removed-files.txt`. Installed kits pick it up from `VERSION` on `main`
+  (within a day), so push `VERSION` last, after everything else is in.
 
-Version 7.5. History is in [openadapt/README.md](openadapt/README.md).
+Version 7.6. History is in [openadapt/README.md](openadapt/README.md).
 
 ## License
 

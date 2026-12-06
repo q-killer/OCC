@@ -184,7 +184,15 @@ What a scanner or EDR may notice, and why it is there
                             (shown first, checksum-checked). The start page loads its fonts from fonts.googleapis.com /
                             fonts.gstatic.com. Nothing downloaded is run from memory.
   Outbound messages         Only services the owner configures (notify.urls, Telegram bot for Away mode), all
-                            outbound HTTPS.
+                            outbound HTTPS. Connecting Telegram from Setup calls getMe/getUpdates/sendMessage on the
+                            owner's own bot; the QR codes are drawn on the page (openadapt/qr.js), never by a web service.
+  Updates                   openadapt/update.ps1, started from the page (or tools/update.bat). Once a day it fetches
+                            a version number from raw.githubusercontent.com/q-killer/OCC; when it is newer it downloads
+                            the release zip from codeload.github.com, checks every file against the zip's MANIFEST.txt
+                            (SHA-256), copies the kit's current files to _backup\, and runs the new install-occ.ps1 as
+                            the user (no admin). Automatic by default (the page counts down 15 s; never during a task).
+                            The sources are in settings.json "updates" (point them at an internal mirror if you like);
+                            "updates": false in policy.json switches checking and updating off entirely.
   Field Nation assistant    Optional Chrome extension (tools/fn-assist/chrome), loaded by the person with "Load
                             unpacked"; nothing installs it. Permissions: storage, alarms, scripting; hosts
                             app.fieldnation.com and api.telegram.org only. It reads the person's own work-order lists

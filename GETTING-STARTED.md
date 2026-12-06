@@ -65,6 +65,18 @@ every command it runs.
 The first two only read, so they won't ask you anything. The others make something new, so they shouldn't ask
 either. If it ever asks **Yes / No**, read what it wants to do first. **No** always stops that step.
 
+## Get notices on your phone (optional, 3 minutes)
+
+OCC can tell you on your phone, through Telegram, when something needs you. Nothing to type except one paste:
+
+1. Open **Setup** (top right) and press **Connect Telegram**.
+2. **Scan the first QR code** with your phone's camera. It opens BotFather in Telegram (install Telegram first if
+   you don't have it). Tap **Start**, send `/newbot`, give your bot any name, then a username that ends in `bot`.
+3. BotFather replies with a **token** (numbers, a colon, then letters). Copy it to the box on the page and press
+   **Next**. Tip: open [web.telegram.org](https://web.telegram.org) on the PC to copy it easily.
+4. **Scan the second QR code** and tap **Start** in Telegram. That's it: the page says *Connected* and your phone
+   gets a hello message. Only your account is connected; nobody else can talk to it.
+
 ## Things worth knowing
 
 - **Stop it any time:** press **Stop**, press **Esc**, or push the mouse into the top-left corner of the screen.
@@ -91,8 +103,15 @@ folder from `openadapt\logs\agent\` for a request that went wrong.
 
 ## Updating
 
-Download the newest ZIP the same way, unzip it, and double-click **install-occ.bat** again. It updates the copy on
-your PC and keeps your settings, saved tasks, logs and models.
+It keeps itself up to date. When a new version is out, a bar at the top of the page says so and updates by itself
+after 15 seconds (press **Not now** to wait; it never updates while a task is running). The page closes, a window
+shows the update, and OCC opens again about a minute later. Your settings, saved tasks, logs and models are kept.
+
+- To update by hand: **Setup > Updates > Update now**, or double-click `tools\update.bat`.
+- To turn the automatic part off: untick **Update by itself** in Setup. You still see the bar.
+- If an update ever causes trouble: `tools\update.bat rollback` puts back the files from before it.
+
+Each update checks every downloaded file against the release's own list of SHA-256 fingerprints before using it.
 
 ## Removing it
 

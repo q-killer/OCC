@@ -1,17 +1,17 @@
-OPEN CRUISE CONTROL v7.5 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.6 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
-Files: 177. Generated 2026-12-05.
+Files: 182. Generated 2026-12-05.
 
-2f95095f62dba858b09689a96e8348a357a394eae87a5892de79bbbf749e8a54	796	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
+76c29c646bb374b7c6253305dae5d7ddb09dd66d062bb6e0000f9cce2b19e400	805	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
 c16ff0d988218742bcdd02c711a066197183559f59e39f81331b97c567775964	164	ask.bat	run requests from the kit's top folder: ask.bat (then type) or ask.bat check slickdeals for ...
 9b6e90494961b22176ed827d743745bea49f448fb49b0523bc4268191e6bf2a1	85664	assets/occ.ico	image
 b2e0cfd6242a130b982465f8fa83b92a629d6e64723575b3ff575ffb751f9fec	170839	assets/occ.png	image
 347c2bdb20fc119a20822d0485193d27e4961b77a43aa8d9b495f2f2733736d1	2109	assets/occ.svg	image
-6842e0bc56f0406f8224eebe4e9e1860a7857b9ad48e35736f03adc52921a365	6208	GETTING-STARTED.md	Getting started with Open Cruise Control (for someone new to it)
+2dff5b65ba1eb178bf79c35c1ee0a71348344c1ccf49b4f427fb7305486da1d9	7636	GETTING-STARTED.md	Getting started with Open Cruise Control (for someone new to it)
 74f85150da9cdfe2e7c26cbdd4463482d701498f672c0a893e3c3b041b75607c	425	install-occ.bat	Open Cruise Control installer: double-click. Installs for this user only, no administrator.
 eb1d9c6b8cec4bca77126ea2c3c9b86b6e47820a1254f8a1fcf9b49edd0cc8c6	61601	install-occ.ps1	install Open Cruise Control on a Windows PC from the internet. No USB stick, no administrator.
-16b27fba875ba1dbda32198f9ab51bfb8d5f07debbf3a5b1576d61d2b1b23a82	21057	IT-ADMIN.txt	OPEN CRUISE CONTROL - NOTES FOR IT AND SECURITY TEAMS
+be4003b3ed1f3bf1a7dcc9c9d6962faf5fb6e4fc190b8000cef028acd91b2588	22072	IT-ADMIN.txt	OPEN CRUISE CONTROL - NOTES FOR IT AND SECURITY TEAMS
 9000637c9ed0c7cf73323b0549ab5353c52272013a417bdaf667f052a14320c6	1067	LICENSE	MIT license
 da5678a4ee4be224e801316deacca94a89b3e6e1b2498fd5a03152e4ab4fc4ce	242	Open-Cruise-Control.bat	Open Cruise Control: double-click to open. Runs as you (no admin); only this computer can reach the page.
 a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise-Control.command	macOS: double-click this in Finder to open Open Cruise Control.
@@ -21,7 +21,7 @@ c03e21f9ad193a7389a9401a5be1e30fe25a4031b0d1311352d6021a068c815d	90821	openadapt
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
 851e5430de9ef0d44ad3528aba09bc2499e5ad3dbd9b519d5613113d542733be	6149	openadapt/away-lib.ps1	what every part of the kit needs to know about away mode (used by away.ps1, watch.ps1, notify.ps1,
-f83132af0a9e186ae8ca1da451fca064b732ab72820e1f79f1185de103d7529b	39851	openadapt/away.ps1	away mode: while you're away from the computer it keeps watch, and anything it can't settle on its own
+8627d2178da7f1db139f5daf59cd8a1d345d0043711c6252fa3a7096210051bf	39906	openadapt/away.ps1	away mode: while you're away from the computer it keeps watch, and anything it can't settle on its own
 ad089754820cb646a055abd28577ece5158de28d1efe208046d063934d3100ab	6389	openadapt/bench-models.ps1	when you pull a new model (or a model updates), test it against the current planner and switch
 d44215d2c20c1990ee6cb0b4dde53c934a6aac5703780cde9011adea204431e1	15256	openadapt/cascade.ps1	the planner ladder: a tiny router first, bigger models only when code checks say the answer isn't good enough.
 27f11281d63ba744f9cf247b23a80eeff26a3e995e31c0b2f015d7d41b399779	23318	openadapt/compare-models.ps1	send the same requests through each installed model, score the plans.
@@ -34,8 +34,8 @@ f22f98936bf8b2c24713d6625730c1d7e9e9e345f216a0da2a8e450844ccea61	6196	openadapt/
 30dfe3ad7fede8b0850b6e0482b3082834b27f035b4deb820a8f19ad31bd4448	1575	openadapt/demo/skifree_sim.py	a pretend slope for testing skifree.py's steering (used by test_demo.py; no game needed).
 5e96e328f8acd5ddd10c5076bb555efb0b2c4f18625581002401e20d1c67329f	3387	openadapt/demo/test_demo.py	checks the game players without a screen: python -I test_demo.py
 9582d3cd6b285030491f6fa5074c042c15a3fbe1cf26ea0362cdc895840b5458	8500	openadapt/demo/winplay.py	seeing and pressing keys in a Windows program, for the demo. Windows only; no admin needed.
-e9b893f1fd3020dd2724beb6bc94d2b99119b2fda8098c303dc4876e578e872d	58044	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
-d385488f56fa3d4ab6cd8ca2354cadfd721d5a5d5f7b7808da9b8ce6e0e5e235	61803	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
+ffe5d8503cb8505f81a7719668f6ba73094a8f34bc5153c175009b2327521a41	66036	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
+539e5b4c6eec136625f3db430a33a5f601de3d1f58b76a09f289c10461bf11a7	71829	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
 fd354b63ef05dc109a7bfc04159a5624428798deff511b911e23012383c1ed0b	71948	openadapt/hands.ps1	see and control Windows with nothing but what Windows already has. No downloads, nothing to install.
 f0eea7da774b51e84c873958ef4932abff9cd81619865db51f315b7ce623c4c2	1641	openadapt/journeys/03-practice-run/journey.json	ready-made task: Practice: fill in the sample billing form (risk: reversible)
 0a59484f342a0a36a2c6cb6fa3d21d78858eceb43f84e24c8643fa41a6413a66	1486	openadapt/journeys/03-practice-run/macro.json	the recorded steps of the practice task (filling in the sample form)
@@ -67,10 +67,11 @@ ebd5abd33b0768e54f50252a62c1a559c452e316d33725557cf665542bb230af	1667	openadapt/
 a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/notify.example.urls	Where Open Cruise Control sends notices. Copy to notify.urls (this file holds tokens: keep it private).
 9a30afc8d912355912f22c5af107d73fdb32a9e9247e9ab7cfb56e01dc3b91d4	6373	openadapt/notify.ps1	tell the person something, wherever they asked to be told. Used by watch.ps1.
 24284602cb321ea9ede03404d5011119f5bba26e71e84a8facc313b432926aeb	11652	openadapt/planner.ps1	the model planner, shared by ask.ps1 and compare-models.ps1
-006eec67cd2ea165b11f4fa5809943733e91dcfb2e91777ff31fdc7f60176f8f	17210	openadapt/platform.ps1	the only place that knows which system the kit is on. Everything else asks here.
-66a40f2e06c41db803c71cc8a1f63b81d26f8b06dba970a526acc33f769da9ed	770	openadapt/policy.example.json	example IT policy: copy to policy.json to limit what the kit may do (see IT-ADMIN.txt)
+c4a1c53e73602fa9e45dffc73ace6c02846a0c3bee8edf07c4274e13cd2d7702	17356	openadapt/platform.ps1	the only place that knows which system the kit is on. Everything else asks here.
+50a4698a86b9335bf5bed5b6ad510583d01c3e725c11a51843e1d594d994a26e	790	openadapt/policy.example.json	example IT policy: copy to policy.json to limit what the kit may do (see IT-ADMIN.txt)
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
-3e14ce812449e08186c3471f12074fce047bb35eef1a9ea929be1722e694e720	60965	openadapt/README.md	Open Cruise Control: the engine room
+da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
+99b5eee8179bd4fd0eac2d039be6309371b7a1435dbd12073c04f21d41599d1c	62764	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -96,15 +97,16 @@ be7d825f0e1b72c1dd1e90e4aeb3740a20bdcecff1f2ed0321b65fcb34a3e80f	13444	openadapt
 78b3b8d5b2fed8451a4d82dc02cf6a88b0f5338f0e2c856a020ed8a47f6b51c0	5592	openadapt/skills/site-check.ps1	are these websites and services up, and when do their security certificates run out? Read-only.
 48f05a429072d6764d58eee3380867b91570c2b090c06929aa09eaad92d5e746	2905	openadapt/skills/task-stats.ps1	how well each task is working, from your own history (logs\journeys.jsonl).
 04ac4487333271c751abe969d578ae8681f7394151fceda8ae19c23f2dda8be8	9380	openadapt/stats.ps1	what the log says about how well each task works, and tests harvested from real use.
-d788d308e0b793bd4f214df6d1148e63173a0a85c8c4056bf180fed63606cc3e	3422	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
+ce7f1ca5e6e2744a6f878a16625363d0de42854eadef3fed4bd1c761852b8e46	4941	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
 6f811ce6e3f93b9cc40994ef5a732e87fdbdda8dddbc6833ab6afe4ba4ede560	4360	openadapt/trust.ps1	how much a task is trusted, worked out from its track record each time (nothing extra is stored).
+fefa350cdd10dacd3f7fae2f01a542042fbe36f6681d20411e62540bf0a8fb3d	12103	openadapt/update.ps1	keeps Open Cruise Control up to date from its home on GitHub (or wherever settings.json "updates" says).
 3d3acf2eaf476f9d972527cfa0ef2bc742f237fac41e6a4eaa63b9dc1993e325	14391	openadapt/watch-sources.ps1	where watch.ps1 gets new messages from. Each source returns messages in one shape:
 e34422c73be714e30a6bc1bd2144f35f14820493458fddd78c11a0f89e55cc67	1357	openadapt/watch.example.json	example settings for the message watcher (which mailboxes, which rules)
 8f80ee6cf8934d9df3365bae4166c63ed16c46f2d3b0970dd911d69d4018451e	20145	openadapt/watch.ps1	Open Cruise Control's message watcher. Notices new email / Teams messages, works out whether one asks for
-1f69ca7bf20a8f2e6c3e0ae040617ef15b82d9d9c679f7477be48fb36b938621	5365	README.md	Open Cruise Control
+bec81c56b815149e079e926298ee70da7a53cb824521359c618484fea8015757	5658	README.md	Open Cruise Control
 f600144b2450f05610c51637401f8f72f1f33e0c298b1ed12d42c04f8b379a53	801	removed-files.txt	Files and folders older versions had and this one doesn't. install-occ.ps1 removes them when it updates a kit
 95eb36d260cf10716737a7cc343a83bcc25efdcbacae098ca9810f1091113031	13590	setup-platform.ps1	put each system's programs on the stick, so one stick runs on Windows, macOS and Linux.
-db27b33d8e79eb97744ca56ef9f340af05f18bc2b95adf69b276960526b5c48f	10397	START-HERE.txt	OPEN CRUISE CONTROL
+1d984ef865fcbee9ae5ca5aa7d68567dee382531e8097ae80e7b803e40c55487	11161	START-HERE.txt	OPEN CRUISE CONTROL
 25b04bf213a7c3d516b829376d79895811b2e3c8283a3cfe51d2369cee722dae	6477	test-platform.ps1	check the kit works on THIS computer, top to bottom. Read-only apart from logs/ui.
 3a1ab5a9b70ba81bd377195bc240924bcdcb8c939b0ad3b0605825b88e231f69	3088	tools/agent/setup-agent.ps1	a model that can see the screen, for the agent (openadapt\agent\occ_agent.py). No admin needed.
 472b703ad89bb11a07c30e5f1a32003c3717f1c42e9a7f9803d6789626a35b11	9284	tools/audit-signatures.ps1	which programs and scripts on the stick are signed, and by whom. Read-only.
@@ -122,14 +124,15 @@ e64da91f4a7b89d70426928ed2c1268a3fec35da92006262a037517808480173	1273	tools/chan
 56290b818c07d7f8152514c16aadda007ebfb07b0ac692cb8ef4c0c3314bc470	2545	tools/copy-models.ps1	copy chosen Ollama models from your full library to the USB.
 9a4e5a3209c1efde14514522468d9762ecdb5cb283a14af09dce4b7baa252730	6439	tools/demo/setup-demo.ps1	get what the game demo needs (openadapt\skills\game-demo.ps1). No admin needed.
 227e421f24f3e2bcb15f1a39e5bdce6a3ad0d2f84c96f40667d3e1450b628b41	7199	tools/fetch.ps1	download a file (an archive, an installer zip, a driver pack, a document), check it, and unpack it.
-5c07eda35c2c03f60b61a10c4438dd2b4a47b9930ead4540367f240da2896538	10302	tools/fn-assist/chrome/background.js	the watcher. Every poll_minutes (17) inside active_hours it reads your Available and Routed work and
-0510617c04efce367329c25aca0ff85654352a8af4041caed32e2ecb60d581ad	813	tools/fn-assist/chrome/manifest.json	Open Cruise Control: watches your Field Nation work with your own login and judges it by your rules; alerts you on Telegram. Talks only to app.fiel...
+fa25f7d76225741d5f4b4db315003ed2070d83d990a61dbeb4090cd3d575f87d	10607	tools/fn-assist/chrome/background.js	the watcher. Every poll_minutes (17) inside active_hours it reads your Available and Routed work and
+0888d76f5677e0c57b1f32901ce9e40f728f965104e45da16117d01f695e0835	813	tools/fn-assist/chrome/manifest.json	Open Cruise Control: watches your Field Nation work with your own login and judges it by your rules; alerts you on Telegram. Talks only to app.fiel...
 c910f48e752e494a738519bf1c6255481bc09eef18435bef545ba8a17a75e5c6	2905	tools/fn-assist/chrome/normalize.js	turns Field Nation's own work-order data (/v2/workorders, /v2/users/<id>/distance) into the shape
-95cf42c9ab3e89fa92cd122ea73dfb2a5ee953d7ac93d3d8f05cafab9f7b37e8	1104	tools/fn-assist/chrome/options.html	
-3739d6a8c60aa8116b1d22910144f1271f3406bbd559b68c53b66e868f1d7142	4220	tools/fn-assist/chrome/options.js	
+b4add4c60d38e70b6ba614de528ccd201d8195baf32fd21b7f3bbca32a5ed42e	1900	tools/fn-assist/chrome/options.html	
+6c355d07decb696697075346567f3ae685fd12e1e65ceb5cab2ded93495d5424	5508	tools/fn-assist/chrome/options.js	
 7530e48de1425bfed5ea951db1743f59b5064be46e3b1716258512fcf8f54fc6	585	tools/fn-assist/chrome/popup.html	
 279bf484e847818d6feb25244a82bc012e97ab290a206ee2f1cd4eb246008c4c	1557	tools/fn-assist/chrome/popup.js	
-c7d0dc1dc32f69aa9a677d93878188eb89772275f1a97e6fd521da0e8e1796ad	2349	tools/fn-assist/chrome/README.txt	OCC Field Nation Assistant - Chrome extension (v0.3)
+da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	tools/fn-assist/chrome/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
+df390d769d7fac062d116343674cefb54f8f60de1e3c6cefa0df6cfffa623a3b	2586	tools/fn-assist/chrome/README.txt	OCC Field Nation Assistant - Chrome extension (v0.3)
 51a1c484e0507277524a8b621dce0445a76e4956ef70af5a848f52264cc631c1	6062	tools/fn-assist/chrome/rules.js	the owner's Field Nation rules: skip, request or counter one work order. Pure: no network, no browser.
 ef07ee87bd362f5ddf3137dbb6c85fe552b2b85c05db591657744c7b03dc5651	1229	tools/fn-assist/chrome/style.css	
 401d7f5d67863e41a1559d40e570dbcafd0dda062410324ee76c74efc53690e3	2642	tools/fn-assist/chrome/test_normalize.mjs	Field Nation data as seen on the live site, through normalize + rules. Run: node test_normalize.mjs
@@ -150,7 +153,7 @@ e61b3bcaa6c3393e59f183fd246086f8a7c26ed1ed0cc536fe593a614fb05864	329	tools/goose
 adb9fb67384c93cbfaa83339a542b022fb391867ec8cd81e71c6bf4213a54736	13001	tools/goose/test-goose.ps1	top-to-bottom test of portable Goose: install, portability, Ollama, then 7 real agent jobs per model.
 6408982b009b2a48a4da31cb705096b504b87b20e5f493e295a166d4a526d367	177	tools/hw-inventory.bat	Hardware inventory of this PC (read-only, no admin). Report: logs\inventory\
 49d9f41917c65ba56a65954f4d8664d1bc2f96be93ee9a603beed26695d29034	9163	tools/hw-inventory.ps1	one report per machine: model, serials, BIOS, CPU, RAM slots, disks and their health, GPU, battery
-7066269abf5b05a019f445bc5efa04b9ecfab4de3ee6626715f360275ecf17b6	9790	tools/manifest.ps1	list every file of the kit with its SHA-256 and purpose, and check a copy against that list.
+125f9934775ef9492a9c22a513e2a545b1b9f0e56b6458e015b1dbdfe2eccf07	9798	tools/manifest.ps1	list every file of the kit with its SHA-256 and purpose, and check a copy against that list.
 3c89391eec34f8cfb1c30cb28df7257a1cc68226b0c0fbf2c89f1384adc5f9e6	191	tools/mouse-check.bat	Why does the mouse misclick? Drivers, mouse software and Windows click settings. Read-only.
 32efe9e3d0a240f3d796547335bfb2cd271933acfccc538ec95ee7e2af03d076	7996	tools/mouse-check.ps1	why does the mouse misclick? Read-only, no admin. Lists pointing devices and their drivers (and who
 671ff178bce5cda36faa816468a99ae5c0f688ad91cf2f748924be0c559f5cbe	136	tools/ms365/read-only-tools.txt	the Microsoft 365 tools away mode may use when it may only read (one pattern per line)
@@ -177,6 +180,8 @@ fb9bb27a28abb66d661d0663ae124f153245b1b727211d7d321e4a10d0b2b4fe	505	tools/sign-
 c8eda1420dcb6c2b098ddaab175c355ded21f1c40998bcab917e422ac9cb0eb6	542	tools/test-hands.bat	Checks that this PC can be seen and used with Windows' own tools (UI Automation, mouse and keys, screenshots,
 524720b216b9f1a0b4d1c26559764c1502ddb71e61f2bec17f97a18e3f2dd245	8819	tools/test-watch.ps1	proves the message watcher's safety rules with a practice inbox, before it's pointed at real mail.
 7b2c95fa273a4d1da76769c1b8a96ba196109fb82a741e455474716001a6332b	8798	tools/tidy.ps1	clear out what the kit no longer uses. Shows everything first; changes nothing without -Apply.
+b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/update.bat	check for a newer Open Cruise Control and install it (your settings, tasks and models are kept).
 038fa5b040307ecac5f77d14537e86a0e144defc36a5d3d14dad996423283ff0	326	tools/verify-kit.bat	check every file of the kit against MANIFEST.txt (SHA-256). Read-only, no admin, no network.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
+b0d3cdfa891b2d9c24cabc6383f8a380e0e9f9770741f0765d3dafc52cc1a832	4	VERSION	the version of this release (what the updater compares)
