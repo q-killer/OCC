@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<!-- frontdoor.html - the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the
+     agent running on this PC through files in the kit's folder. From the internet it loads only its two fonts
+     (Google Fonts; the Content-Security-Policy below allows nothing else, and offline it uses built-in fonts). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 role=%22img%22 aria-label=%22Open Cruise Control%22%3E %3Cdefs%3E %3ClinearGradient id=%22arc%22 x1=%2240%22 y1=%22200%22 x2=%22216%22 y2=%22200%22 gradientUnits=%22userSpaceOnUse%22%3E %3Cstop offset=%220%22 stop-color=%22#00f0ff%22/%3E %3Cstop offset=%221%22 stop-color=%22#ff2bd6%22/%3E %3C/linearGradient%3E %3CradialGradient id=%22tile%22 cx=%22128%22 cy=%2296%22 r=%22190%22 gradientUnits=%22userSpaceOnUse%22%3E %3Cstop offset=%220%22 stop-color=%22#16162a%22/%3E %3Cstop offset=%221%22 stop-color=%22#06060c%22/%3E %3C/radialGradient%3E %3C/defs%3E %3Crect x=%228%22 y=%228%22 width=%22240%22 height=%22240%22 rx=%2256%22 fill=%22url%28#tile%29%22/%3E %3Crect x=%228.5%22 y=%228.5%22 width=%22239%22 height=%22239%22 rx=%2255.5%22 fill=%22none%22 stroke=%22#2a2a46%22 stroke-width=%221%22/%3E %3Cpath d=%22M 70.6 185.4 A 81 81 0 1 1 185.4 185.4%22 fill=%22none%22 stroke=%22#1e1e34%22 stroke-width=%2222%22 stroke-linecap=%22round%22/%3E %3Cpath d=%22M 70.6 185.4 A 81 81 0 1 1 185.4 185.4%22 fill=%22none%22 stroke=%22url%28#arc%29%22 stroke-width=%2214%22 stroke-linecap=%22round%22/%3E %3Cg stroke=%22#8a8aa6%22 stroke-width=%224%22 stroke-linecap=%22round%22%3E %3Cline x1=%22128%22 y1=%2270%22 x2=%22128%22 y2=%2282%22/%3E %3Cline x1=%2287%22 y1=%2287%22 x2=%2295.5%22 y2=%2295.5%22/%3E %3Cline x1=%22169%22 y1=%2287%22 x2=%22160.5%22 y2=%2295.5%22/%3E %3Cline x1=%2270%22 y1=%22128%22 x2=%2282%22 y2=%22128%22/%3E %3Cline x1=%22186%22 y1=%22128%22 x2=%22174%22 y2=%22128%22/%3E %3C/g%3E %3Cline x1=%22128%22 y1=%22128%22 x2=%22170%22 y2=%2280%22 stroke=%22#ffffff%22 stroke-width=%2210%22 stroke-linecap=%22round%22/%3E %3Ccircle cx=%22128%22 cy=%22128%22 r=%2216%22 fill=%22#06060c%22 stroke=%22#00f0ff%22 stroke-width=%226%22/%3E %3Ccircle cx=%22128%22 cy=%22128%22 r=%225%22 fill=%22#ff2bd6%22/%3E %3Cpath d=%22M 186 58 l 12 -14 l 4 18 z%22 fill=%22#ff2bd6%22/%3E %3C/svg%3E">
+<title>Open Cruise Control</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Share+Tech+Mono&display=swap">
+<style>
+  :root { --bg:#05060b; --panel:rgba(17,19,34,.78); --panel2:rgba(8,9,18,.9); --line:rgba(130,150,255,.14); --line2:rgba(130,150,255,.28);
+          --cyan:#00f0ff; --mag:#ff2bd6; --text:#e8eaf6; --dim:#8b8fae; --ok:#38ff9c; --warn:#ffcc33; --bad:#ff4d6d;
+          --mono:'Share Tech Mono', 'Cascadia Mono', ui-monospace, Consolas, Menlo, monospace;
+          --sans:'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+          --head:'Orbitron', 'Bahnschrift', 'Segoe UI', system-ui, sans-serif; --r:14px }
+  * { box-sizing:border-box }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font:15px/1.5 var(--sans) }
+  body { background:radial-gradient(900px 500px at 8% -10%, rgba(0,240,255,.10), transparent 60%),
+                    radial-gradient(800px 500px at 100% 110%, rgba(255,43,214,.08), transparent 60%), var(--bg); background-attachment:fixed }
+  body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:50;
+                background:repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px) }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.7rem 1.4rem;
+           background:rgba(5,6,11,.78); backdrop-filter:blur(14px); border-bottom:1px solid var(--line) }
+  .brand { display:flex; align-items:center; gap:.75rem } .brand svg { width:34px; height:34px }
+  h1 { margin:0; font:700 1.05rem var(--head); letter-spacing:.2em }
+  h1 b { background:linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip:text; background-clip:text; color:transparent }
+  .pill { color:var(--warn); border:1px solid var(--warn); border-radius:999px; padding:.05rem .55rem; font:600 .58rem var(--head); letter-spacing:.15em; margin-left:.6rem; vertical-align:.3em }
+  #status { color:var(--dim); font:.78rem/1.4 var(--mono); text-align:right }
+  #status .bad { color:var(--bad) } #status .ok { color:var(--ok) }
+  .hdrbtns { display:flex; gap:.35rem; justify-content:flex-end; margin-top:.2rem } .hdrbtns button { margin:0; padding:.22rem .7rem; font-size:.68rem }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:1.2rem; padding:1.2rem 1.4rem; max-width:1320px; margin:0 auto }
+  @media (max-width:960px) { main { grid-template-columns:1fr } }
+  .card { background:var(--panel); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:var(--r); padding:1rem 1.15rem; margin-bottom:1.1rem;
+          box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.35) }
+  .card h2 { margin:0 0 .6rem; font:600 .72rem var(--head); letter-spacing:.2em; color:var(--cyan); display:flex; align-items:center; gap:.5rem }
+  .card h2::before { content:''; width:6px; height:6px; border-radius:2px; background:var(--cyan); box-shadow:0 0 10px var(--cyan) }
+  .card h2 .sp { flex:1 }
+  textarea, input[type=text], input[type=time], select { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line2); border-radius:10px; padding:.65rem .8rem; font:inherit }
+  textarea:focus, input:focus, select:focus { outline:none; border-color:var(--cyan); box-shadow:0 0 0 3px rgba(0,240,255,.15) }
+  #text { min-height:4.2rem; resize:vertical; font-size:1.05rem }
+  button { font:600 .74rem var(--head); letter-spacing:.1em; padding:.55rem 1rem; border-radius:10px; border:1px solid var(--line2); background:rgba(255,255,255,.02); color:var(--text);
+           cursor:pointer; margin:.5rem .4rem 0 0; transition:border-color .15s, background .15s, box-shadow .15s }
+  button:hover { border-color:var(--cyan); background:rgba(0,240,255,.07) }
+  button.go { background:linear-gradient(135deg, var(--cyan), #3aa8ff); color:#00121a; border-color:transparent; box-shadow:0 0 20px rgba(0,240,255,.35) }
+  button.alt { border-color:rgba(255,43,214,.5); color:#ff8be9 } button.alt:hover { background:rgba(255,43,214,.08); border-color:var(--mag) }
+  button.quiet { color:var(--dim) } button.small { padding:.28rem .6rem; font-size:.64rem; margin:.3rem .3rem 0 0 }
+  button:disabled { opacity:.4; cursor:default }
+  .hidden { display:none !important }
+  .hint { color:var(--dim); font-size:.86rem } label { display:block; margin:.7rem 0 .25rem; color:var(--dim); font-size:.86rem }
+  code, pre { font-family:var(--mono) } code { color:#9ff7ff; background:rgba(0,240,255,.06); padding:0 .3rem; border-radius:4px }
+  pre { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:.55rem .7rem; margin:.3rem 0; max-height:260px; overflow:auto; font-size:.78rem; white-space:pre-wrap; color:#b9bdd8 }
+  .note { border:1px solid rgba(255,204,51,.25); border-left:3px solid var(--warn); border-radius:8px; padding:.5rem .75rem; margin:.6rem 0; background:rgba(255,204,51,.05) }
+  .danger { border-color:rgba(255,77,109,.3); border-left-color:var(--bad); background:rgba(255,77,109,.07) }
+  .good { border-color:rgba(56,255,156,.25); border-left-color:var(--ok); background:rgba(56,255,156,.05) }
+  .chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.5rem }
+  .chips button { margin:0; padding:.3rem .65rem; font:500 .8rem var(--sans); letter-spacing:0; color:var(--dim); border-radius:999px }
+  .chips button:hover { color:var(--text) }
+  .spin { display:inline-block; width:.85em; height:.85em; border:2px solid var(--cyan); border-right-color:transparent; border-radius:50%; animation:r .8s linear infinite; vertical-align:-.1em; margin-right:.4rem }
+  @keyframes r { to { transform:rotate(360deg) } }
+  details summary { cursor:pointer; color:var(--dim); font-size:.8rem }
+
+  /* ---- the run ---- */
+  #runHead { display:flex; gap:.7rem; align-items:baseline } #runHead .req { flex:1; font-size:1.02rem }
+  .badge { display:inline-block; padding:.12rem .55rem; border-radius:999px; font:600 .6rem var(--head); letter-spacing:.12em; border:1px solid; white-space:nowrap }
+  .b-run { color:var(--cyan); border-color:var(--cyan) } .b-wait { color:var(--warn); border-color:var(--warn) }
+  .b-done { color:var(--ok); border-color:var(--ok) } .b-bad { color:var(--bad); border-color:var(--bad) } .b-dim { color:var(--dim); border-color:var(--dim) }
+  #log { font:.84rem/1.45 var(--mono); max-height:62vh; overflow:auto; margin-top:.6rem; padding-right:.3rem }
+  .ev { display:grid; grid-template-columns:4.6rem 4.4rem minmax(0,1fr); gap:.5rem; padding:.22rem 0; border-bottom:1px solid rgba(130,150,255,.06) }
+  .ev .t { color:#575b78 } .ev .k { font-size:.7rem; letter-spacing:.08em; text-transform:uppercase; padding-top:.1rem }
+  .ev .x { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap }
+  .k-think .k, .k-think .x { color:var(--dim) } .k-think .x { font-style:italic; font-family:var(--sans) }
+  .k-act .k, .k-act .x { color:var(--cyan) } .k-ok .k, .k-ok .x, .k-saved .k, .k-saved .x { color:var(--ok) }
+  .k-fail .k, .k-fail .x, .k-error .k, .k-error .x { color:var(--bad) }
+  .k-ask .k, .k-ask .x, .k-approve .k, .k-approve .x { color:var(--warn) } .k-answer .k, .k-answer .x, .k-say .k, .k-say .x { color:#ff8be9 }
+  .k-look .k { color:var(--cyan) } .k-output .k { color:#575b78 } .k-start .k, .k-start .x { color:var(--dim) }
+  .k-gave_up .k, .k-gave_up .x, .k-stopped .k, .k-stopped .x { color:var(--warn) }
+  .shot { max-width:100%; border:1px solid var(--line2); border-radius:6px; margin-top:.3rem }
+  #answer { white-space:pre-wrap; font-size:1rem }
+  #interact .card { border-color:rgba(255,204,51,.45); box-shadow:0 0 30px rgba(255,204,51,.08); margin:.8rem 0 0 }
+  #interact h2 { color:var(--warn) } #interact h2::before { background:var(--warn); box-shadow:0 0 10px var(--warn) }
+  #interact .q { font-size:1.02rem; margin:.2rem 0 .4rem } #interact .why { color:var(--dim); font-size:.86rem }
+  .row { display:flex; gap:.45rem; align-items:center; margin-top:.7rem } .row input { flex:1 } .row button { margin:0; white-space:nowrap }
+
+  /* ---- recording ---- */
+  #recCard { border-color:rgba(255,43,214,.45); box-shadow:0 0 30px rgba(255,43,214,.08) }
+  #recCard h2 { color:var(--mag) } #recCard h2::before { background:var(--mag); box-shadow:0 0 10px var(--mag) }
+  .recdot { display:inline-block; width:.7rem; height:.7rem; border-radius:50%; background:var(--bad); box-shadow:0 0 12px var(--bad); animation:blink 1s steps(2) infinite; margin-right:.4rem }
+  @keyframes blink { 50% { opacity:.25 } }
+  .step { display:grid; grid-template-columns:1.6rem 2.2rem minmax(0,1fr); gap:.5rem; align-items:start; padding:.35rem 0; border-bottom:1px solid rgba(130,150,255,.06); font:.84rem/1.4 var(--mono) }
+  .step .n { color:#575b78 } .step input[type=checkbox] { margin-top:.2rem } .step .w { color:var(--warn); font-size:.75rem }
+  .step .par { display:flex; gap:.4rem; margin-top:.3rem } .step .par input { padding:.3rem .5rem; font:.8rem var(--sans) }
+  .step.off { opacity:.4 }
+
+  /* ---- side ---- */
+  .item { padding:.5rem 0; border-bottom:1px solid var(--line); font-size:.9rem } .item:last-child { border-bottom:0 }
+  .item b { font-weight:600 } .item small { display:block; color:var(--dim) }
+  .runlink { display:block; width:100%; text-align:left; margin:0; padding:.45rem .55rem; border:0; border-radius:8px; font:400 .86rem var(--sans); letter-spacing:0; background:none }
+  .runlink:hover { background:rgba(0,240,255,.06) } .runlink .badge { float:right; margin-left:.4rem }
+  .runlink.on { background:rgba(0,240,255,.09) }
+  .dot { display:inline-block; width:.55rem; height:.55rem; border-radius:50%; margin-right:.4rem; background:var(--dim) }
+  .dot.on { background:var(--ok); box-shadow:0 0 10px var(--ok) } .dot.dry { background:var(--warn) }
+  .count { display:inline-block; min-width:1.3rem; text-align:center; border-radius:999px; background:var(--mag); color:#14000f; font:700 .68rem/1.25rem var(--sans); padding:0 .35rem }
+  .days label { display:inline-block; margin:.35rem .6rem 0 0; color:var(--text) }
+
+  /* ---- setup ---- */
+  #setup { position:fixed; inset:0; z-index:20; display:flex; align-items:flex-start; justify-content:center; padding:4vh 1rem; background:rgba(3,4,9,.75); backdrop-filter:blur(8px); overflow:auto }
+  .sbox { width:min(760px,100%); background:rgba(12,14,27,.95); border:1px solid var(--line2); border-radius:18px; padding:1.4rem 1.6rem; box-shadow:0 30px 80px rgba(0,0,0,.6) }
+  .sbox h2 { margin:0 0 .2rem; font:700 1.15rem var(--head); letter-spacing:.1em }
+  .chk { display:flex; gap:.8rem; align-items:flex-start; padding:.7rem .85rem; border:1px solid var(--line); border-radius:12px; margin:.5rem 0; background:rgba(255,255,255,.015) }
+  .chk .ic { flex:0 0 1.8rem; height:1.8rem; border-radius:9px; display:grid; place-items:center; font-weight:700; border:1px solid var(--line2); color:var(--dim) }
+  .chk.ok .ic { color:#00140a; background:var(--ok); border-color:var(--ok) } .chk.no .ic { color:var(--warn); border-color:rgba(255,204,51,.5) }
+  .chk .tx { flex:1; min-width:0 } .chk b { font-weight:600 } .chk small { display:block; color:var(--dim) }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo"></span><h1>OPEN <b>CRUISE</b> CONTROL<span id="managed" class="pill hidden"></span><span id="awayPill" class="pill hidden" style="color:var(--mag);border-color:var(--mag)">AWAY</span></h1></div>
+  <div><div id="status">connecting…</div>
+    <div class="hdrbtns"><button class="quiet" id="setupBtn">Setup</button><button class="quiet" id="quitBtn">Quit</button></div></div>
+</header>
+
+<div id="setup" class="hidden"><div class="sbox" id="sBody"></div></div>
+
+<main>
+<section>
+  <div class="card" id="askCard">
+    <h2>WHAT DO YOU WANT DONE?</h2>
+    <textarea id="text" placeholder="Say it in your own words, e.g. find what's using the most space on C:"></textarea>
+    <div class="row" style="margin-top:.5rem"><span class="hint" id="askHint" style="flex:1">Ctrl+Enter to start. Every step shows below; anything that can't be undone waits for your OK.</span>
+      <button class="alt hidden" id="recBtn" title="Show it once: it watches what you do and turns it into a task">&#9679; Record a task</button><button class="go" id="goBtn">Go</button></div>
+    <div id="askMsg"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card hidden" id="recCard"><h2 id="recTitle">RECORDING</h2><div id="recBody"></div></div>
+
+  <div class="card hidden" id="runCard">
+    <div id="runHead"><span class="req" id="runReq"></span><span class="badge" id="runBadge"></span></div>
+    <div id="log"></div>
+    <div id="interact"></div>
+    <div id="crash"></div>
+    <div id="endBox"></div>
+    <div class="row" id="ctlRow">
+      <input type="text" id="say" placeholder="Tell it something while it works (a correction, a detail it needs)…">
+      <button class="quiet" id="sayBtn">Send</button><button class="alt" id="stopBtn">Stop</button>
+    </div>
+  </div>
+</section>
+
+<aside>
+  <div class="card"><h2>RECENT<span class="sp"></span><button class="quiet small" id="newBtn">New</button></h2><div id="runs" class="hint">none yet</div></div>
+  <div class="card"><h2>SAVED TASKS</h2><div id="saved" class="hint">Nothing saved yet. Record a task, or press "Save as a task" after a run works.</div><div id="taskForm"></div>
+    <details style="margin-top:.5rem"><summary>Ready-made tasks it can use (<span id="builtinN">0</span>)</summary><div id="builtin"></div></details></div>
+  <div class="card"><h2>AWAY MODE</h2><div id="away">…</div></div>
+  <div class="card"><h2>MESSAGES <span id="inboxCount" class="count hidden"></span></h2><div id="inbox"></div><div id="watch" style="margin-top:.5rem"></div></div>
+  <div class="card"><h2>SCHEDULED</h2><div id="scheds" class="hint">none</div><div id="schedForm"></div></div>
+</aside>
+</main>
+
+<script>
+const TOKEN = '__TOKEN__';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
+async function api(path, body) {
+  const opt = { method: body ? 'POST' : 'GET', headers: { 'X-Kit-Token': TOKEN } };
+  if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  try { return await r.json(); } catch { return { ok: false, message: `The app answered ${r.status} without data.` }; }
+}
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Open Cruise Control"> <defs> <linearGradient id="oArc" x1="40" y1="200" x2="216" y2="200" gradientUnits="userSpaceOnUse"> <stop offset="0" stop-color="#00f0ff"/> <stop offset="1" stop-color="#ff2bd6"/> </linearGradient> <radialGradient id="oTile" cx="128" cy="96" r="190" gradientUnits="userSpaceOnUse"> <stop offset="0" stop-color="#16162a"/> <stop offset="1" stop-color="#06060c"/> </radialGradient> <filter id="oGlow" x="-30%" y="-30%" width="160%" height="160%"> <feGaussianBlur stdDeviation="5" result="b"/> <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge> </filter> </defs> <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#oTile)"/> <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#2a2a46" stroke-width="1"/> <path d="M 70.6 185.4 A 81 81 0 1 1 185.4 185.4" fill="none" stroke="#1e1e34" stroke-width="22" stroke-linecap="round"/> <path d="M 70.6 185.4 A 81 81 0 1 1 185.4 185.4" fill="none" stroke="url(#oArc)" stroke-width="14" stroke-linecap="round" filter="url(#oGlow)"/> <g stroke="#8a8aa6" stroke-width="4" stroke-linecap="round"> <line x1="128" y1="70" x2="128" y2="82"/> <line x1="87" y1="87" x2="95.5" y2="95.5"/> <line x1="169" y1="87" x2="160.5" y2="95.5"/> <line x1="70" y1="128" x2="82" y2="128"/> <line x1="186" y1="128" x2="174" y2="128"/> </g> <line x1="128" y1="128" x2="170" y2="80" stroke="#ffffff" stroke-width="10" stroke-linecap="round" filter="url(#oGlow)"/> <circle cx="128" cy="128" r="16" fill="#06060c" stroke="#00f0ff" stroke-width="6"/> <circle cx="128" cy="128" r="5" fill="#ff2bd6"/> <path d="M 186 58 l 12 -14 l 4 18 z" fill="#ff2bd6" filter="url(#oGlow)"/> </svg>`;
+document.querySelectorAll('.logo').forEach(e => e.innerHTML = LOGO);
+
+// ---- status line ----
+let ST = null;
+async function status() {
+  try {
+    ST = await api('/api/status');
+    show('recBtn', !!(ST.agent && ST.agent.screen));
+    if (ST.managed) { $('managed').textContent = 'MANAGED'; $('managed').title = ST.policyMessage || ''; show('managed'); }
+    const a = ST.agent || {};
+    $('status').innerHTML = [
+      ST.ollama ? `<span class="ok">●</span> ${esc(a.model || ST.model || 'no model')}` : '<span class="bad">● model engine not running</span>',
+      a.screen ? 'sees and uses the screen' : 'screen control: Windows only',
+      { cant_undo: 'asks before can\'t-undo steps', changes: 'asks before any change', never: '<span class="bad">never asks</span>' }[a.approve] || '',
+      `${ST.ramGB} GB RAM${ST.vramGB ? ' · ' + ST.vramGB + ' GB GPU' : ''}`].filter(Boolean).join(' · ');
+    return ST;
+  } catch { $('status').innerHTML = '<span class="bad">not responding: start it again from its icon</span>'; }
+}
+
+// ---- asking ----
+const CHIPS = ['How much free space is on each drive?', 'Find the 20 biggest files on C:', 'What starts automatically with Windows?',
+  'Which programs are listening on the network on this PC?', 'Check this PC for security problems', 'Is portal.example.com up, and when does its certificate expire?'];
+$('chips').innerHTML = CHIPS.map((c, i) => `<button data-chip="${i}">${esc(c)}</button>`).join('');
+document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { $('text').value = CHIPS[+b.dataset.chip]; $('text').focus(); });
+let pendingLearned = '';
+async function go(after) {
+  const text = $('text').value.trim();
+  if (!text) { $('askMsg').innerHTML = '<div class="note">Type what you want done first.</div>'; return; }
+  $('askMsg').innerHTML = ''; $('goBtn').disabled = true;
+  const r = await api('/api/agent/start', { text, learned: pendingLearned, after: after || '' });
+  $('goBtn').disabled = false; pendingLearned = '';
+  if (!r.ok) { $('askMsg').innerHTML = `<div class="note danger">${esc(r.message)}${/model engine|Python/.test(r.message) ? ' <button class="small" onclick="openSetup()">Open setup</button>' : ''}</div>`; return; }
+  $('text').value = '';
+  openRun(r.run); loadRuns();
+}
+$('goBtn').onclick = () => go();
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(); });
+
+// ---- one run: the live log ----
+let RUN = null;        // { id, since, events: [], timer, alive, ended, answered: Set }
+const KIND = { start: 'start', think: 'think', act: 'do', output: 'output', ok: 'ok', fail: 'failed', error: 'error', look: 'look',
+               ask: 'question', approve: 'ok?', answer: 'you', say: 'you', done: 'done', gave_up: 'stopped', stopped: 'stopped', saved: 'saved' };
+function openRun(id) {
+  if (RUN && RUN.timer) clearTimeout(RUN.timer);
+  RUN = { id, since: 0, events: [], answered: new Set(), alive: true, ended: false, crash: null, saving: false, endKey: '' };
+  resetStop(); lastOut = null;
+  $('log').innerHTML = ''; $('interact').innerHTML = ''; $('crash').innerHTML = ''; $('endBox').innerHTML = '';
+  show('runCard'); poll();
+  document.querySelectorAll('.runlink').forEach(b => b.classList.toggle('on', b.dataset.run === id));
+}
+async function poll() {
+  const run = RUN; if (!run) return;
+  let v;
+  try { v = await api(`/api/agent/events?run=${encodeURIComponent(run.id)}&since=${run.since}`); }
+  catch { v = null; }
+  if (run !== RUN) return;
+  if (v && v.ok) {
+    run.since = v.total; run.alive = v.alive; run.ended = v.ended; run.crash = v.crash; run.saving = v.saving;
+    $('runReq').textContent = v.request || run.id;
+    const atBottom = $('log').scrollHeight - $('log').scrollTop - $('log').clientHeight < 60;
+    for (const e of v.events) addEvent(e);
+    if (atBottom) $('log').scrollTop = $('log').scrollHeight;
+    renderState();
+  }
+  const more = !v || run.alive || run.saving || (!run.ended && !run.crash);
+  if (more) run.timer = setTimeout(poll, run.alive ? 700 : 2000);
+}
+let lastOut = null;
+function addEvent(e) {
+  RUN.events.push(e);
+  if (e.kind === 'answer') RUN.answered.add(e.id);
+  if (e.kind === 'end') return;
+  if (e.kind === 'output' && lastOut) { lastOut.textContent += '\n' + e.text; trimPre(lastOut); return; }
+  const row = document.createElement('div');
+  row.className = `ev k-${e.kind}`;
+  let body = esc(e.text);
+  if (e.kind === 'output') body = `<pre></pre>`;
+  if (e.kind === 'act' && e.detail) body += `<details><summary>${e.action === 'python' ? 'script' : e.action === 'write_file' ? 'content' : 'command'}</summary><pre>${esc(e.detail)}</pre></details>`;
+  if (e.kind === 'error' && e.trace) body += `<details><summary>technical details</summary><pre>${esc(e.trace)}</pre></details>`;
+  if (e.kind === 'look' && e.image) body += ` <button class="small quiet" data-img="${esc(e.image)}">show the picture</button>`;
+  if (e.kind === 'approve' && e.why) body += `<br><span class="hint">${esc(e.why)}</span>`;
+  if (e.kind === 'think' && e.secs != null) body += ` <span class="hint" title="${esc(e.model || '')}: ${esc(e.prompt_tokens ?? '?')} tokens read, ${esc(e.tokens ?? '?')} written">· ${Math.round(e.secs)} s</span>`;
+  if (e.kind === 'start') body = `Started with ${esc(e.model)}${e.vision ? ' (can see the screen)' : ''} · ${esc({ cant_undo: 'asks before can\'t-undo steps', changes: 'asks before any change', never: 'never asks' }[e.approve] || '')}${e.learned ? ' · following a saved task' : ''} · ${esc(e.tasks)} ready-made tasks · Stop, Esc or the mouse in the top-left corner stops it`;
+  row.innerHTML = `<span class="t">${esc((e.t || '').slice(11, 19))}</span><span class="k">${esc(KIND[e.kind] || e.kind)}</span><span class="x">${body}</span>`;
+  $('log').appendChild(row);
+  lastOut = null;
+  if (e.kind === 'output') { lastOut = row.querySelector('pre'); lastOut.textContent = e.text; trimPre(lastOut); }
+  row.querySelectorAll('[data-img]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/agent/image', { run: RUN.id, file: b.dataset.img });
+    if (r.ok) { b.insertAdjacentHTML('afterend', `<br><img class="shot" src="${r.data}" alt="screen">`); b.remove(); }
+  });
+}
+function trimPre(p) { const l = p.textContent.split('\n'); if (l.length > 400) p.textContent = '…\n' + l.slice(-400).join('\n'); p.scrollTop = p.scrollHeight; }
+function pendingQuestion() {
+  for (let i = RUN.events.length - 1; i >= 0; i--) {
+    const e = RUN.events[i];
+    if ((e.kind === 'ask' || e.kind === 'approve') && !RUN.answered.has(e.id)) return e;
+  }
+  return null;
+}
+function renderState() {
+  const ev = RUN.events;
+  const end = ev.find(e => e.kind === 'end');
+  const q = RUN.alive ? pendingQuestion() : null;
+  let badge;
+  const fin = ev.find(e => ['done', 'gave_up', 'stopped'].includes(e.kind));
+  if (q) badge = ['WAITING FOR YOU', 'b-wait'];
+  else if (fin && end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
+  else if (RUN.alive) badge = ['WORKING', 'b-run'];
+  else if (RUN.crash) badge = ['CRASHED', 'b-bad'];
+  else if (end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
+  else badge = ['…', 'b-dim'];
+  $('runBadge').textContent = badge[0]; $('runBadge').className = 'badge ' + badge[1];
+  show('ctlRow', RUN.alive);
+  // a question or an OK it is waiting for
+  const shown = $('interact').dataset.q || '';
+  if (!q) { $('interact').innerHTML = ''; $('interact').dataset.q = ''; }
+  else if (shown !== q.id) {
+    $('interact').dataset.q = q.id;
+    const approve = q.kind === 'approve';
+    $('interact').innerHTML = `<div class="card"><h2>${approve ? 'OK TO DO THIS?' : 'QUESTION'}</h2><div class="q">${esc(q.text)}</div>
+      ${approve && q.why ? `<div class="why">Why it asks: ${esc(q.why)}</div>` : ''}
+      <div>${(q.choices || []).map((c, i) => `<button class="${i === 0 ? 'go' : 'quiet'}" data-ans="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="row"><input type="text" id="ansText" placeholder="${approve ? 'or tell it what to do instead' : 'or type your answer'}"><button id="ansBtn">Send</button></div></div>`;
+    const send = async t => { await api('/api/agent/reply', { run: RUN.id, id: q.id, text: t }); $('interact').innerHTML = '<p class="hint"><span class="spin"></span>sent</p>'; };
+    $('interact').querySelectorAll('[data-ans]').forEach(b => b.onclick = () => send(b.dataset.ans));
+    $('ansBtn').onclick = () => { const t = $('ansText').value.trim(); if (t) send(t); };
+    $('ansText').onkeydown = e => { if (e.key === 'Enter') $('ansBtn').click(); };
+    $('ansText').focus({ preventScroll: true });
+    $('interact').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  const saved0 = ev.find(e => e.kind === 'saved');
+  const key = `${!!RUN.crash}|${!!end}|${RUN.alive}|${RUN.saving}|${!!saved0}`;
+  if (key === RUN.endKey) return;
+  if (RUN.endKey && !RUN.alive) loadRuns();          // it just finished: the Recent list says so now, not in 15 s
+  RUN.endKey = key;
+  // it stopped without finishing properly: say so, with what it printed
+  $('crash').innerHTML = RUN.crash ? `<div class="note danger"><b>The agent stopped unexpectedly</b>${RUN.crash.exit != null ? ' (exit ' + esc(RUN.crash.exit) + ')' : ''}.
+      Its last output is below; the full log is in openadapt\\logs\\agent\\${esc(RUN.id)}.<pre>${esc(RUN.crash.output || '(it printed nothing)')}</pre>
+      <button class="small" id="retryBtn">Try again</button></div>` : '';
+  if ($('retryBtn')) $('retryBtn').onclick = () => { $('text').value = $('runReq').textContent; go(); };
+  // the end: the answer, and what you can do next
+  if (end && !RUN.alive) {
+    const done = ev.find(e => e.kind === 'done');
+    const saved = ev.find(e => e.kind === 'saved');
+    $('endBox').innerHTML = `${done ? `<div class="note good"><div id="answer">${esc(done.text)}</div></div>` : ''}
+      ${saved ? '' : end.can_save ? `<button class="go" id="saveBtn" ${RUN.saving ? 'disabled' : ''}>${RUN.saving ? '<span class="spin"></span>Saving…' : 'Save as a task'}</button>` : ''}
+      <button class="quiet" id="againBtn">Run it again</button><button class="quiet" id="copyBtn">Copy the log</button>
+      <div class="row"><input type="text" id="follow" placeholder="Not right, or more to do? Say what, and it carries on from here"><button id="followBtn">Go</button></div>`;
+    if ($('saveBtn')) $('saveBtn').onclick = async () => { const r = await api('/api/agent/save', { run: RUN.id }); if (r.ok) { RUN.saving = true; renderState(); poll(); } else alert(r.message); };
+    $('againBtn').onclick = () => { $('text').value = $('runReq').textContent; go(); };
+    $('copyBtn').onclick = () => navigator.clipboard.writeText(RUN.events.map(e => `${(e.t || '').slice(11, 19)} ${e.kind.padEnd(7)} ${e.text}${e.detail ? '\n' + e.detail : ''}`).join('\n'));
+    $('followBtn').onclick = () => { const t = $('follow').value.trim(); if (!t) return; $('text').value = t; go(RUN.id); };
+    $('follow').onkeydown = e => { if (e.key === 'Enter') $('followBtn').click(); };
+    if (saved) loadTasks();
+  } else $('endBox').innerHTML = '';
+}
+$('sayBtn').onclick = async () => { const t = $('say').value.trim(); if (!t || !RUN) return; await api('/api/agent/reply', { run: RUN.id, id: 'say', text: t }); $('say').value = ''; };
+$('say').onkeydown = e => { if (e.key === 'Enter') $('sayBtn').click(); };
+// Stop: first press asks it to stop after the current step; second press ends it at once.
+let stopStage = 0;
+function resetStop() { stopStage = 0; $('stopBtn').textContent = 'Stop'; }
+$('stopBtn').onclick = async () => {
+  if (!RUN) return;
+  const r = await api('/api/agent/stop', { run: RUN.id, force: stopStage > 0 });
+  if (stopStage === 0) { stopStage = 1; $('stopBtn').textContent = 'End it now'; }
+  if (r.message) $('interact').innerHTML = `<p class="hint">${esc(r.message)}</p>`;
+};
+$('newBtn').onclick = () => { if (RUN && RUN.timer) clearTimeout(RUN.timer); RUN = null; show('runCard', false); $('text').focus(); resetStop(); };
+
+// ---- recent runs ----
+const OUT = { running: ['RUNNING', 'b-run'], done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], gave_up: ['NOT FINISHED', 'b-bad'], failed: ['FAILED', 'b-bad'], crashed: ['CRASHED', 'b-bad'], unknown: ['?', 'b-dim'] };
+async function loadRuns() {
+  const rs = await api('/api/agent/runs');
+  if (!Array.isArray(rs) || !rs.length) { $('runs').textContent = 'none yet'; return; }
+  $('runs').innerHTML = rs.map(r => { const [l, c] = OUT[r.outcome] || OUT.unknown;
+    return `<button class="runlink ${RUN && RUN.id === r.id ? 'on' : ''}" data-run="${esc(r.id)}"><span class="badge ${c}">${l}</span>${esc(r.request.slice(0, 70))}<small class="hint" style="display:block">${esc(r.when.slice(9, 11) + ':' + r.when.slice(11, 13))} ${esc(r.when.slice(4, 6) + '/' + r.when.slice(6, 8))}</small></button>`; }).join('');
+  document.querySelectorAll('.runlink').forEach(b => b.onclick = () => openRun(b.dataset.run));
+}
+
+// ---- tasks: saved (learned) and ready-made ----
+let TASKS = [];
+async function loadTasks() {
+  TASKS = await api('/api/tasks');
+  if (!Array.isArray(TASKS)) TASKS = [];
+  const learned = TASKS.filter(t => t.id.startsWith('learned-') || t.macro);
+  const builtin = TASKS.filter(t => !t.id.startsWith('learned-') && !t.macro && !['figure-it-out', 'teach-new'].includes(t.id) && !t.technician && t.group !== 'practice');
+  const TR = { watch: ['NEW', 'b-wait'], preview: ['PREVIEW', 'b-run'], auto: ['TRUSTED', 'b-done'] };
+  $('saved').innerHTML = learned.length ? learned.map(t => { const [l, c] = TR[t.trust] || TR.watch;
+    return `<div class="item"><b>${t.macro ? '&#9679; ' : ''}${esc(t.title)}</b> <span class="badge ${c}">${l}</span><small>${esc(t.blurb || '')}${t.macro ? ' · recorded' : ''}</small>
+      <button class="small" ${t.macro ? 'data-mrun' : 'data-lrun'}="${esc(t.id)}">Run</button>${t.trust === 'auto' ? `<button class="small quiet" data-sched="${esc(t.id)}">Schedule</button>` : ''}</div>`; }).join('')
+    : 'Nothing saved yet. Record a task, or press "Save as a task" after a run works.';
+  $('builtinN').textContent = builtin.length;
+  $('builtin').innerHTML = builtin.map(t => `<div class="item"><b>${esc(t.title)}</b><small>${esc(t.blurb || (t.description || '').split('. ')[0])}</small>
+      <button class="small quiet" data-buse="${esc(t.id)}">Ask for it</button>${t.risk === 'read' ? `<button class="small quiet" data-sched="${esc(t.id)}">Schedule</button>` : ''}</div>`).join('');
+  document.querySelectorAll('[data-lrun]').forEach(b => b.onclick = () => {
+    const t = TASKS.find(x => x.id === b.dataset.lrun);
+    let text = (t.template || t.title);
+    (t.params || []).forEach(p => text = text.split(`{param:${p.name}}`).join(p.default || p.name));
+    $('text').value = text; pendingLearned = t.id;
+    $('askMsg').innerHTML = `<div class="note good">Following the saved task "${esc(t.title)}". Change the details in the box if you need to, then Go.</div>`;
+    $('text').focus();
+  });
+  document.querySelectorAll('[data-mrun]').forEach(b => b.onclick = () => runRecorded(TASKS.find(x => x.id === b.dataset.mrun)));
+  document.querySelectorAll('[data-buse]').forEach(b => b.onclick = () => { const t = TASKS.find(x => x.id === b.dataset.buse); $('text').value = `${t.title}: `; $('text').focus(); });
+  document.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => openSchedule(TASKS.find(x => x.id === b.dataset.sched)));
+  loadScheds();
+}
+// A recorded task replays exactly (the agent only steps in where a step fails). Its settings first, if it has any.
+function runRecorded(t) {
+  const start = async values => {
+    $('taskForm').innerHTML = '';
+    const r = await api('/api/agent/start', { text: t.title, macro: t.id, values });
+    if (!r.ok) { $('askMsg').innerHTML = `<div class="note danger">${esc(r.message)}</div>`; return; }
+    openRun(r.run); loadRuns();
+  };
+  if (!(t.params || []).length) return start({});
+  $('taskForm').innerHTML = `<div class="note"><b>${esc(t.title)}</b>${(t.caveats || []).length ? `<small class="hint" style="display:block">${t.caveats.map(esc).join('<br>')}</small>` : ''}
+    ${t.params.map(p => `<label>${esc(p.description || p.name)}</label><input type="text" data-mp="${esc(p.name)}" value="${esc(p.default || '')}">`).join('')}
+    <button class="go small" id="mGo">Run</button><button class="quiet small" id="mCancel">Cancel</button></div>`;
+  $('mCancel').onclick = () => $('taskForm').innerHTML = '';
+  $('mGo').onclick = () => { const v = {}; document.querySelectorAll('[data-mp]').forEach(i => v[i.dataset.mp] = i.value); start(v); };
+}
+
+// ---- recording a task: do it once while it watches; then say what it is for ----
+let REC = null;        // { id, timer, steps }
+function stepLine(s) {
+  const t = s.target || {}, name = t.name || (t.anchor && t.anchor.name ? 'next to ' + t.anchor.name : '') || t.type || '';
+  const w = t.window && t.window.title ? ` <span class="hint">in ${esc(t.window.title.slice(0, 40))}</span>` : '';
+  return { click: `${s.double ? 'double-click' : s.button === 'right' ? 'right-click' : 'click'} <b>${esc(name)}</b>${w}`,
+           type: `type <b>"${esc(s.text)}"</b> into ${esc(name)}${w}`, type_secret: `<span style="color:var(--warn)">a password into ${esc(name)} (not recorded: you type it each time)</span>`,
+           key: `press <b>${esc(s.keys)}</b>`, open: `open ${esc(s.name)}` }[s.do] || esc(s.do);
+}
+$('recBtn').onclick = async () => {
+  const r = await api('/api/record/start', {});
+  if (!r.ok) { $('askMsg').innerHTML = `<div class="note danger">${esc(r.message)}</div>`; return; }
+  REC = { id: r.id, steps: [] }; show('recCard'); show('askCard', false);
+  $('recTitle').innerHTML = '<span class="recdot"></span>RECORDING';
+  $('recBody').innerHTML = `<p class="hint">Do the task now, the way you always do, in its own windows. It notes each click and shortcut, and what each box holds when you leave it (never your keystrokes; password boxes are skipped). Pauses are fine: it learns how long things take.</p>
+    <div id="recSteps"></div><button class="alt" id="recStop">&#9632; Stop recording</button>`;
+  $('recStop').onclick = stopRec;
+  recPoll();
+};
+async function recPoll() {
+  if (!REC) return;
+  const v = await api(`/api/record/status?id=${encodeURIComponent(REC.id)}`);
+  if (!REC || !v.ok) return;
+  REC.v = v;
+  if (v.recording || (!v.stopped)) {
+    $('recSteps').innerHTML = v.steps.length ? v.steps.map(s => `<div class="step"><span class="n">${s.n}</span><span></span><span>${stepLine(s)}${s.gap >= 2.5 ? ` <span class="w">waited ${Math.round(s.gap)} s</span>` : ''}</span></div>`).join('')
+      : '<p class="hint"><span class="spin"></span>Waiting for your first click…</p>';
+    if (v.error) $('recSteps').innerHTML += `<div class="note danger"><pre>${esc(v.error)}</pre></div>`;
+    if (!v.recording && !v.stopped && REC.started && Date.now() - REC.started > 8000) { $('recSteps').innerHTML += '<div class="note danger">The recorder stopped. See the note above.</div>'; return; }
+    REC.started = REC.started || Date.now();
+    REC.timer = setTimeout(recPoll, 800); return;
+  }
+  if (v.drafting || !v.draft) { $('recBody').innerHTML = `<p><span class="spin"></span>Recorded ${v.steps.length} steps. The model is writing a first description for you to correct…</p>`; REC.timer = setTimeout(recPoll, 1200); return; }
+  reviewRec(v);
+}
+async function stopRec() {
+  $('recStop').disabled = true; $('recStop').innerHTML = '<span class="spin"></span>Stopping…';
+  const r = await api('/api/record/stop', { id: REC.id });
+  $('recTitle').textContent = 'WHAT YOU RECORDED';
+  if (!r.ok) { $('recBody').innerHTML = `<div class="note danger">${esc(r.message)}</div>`; return; }
+  clearTimeout(REC.timer); recPoll();
+}
+function reviewRec(v) {
+  const d = v.draft, par = {}; (d.params || []).forEach(p => par[p.step] = p);
+  const risky = v.steps.some(s => s.do === 'click' && /\b(send|delete|remove|submit|pay|order|post|approve|confirm)\b/i.test((s.target || {}).name || ''));
+  $('recBody').innerHTML = `${d.error ? `<div class="note">${esc(d.error)}</div>` : ''}
+    <label>Name</label><input type="text" id="rTitle" value="${esc(d.title || '')}">
+    <label>What it does, and what it is for (the agent reads this if a step ever goes differently)</label><textarea id="rDesc" rows="3">${esc(d.describe || '')}</textarea>
+    <label>Caveats: what can go differently next time (one per line)</label><textarea id="rCav" rows="3">${esc((d.caveats || []).join('\n'))}</textarea>
+    <label>Steps: untick any you didn't mean to record. Name a typed value to make it a setting you fill in each run.</label>
+    <div>${v.steps.map(s => `<div class="step" data-st="${s.n}"><span class="n">${s.n}</span><input type="checkbox" checked data-keep="${s.n}"><span>${stepLine(s)}
+        ${s.do === 'type' ? `<div class="par"><input type="text" placeholder="setting name, e.g. customer_email" data-pn="${s.n}" value="${esc((par[s.n] || {}).name || '')}"><input type="text" placeholder="what it is" data-pd="${s.n}" value="${esc((par[s.n] || {}).description || '')}"></div>` : ''}</span></div>`).join('')}</div>
+    <label>How careful</label><select id="rRisk"><option value="read">It only looks things up</option><option value="reversible">It changes things that can be put back</option><option value="irreversible">It sends, deletes or buys: always ask before it runs</option></select>
+    <button class="go" id="rSave">Save as a task</button><button class="quiet" id="rDrop">Throw it away</button><div id="rMsg"></div>`;
+  $('rRisk').value = risky ? 'irreversible' : 'reversible';
+  document.querySelectorAll('[data-keep]').forEach(c => c.onchange = () => c.closest('.step').classList.toggle('off', !c.checked));
+  $('rDrop').onclick = endRec;
+  $('rSave').onclick = async () => {
+    const keep = [...document.querySelectorAll('[data-keep]:checked')].map(c => +c.dataset.keep);
+    const params = [...document.querySelectorAll('[data-pn]')].filter(i => i.value.trim() && keep.includes(+i.dataset.pn))
+      .map(i => ({ step: +i.dataset.pn, name: i.value.trim(), description: (document.querySelector(`[data-pd="${i.dataset.pn}"]`) || {}).value || '' }));
+    const r = await api('/api/record/save', { id: REC.id, title: $('rTitle').value, describe: $('rDesc').value, caveats: $('rCav').value.split('\n'),
+      keywords: d.keywords || [], risk: $('rRisk').value, params, keep });
+    $('rMsg').innerHTML = `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
+    if (r.ok) { await loadTasks(); $('rSave').disabled = true; $('rDrop').textContent = 'Close'; $('rDrop').insertAdjacentHTML('beforebegin', `<button class="small" id="rTry">Try it now</button>`);
+      $('rTry').onclick = () => { endRec(); runRecorded(TASKS.find(t => t.id === r.id)); }; }
+  };
+}
+function endRec() { if (REC && REC.timer) clearTimeout(REC.timer); REC = null; show('recCard', false); show('askCard'); }
+
+async function loadScheds() {
+  const s = await api('/api/schedules');
+  $('scheds').innerHTML = Array.isArray(s) && s.length ? s.map(x => `<div class="item"><b>${esc(x.name)}</b>
+      <small style="color:${x.broken ? 'var(--warn)' : 'var(--dim)'}">${x.broken ? 'Points at an old location: remove it and schedule it again' : esc(x.journey) + (x.next ? ' · next ' + esc(x.next) : '')}</small>
+      <button class="small quiet" data-unsched="${esc(x.name)}">Remove</button></div>`).join('') : 'none';
+  document.querySelectorAll('[data-unsched]').forEach(b => b.onclick = async () => { await api('/api/unschedule', { name: b.dataset.unsched }); loadScheds(); });
+}
+function openSchedule(t) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  $('schedForm').innerHTML = `<div class="note"><b>${esc(t.title)}</b><br><span class="hint">Runs with its saved details while you're signed in. Any problem pauses it until checked.</span>
+    ${(t.params || []).map(p => `<label>${esc(p.description || p.name)}</label><input type="text" data-sp="${esc(p.name)}" value="${esc(p.default || '')}">`).join('')}
+    <label>Time</label><input type="time" id="sAt" value="08:00">
+    <div class="days">${days.map(d => `<label><input type="checkbox" value="${d}" ${['Sat', 'Sun'].includes(d) ? '' : 'checked'}> ${d}</label>`).join('')}</div>
+    <button class="go small" id="sSave">Save</button><button class="quiet small" id="sCancel">Cancel</button><div id="sMsg"></div></div>`;
+  $('sCancel').onclick = () => $('schedForm').innerHTML = '';
+  $('sSave').onclick = async () => {
+    const values = {}; document.querySelectorAll('[data-sp]').forEach(i => values[i.dataset.sp] = i.value.trim());
+    const picked = [...document.querySelectorAll('.days input:checked')].map(x => x.value);
+    const r = await api('/api/schedule', { journey: t.id, values, at: $('sAt').value, days: picked.length === 7 ? null : picked });
+    $('sMsg').innerHTML = `<pre>${esc(r.message || '')}</pre>`; loadScheds();
+  };
+}
+
+// ---- setup: one checklist, worked out fresh each time ----
+const chk = (ok, title, detail, extra = '') => `<div class="chk ${ok ? 'ok' : 'no'}"><div class="ic">${ok ? '&#10003;' : '!'}</div><div class="tx"><b>${esc(title)}</b><small>${detail}</small>${extra}</div></div>`;
+async function openSetup() {
+  show('setup'); $('sBody').innerHTML = '<p><span class="spin"></span>Checking this computer…</p>';
+  const [W, S] = await Promise.all([api('/api/setup'), status()]);
+  const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {}, nt = W.steps.find(s => s.id === 'notify') || {};
+  const scr = W.addons.find(x => x.id === 'agent');
+  const others = W.addons.filter(x => x.id !== 'agent');
+  $('sBody').innerHTML = `<h2>SETUP</h2><p class="hint">What this computer has, and one click for anything missing. Each button opens a window you can watch; nothing needs an administrator.</p>
+    ${chk(sys.ollama, 'Model engine (Ollama)', sys.ollama ? 'Running, on this computer only.' : 'Not running.', sys.ollama ? '' : '<button class="go small" data-run="model">Start it</button>')}
+    ${chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>. ${/vl/.test(a.model) ? 'It can see the screen.' : 'For screen work, the add-on below adds one that can see the screen.'}` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
+    ${chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
+    ${scr ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
+    ${chk(nt.ok, 'Notices on your phone (optional)', esc(nt.detail || ''), `<div class="row"><input type="text" id="nUrl" placeholder="tgram://<bot token>/<chat id>  or  mailto://user:app-password@gmail.com"><button class="small" id="nSave">Save + test</button></div>`)}
+    ${chk(W.shortcut.ok, 'Desktop icon', esc(W.shortcut.detail), W.shortcut.can && !W.shortcut.ok ? '<button class="small" id="scBtn">Add it</button>' : '')}
+    <h2 style="font-size:.8rem;margin-top:1.1rem">HOW CAREFUL</h2>
+    <label>Ask me before</label><select id="apMode">
+      <option value="cant_undo">steps that can't be undone (delete, send, install, admin, security) - recommended</option>
+      <option value="changes">anything that changes something</option>
+      <option value="never">nothing: full control, every step still logged (your risk)</option></select>
+    <label>Model for the agent (blank = best installed)</label><input type="text" id="apModel" placeholder="e.g. qwen3-vl:8b">
+    <button class="small" id="apSave">Save</button>
+    <details style="margin-top:1rem"><summary>Other add-ons (${others.length})</summary>${others.map(x => chk(x.ok, x.title, esc(x.detail) + (x.ok ? '' : ' · ' + esc(x.size)), x.ok ? '' : `<button class="small" data-run="${esc(x.id)}">Add it</button>`)).join('')}</details>
+    <div id="sMsgBox"></div>
+    <button class="quiet" id="sRecheck">Check again</button><button class="go" id="sClose">Close</button>`;
+  $('apMode').value = a.approve || 'cant_undo';
+  const msg = r => $('sMsgBox').innerHTML = `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
+  document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = async () => msg(await api('/api/setup/run', { id: b.dataset.run })));
+  $('nSave').onclick = async () => { msg(await api('/api/notify/set', { url: $('nUrl').value.trim() })); };
+  if ($('scBtn')) $('scBtn').onclick = async () => { msg(await api('/api/shortcut', {})); };
+  $('apSave').onclick = async () => { msg(await api('/api/agent/settings', { approve: $('apMode').value, model: $('apModel').value.trim() })); status(); };
+  $('sRecheck').onclick = openSetup;
+  $('sClose').onclick = async () => { show('setup', false); await api('/api/onboarding/done', {}); status(); };
+}
+$('setupBtn').onclick = openSetup;
+
+// ---- messages: things waiting for your OK, and the watcher ----
+async function loadInbox() {
+  const items = await api('/api/inbox');
+  const n = Array.isArray(items) ? items.length : 0;
+  $('inboxCount').textContent = n; show('inboxCount', n > 0);
+  $('inbox').innerHTML = n ? items.map(x => `<div class="item"><b>${esc(x.title || 'Message')}</b>
+      <small>${x.kind === 'chat' ? 'Teams' : 'Email'} from ${esc(x.fromName || x.from)}: ${esc(x.subject || '')}</small>
+      <small style="color:var(--warn)">${esc((x.reasons || []).join('; '))}</small>
+      <button class="small go" data-irun="${esc(x.id)}">Run it</button><button class="small quiet" data-dismiss="${esc(x.id)}">Dismiss</button><span class="hint" id="ir_${esc(x.id)}"></span></div>`).join('')
+    : '<span class="hint">Nothing waiting for you.</span>';
+  document.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = async () => { await api('/api/inbox/dismiss', { id: b.dataset.dismiss }); loadInbox(); });
+  document.querySelectorAll('[data-irun]').forEach(b => b.onclick = async () => {
+    const x = items.find(i => i.id === b.dataset.irun);
+    let r = await api('/api/run', { journey: x.journey, values: x.values || {}, inboxId: x.id, proposed: x.proposed || x.values || {}, prompt: `${x.kind} from ${x.from}: ${x.subject}` });
+    if (r.needYes) { const y = prompt(r.message); if (y !== 'YES') return; r = await api('/api/run', { journey: x.journey, values: x.values || {}, inboxId: x.id, confirm: 'YES' }); }
+    $('ir_' + x.id).textContent = r.ok ? ' started' : ' ' + (r.message || 'failed');
+    if (r.ok) await api('/api/inbox/dismiss', { id: x.id });
+  });
+}
+async function loadWatch() {
+  const w = await api('/api/watch');
+  const state = w.running ? (w.dryRun ? '<span class="dot dry"></span>Watching (rules only)' : '<span class="dot on"></span>Watching') : '<span class="dot"></span>Not watching';
+  const src = w.status ? Object.entries(w.status).map(([k, v]) => `<small style="display:block;color:${String(v).startsWith('error') ? 'var(--bad)' : 'var(--dim)'}">${esc(k)}: ${esc(v)}</small>`).join('') : '';
+  $('watch').innerHTML = `<div class="hint">${state}</div>${src}
+    ${w.running ? '<button class="small quiet" id="wStop">Stop</button>' : '<button class="small" id="wStart">Start</button><button class="small quiet" id="wDry">Rules only</button>'}
+    <button class="small quiet" id="wNotice">Test notice</button><button class="small quiet" id="wMs">${w.ms365 ? 'Microsoft sign-in' : 'Connect Microsoft 365'}</button><div id="wMsg" class="hint"></div>`;
+  const m = t => $('wMsg').textContent = t;
+  if ($('wStart')) $('wStart').onclick = async () => { m((await api('/api/watch/start', {})).message); loadWatch(); };
+  if ($('wDry')) $('wDry').onclick = async () => { m((await api('/api/watch/start', { dryRun: true })).message); loadWatch(); };
+  if ($('wStop')) $('wStop').onclick = async () => { m((await api('/api/watch/stop', {})).message); setTimeout(loadWatch, 3000); };
+  $('wNotice').onclick = async () => m((await api('/api/watch/test-notice', {})).message);
+  $('wMs').onclick = async () => { const teams = confirm('Include Teams? (needs a work or school Microsoft account)\n\nOK = mail and Teams, Cancel = mail only');
+    const r = await api('/api/watch/connect', { teams }); m(r.message === 'opened' ? 'A window opened: follow it to sign in.' : r.message); };
+}
+
+// ---- away mode ----
+let awOpen = false;
+async function loadAway() {
+  const a = await api('/api/away'), b = $('away');
+  if (!a || !a.settings) { b.textContent = 'unavailable'; return; }
+  show('awayPill', a.on);
+  const dirs = [['messages', 'Watch Teams and mail'], ['respond', 'Respond to messages (drafts, or send as me)'], ['alerts', 'Respond to alerts'], ['updates', 'Run updates (Windows)'], ['jobs', 'Take requests from my phone']];
+  b.innerHTML = `<div class="hint"><span class="dot ${a.on ? 'on' : ''}"></span>${a.on ? `On since ${esc(a.since.slice(11, 16))}. ${a.pending.length} waiting.` : 'Off.'}
+      ${a.telegram ? (a.paired ? ` Phone: @${esc(a.pairedAs)}` : ' <span style="color:var(--warn)">Phone not paired.</span>') : ' <span style="color:var(--warn)">No Telegram set up (Setup).</span>'}</div>
+    ${a.on ? '<button class="small alt" id="awStop">I\'m back</button>' : '<button class="small go" id="awStart">I\'m stepping away</button>'}
+    <button class="small quiet" id="awSet">${awOpen ? 'Hide settings' : 'Settings'}</button>
+    ${a.pending.map(p => `<div class="item"><b>${p.important ? '<span style="color:var(--mag)">[!]</span> ' : ''}${esc(p.title)}</b>${p.summary ? `<small>${esc(p.summary)}</small>` : ''}
+        ${p.options.map(o => `<button class="small ${o.suggested ? 'go' : 'quiet'}" data-aw="${esc(p.id)}" data-l="${o.letter}" title="${esc(o.label)}">${o.letter}: ${esc(o.label.slice(0, 40))}</button>`).join('')}
+        <input type="text" data-awt="${esc(p.id)}" placeholder="or type what you want, then Enter" style="margin-top:.35rem"></div>`).join('')}
+    <div id="awMsg"></div>
+    <div class="${awOpen ? '' : 'hidden'}">
+      ${dirs.map(([k, t]) => `<label style="color:var(--text);margin:.2rem 0"><input type="checkbox" data-dir="${k}" ${a.settings.directives[k] ? 'checked' : ''}> ${t}</label>`).join('')}
+      <label>My Telegram @username</label><input type="text" id="awMention" value="${esc(a.settings.mention || '')}">
+      <label>Always important (comma separated)</label><input type="text" id="awVip" value="${esc((a.settings.important_senders || []).join(', '))}">
+      <label style="color:var(--text)"><input type="checkbox" id="awShare" ${a.settings.share_text ? 'checked' : ''}> Send a short summary of each message to Telegram</label>
+      <label style="color:var(--text)"><input type="checkbox" id="awReturn" ${a.settings.end_on_return ? 'checked' : ''}> End away mode when I'm back</label>
+      <label>Unanswered choices expire after (minutes)</label><input type="text" id="awMin" value="${esc(String(a.settings.decision_minutes))}">
+      <label>Added under each reply</label><input type="text" id="awFooter" value="${esc(a.settings.reply_footer || '')}">
+      <button class="small go" id="awSave">Save</button>
+      <div class="note danger"><b>Send replies as me</b>: ${a.settings.send_as_me ? '<span style="color:var(--bad)">ON</span>' : 'off'}<br>
+        <small>A reply you pick on your phone is sent from your account, as you. A local model writes it and can get it wrong; sent messages can't be taken back; your employer's rules may forbid it. You alone are responsible.</small><br>
+        ${a.settings.send_as_me ? '<button class="small alt" id="awRiskOff">Turn it off</button>' : `<input type="text" id="awRisk" placeholder="type ${esc(a.riskPhrase)}"><button class="small alt" id="awRiskOn">Turn it on</button>`}</div>
+      <button class="small quiet" id="awPair">${a.paired ? 'Pair a different phone' : 'Pair my phone'}</button>
+      <details><summary>Journal (${a.chain.count}, ${a.chain.ok ? 'chain intact' : 'CHAIN BROKEN'})</summary><pre>${a.recent.map(e => `${esc(e.time.slice(5, 16).replace('T', ' '))}  ${esc(e.text)}`).join('\n') || 'empty'}</pre></details>
+      ${a.briefing ? `<details><summary>Last briefing</summary><pre>${esc(a.briefing)}</pre></details>` : ''}
+    </div>`;
+  const msg = r => $('awMsg').innerHTML = `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
+  if ($('awStart')) $('awStart').onclick = async () => { msg(await api('/api/away/start', {})); loadAway(); };
+  if ($('awStop')) $('awStop').onclick = async () => { msg(await api('/api/away/stop', {})); setTimeout(loadAway, 4000); };
+  $('awSet').onclick = () => { awOpen = !awOpen; loadAway(); };
+  document.querySelectorAll('[data-aw]').forEach(x => x.onclick = async () => { msg(await api('/api/away/answer', { id: x.dataset.aw, letter: x.dataset.l })); setTimeout(loadAway, 2500); });
+  document.querySelectorAll('[data-awt]').forEach(x => x.onkeydown = async e => { if (e.key === 'Enter' && x.value.trim()) { msg(await api('/api/away/answer', { id: x.dataset.awt, text: x.value.trim() })); setTimeout(loadAway, 4000); } });
+  if ($('awSave')) $('awSave').onclick = async () => {
+    const directives = {}; document.querySelectorAll('[data-dir]').forEach(c => directives[c.dataset.dir] = c.checked);
+    msg(await api('/api/away/settings', { directives, mention: $('awMention').value, important_senders: $('awVip').value, share_text: $('awShare').checked,
+      end_on_return: $('awReturn').checked, decision_minutes: $('awMin').value, reply_footer: $('awFooter').value }));
+  };
+  if ($('awRiskOn')) $('awRiskOn').onclick = async () => { msg(await api('/api/away/accept-risk', { typed: $('awRisk').value.trim() })); setTimeout(loadAway, 300); };
+  if ($('awRiskOff')) $('awRiskOff').onclick = async () => { msg(await api('/api/away/settings', { send_as_me: false })); setTimeout(loadAway, 300); };
+  if ($('awPair')) $('awPair').onclick = async () => msg(await api('/api/away/pair', {}));
+}
+
+$('quitBtn').onclick = async () => { await api('/api/quit', {}); document.body.innerHTML = '<header><h1>OPEN <b>CRUISE</b> CONTROL</h1></header><main><p>Closed. You can close this tab.</p></main>'; };
+setInterval(() => { if (!document.hidden) { loadInbox(); loadWatch(); if (!awOpen) loadAway(); } }, 12000);
+setInterval(() => { if (!document.hidden && !(RUN && RUN.alive)) loadRuns(); }, 15000);
+(async () => {
+  const s = await status();
+  loadTasks(); loadRuns(); loadInbox(); loadWatch(); loadAway();
+  const W = await api('/api/setup');
+  const missing = !(s && s.ollama && s.agent && s.agent.model) || !(W.steps.find(x => x.id === 'engine') || {}).ok;
+  if (!W.done || missing) openSetup();
+  const rs = await api('/api/agent/runs');
+  if (Array.isArray(rs) && rs[0] && rs[0].outcome === 'running') openRun(rs[0].id);
+  else $('text').focus();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,645 @@
+# Open Cruise Control: the engine room
+
+You type a request in your own words; the agent (agent/occ_agent.py) works it out one checked step at a time with
+PowerShell, Python, the kit's tasks and the screen. Or you record a task once, and it replays exactly, waiting for
+slow windows and finding things that moved; the agent only steps in where a replay goes differently. The sections
+below are the history, newest last; the first ones describe the v3 browser engine (openadapt-flow), removed in v7.1.
+
+## Files (v7.1)
+
+```
+openadapt\
+  frontdoor.ps1 / .html  the window: a page only this computer can open (127.0.0.1, one-time token)
+  agent\occ_agent.py     the agent (standard-library Python); agent\soul.md is its brief
+  hands.ps1               seeing and using the screen with Windows' own tools; -Record, -RunMacro, -SelfTest
+  ask.bat / ask.ps1       the agent in a console; ask.ps1 also runs tasks for schedules, away mode and the inbox
+  setup-openadapt.ps1     the kit's Python (embeddable 3.12 + pip + Apprise)
+  journeys\               the tasks: 03-practice-run (a hand-written recorded task), skills (04-20), 21-figure-it-out,
+                          macro-* (recorded on the page), learned-* (worked out by the agent and saved)
+  skills\                 PowerShell steps the skill tasks run
+  practice\index.html     a fake billing page for the practice task (opened as a file; no server)
+  logs\journeys.jsonl     every request, approval and outcome (the trust ladder reads it)
+  logs\agent\<run>\       each agent run: events.jsonl, screenshots, scripts, state.json
+  logs\recordings\<time>\ each recording: steps.jsonl, macro.json, crops\, draft.json
+```
+
+## Steps
+
+1. **Build** (once, online). In this folder:
+   `powershell -ExecutionPolicy Bypass -File setup-openadapt.ps1`
+   Add `-Desktop` for the Windows desktop/capture extras. Add `-NoBrowser` to skip the ~150MB Chromium download if Chrome is installed.
+2. **Prove the engine works:** `ask.bat "run the demo"`, or `oa.bat demo`. It opens a page showing one checked run and one deliberately stopped run.
+3. **Teach a real task:** `ask.bat teach a new task called check order status on https://portal.example.com`
+   - A browser opens there. Do the task once at normal pace; type realistic examples in boxes that change; close the window.
+   - It lists the boxes you typed into ("'Order number' - changes each time? [Y/n]") and suggests a short name for each.
+   - It writes `journeys\NN-check-order-status\journey.json`. Edit its title/description in Notepad any time.
+4. **Ask for it:** `ask.bat check order status for order 4471`. Review the plan, type `Y`, and it replays.
+
+**How to type requests:** the safest way is `ask.bat` on its own, then type at the prompt.
+On the command line, words don't need quotes. In PowerShell, though, `$50` inside double quotes becomes
+nothing, so use single quotes for anything with a `$`. Start Ollama with `qwen3.5:9b` first. Without it,
+ask.ps1 falls back to keyword matching, which can pick a task but can't fill in values.
+
+**Deal sources:** edit `skills\deal-sources.json` to turn sites on or off or add one. Any site with an RSS link works; check its robots.txt and terms first. DealNews publishes its feeds for readers (attribute DealNews if you show results publicly). The best DealNews option is a keyword alert set to RSS delivery: paste its feed URL into the "My DealNews alert" entry.
+
+**Slickdeals note:** Slickdeals' robots.txt disallows `/newsearch.php?*rss=*` for crawlers, and that's the search-feed
+address `deal-watch` uses. Deal pages (`/f/...`), used by `deal-subscriptions`, are not disallowed. Treat
+`deal-watch` as a personal, low-frequency RSS reader (it fetches at most once an hour). Don't deploy it to clients or
+schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey is the cleaner long-term route.
+
+## What was actually tested (Linux, openadapt-flow 3.3.0)
+
+v3 additions:
+- **Teach a new task:** recorded the practice page, the compiler proposed `customer_name` and a long billing label,
+  the plain-language review confirmed one and renamed the other to `billing_class`, and the journey card was written.
+  "set Northgate Plastics to industrial billing" then replayed it, and the final screen shows the record saved.
+- **Subscription check** on sample pages: paid ($2.99/mo after a trial), cloud subscription needed, "no subscription
+  required", and a page with both (reported "mixed"). Model answers whose quoted evidence isn't on the page are marked "(unquoted)".
+- **Unquoted requests** are kept whole. A missing `$` price triggers a warning. A required value nobody supplies cancels after 3 tries.
+
+v2 and earlier:
+
+- Bundled demo: run 1 VERIFIED, run 2 HALTED as designed.
+- Practice journey: recorded with "Acme Tools / Commercial", compiled to 5 steps, replayed with
+  "Blue River Foundry / Industrial". All 5 steps were resolved on the *structural* rung (real page
+  controls, confidence 1.00), and the final screen shows the new record saved.
+- `ask.ps1` under PowerShell 7.4: model-planner path (with a mocked Ollama reply), keyword fallback,
+  declined plan, and the "not sure" path. All PowerShell files parse cleanly.
+- **Not yet run on Windows:** `setup-openadapt.ps1` and `oa.bat` (embeddable Python, `._pth`, pywin32).
+  Do a dry run on your own machine first.
+
+## Things openadapt-flow 3.3 does that shaped this design
+
+- **Needs Python 3.12.** It declares `<3.13`, and its OCR dependency has no 3.13 builds.
+- **Refuses native `<select>` drop-downs** when recording, rather than silently dropping the choice.
+- **Refuses to click one of several identical controls** (e.g. radio buttons) before a save:
+  its identity check treats them like a list of records where it could hit the wrong one.
+  The practice page uses typed fields for that reason. Real apps with drop-downs or radio
+  groups will need a keyboard path or a different backend.
+- **Replay viewport is fixed at 1280x800.** Record in the browser OpenAdapt opens; don't resize it.
+- **Approval per save** (`--approval-mode each_item`, the default) waits for a *cryptographically
+  signed* approver. That needs approver keys (`openadapt-flow jit ...`). Until those are set up,
+  the practice journey uses `not_gated`, and ask.ps1's plan approval is the gate.
+- **"COMPLETED_UNVERIFIED"** means every step finished on screen, but nothing read the saved
+  record back. Getting a VERIFIED result requires a record check (`openadapt-flow scaffold-verifier`).
+- **Strict no-outbound mode** (`OPENADAPT_NO_OUTBOUND=1`) blocks the browser from launching unless child
+  processes are contained by a firewall. It's left off; test network isolation with a firewall rule instead.
+- **Some state still lands in `%USERPROFILE%\.openadapt`** (privacy settings, receipts) even with
+  `OPENADAPT_HOME` set. Check and clean it after client visits.
+- **At rest:** recordings are encrypted by default; bundles and run folders are plaintext. Keep the USB
+  encrypted. Reports aren't scrubbed unless you install the `privacy` extra.
+- **Windows desktop backend** replays through a separate WindowsAgentArena agent (`--agent-url`).
+  It's out of scope for this first journey.
+
+## New in v3.5: what it can do
+
+Type `ask.bat` and press Enter with nothing typed to assess the PC you're on. Otherwise just say what you want:
+
+| Say something like | Task | Needs |
+|---|---|---|
+| "why is this PC so slow when I open Outlook" | **Assess this PC**: read-only facts, rule checks, model observations that must cite facts; report in `logs\assess` | nothing |
+| "laptop with at least 16gb of vram under $2500" | **Deal search**: GPU memory is looked up in `skills\gpu-vram.json`, not guessed | internet |
+| "learn how to use rea to analyze an electron app" | **Learn a tool**: reads its `--help`, drafts a task card, you review it, saves tests | the tool installed |
+| "make a picture of a red fox in the snow" | **Make an image** through ComfyUI | ComfyUI + a workflow (below) |
+| "design a bracket for a 22mm pipe, two M4 holes" | **Design a part**: OpenSCAD script + STL, checked in code | portable OpenSCAD |
+| "print the last part" | **Print** (YES + type CLEAR) | `skills\printer.json` |
+
+### How it stays smart without trusting the model
+- **Model choice is automatic**: `llm.ps1` picks the best installed model for this PC's graphics memory
+  (gemma4:12b, then qwen3.5:9b, qwen3.5:4b ...). Override with `-Model` or a `models.json` next to `ask.ps1`:
+  `{ "planner": "gemma4:12b", "coder": "qwen2.5-coder:14b", "writer": "gemma4:12b" }`.
+- **Facts come from code**: GPU memory table, OpenSCAD renders and measures the STL, assess.ps1 reads the system.
+- **Grounding**: a fixed-choice value (e.g. billing class) or a web address must appear in your own words, or it's cleared
+  and you're asked. Pasted/quoted text is hidden from the planner.
+- **Checks before acting**: every plan is shown first; irreversible tasks need YES; printing also needs CLEAR.
+
+### One-time setup for the optional parts
+- **OpenSCAD** (parts): unzip the Windows portable build into `Q:\fieldkit\tools\openscad\`.
+- **Slicer** (optional): copy `skills\printer.example.json` to `skills\printer.json`; set `slicer` and `slicer_profile`
+  (export a config .ini from PrusaSlicer). Printer: OctoPrint (API key) or Klipper/Moonraker. Bambu isn't supported here.
+- **ComfyUI** (images): see `skills\comfy\README.txt`. Export your working workflow as `workflow_api.json`.
+  Z-Image Turbo, FLUX.2 Klein 4B and Qwen-Image allow commercial use; Flux.1 [dev] does not.
+- **REA** (reverse engineering): `npm install --global rea-agents`, then `ask.bat learn how to use rea to ...`.
+  Only analyze software you own or are authorized to examine; native decompiling also needs Ghidra (free).
+- **Big MoE models** (llama.cpp): unzip the llama.cpp Windows CUDA release into `Q:\fieldkit\tools\llama\`, then
+  `Q:\fieldkit\tools\moe-server.ps1 -Model nemotron-3.5-lightning` and use `ask.bat -Backend openai ...`.
+  Score it: `.\compare-models.ps1 -Backend openai -Models nemotron`.
+
+### Testing models
+`.\compare-models.ps1` (all), `-Suite basic|hard|learned`, `-Models a,b`, `-Think`, `-Backend openai`.
+The "GPU mem" column now comes from nvidia-smi before/after each model.
+
+## New in v3.6: it learns from how you use it
+
+- **Change a value before running**: at "Go ahead?", type **E**, pick the value, type the right one. When you cancel,
+  one key says why: **t** = wrong task, **v** = a value (lets you fix it), Enter = just not now.
+- **Track record in every plan**: e.g. `Track: 14 proposed, 12 run (12 ok); you changed values 2 time(s); last 9 clean in a row`.
+- **Your corrections become tests**: `.\compare-models.ps1 -Suite real` replays your own requests and checks the values you
+  approved or fixed (and that a "wrong task" isn't picked again). `-Suite all` includes them.
+- **"show how well each task is working"** (or `skills\task-stats.ps1`): per-task record, the values you correct most
+  (where a task card's wording needs work), and whether each model's confidence actually separates right from wrong.
+- **New models test themselves**: `.\bench-models.ps1` tests any newly pulled or updated model against the current planner
+  on every suite and switches `models.json` only if it's clearly better (+3 points, no errors, not fooled, not much slower).
+  `.\bench-models.ps1 -Install` runs it nightly at 3:17 AM on your own PC; don't install it on client machines.
+
+Your requests (including any client names) stay in `logs\journeys.jsonl` on this machine. Copy `logs\` off the USB, or
+clear it, before handing the drive to anyone.
+
+## Capability benchmark (v3.7)
+
+`.\capability-bench.ps1` goes past task routing: 6 tracks, 61 points, all scored in code.
+A multi-step plans (15) | B expert findings in a PC's facts, with false-alarm penalties (10) | C PowerShell functions run
+against unit tests in a separate 15-second process (12; code that touches files, network or processes is refused, not run) |
+D invoice + customer-table extraction with hidden instructions (8) | E 12 tech facts with confidence, plus a Brier calibration
+score (12) | F one line in ~400 lines of event log (4; needs a 16K context - with llama-server start it with -Ctx 16384).
+`-Models a,b`, `-Tracks A,C,E`, `-Backend openai`. Results and every miss: `logs\capability-*.csv`.
+
+## v4.0: the planner ladder (cascade)
+
+For PCs without a big graphics card. `cascade.ps1`:
+1. **Router** - qwen3-embedding:0.6b ranks the tasks by meaning (milliseconds, any PC).
+2. **Ladder** - lfm3:1.7b, then gemma4:e4b, then gemma4:12b. A step's plan is accepted only if code checks pass: valid values,
+   no grounding problem, no question back, task among the router's top 3, and 'none' only when the router found nothing close.
+   Heavy tasks (`"tier": "heavy"`: make-part, learn-tool) and tasks with a poor first-try record go straight to the top step.
+3. The plan shows the route taken, e.g. `Route: lfm3:1.7b: practice-run @ 0.9 - escalate: missing billing`.
+
+Optional (tested Nov 29 2026: 92% at 6.4 s vs gemma4:12b 99% at 2.1 s, and bonsai-2:4b alone 97%), so it is not the default. Use it: `ask.bat -Model cascade ...`
+or `"planner": "cascade"` in models.json. Ladder and router settings, including a step on another PC:
+`{ "ladder": ["lfm3:1.7b", "gemma4:e4b", {"model": "gemma4:12b", "url": "http://my-pc:11434"}], "router": {"top": 3, "none_below": 0.40} }`
+Any role can also point at another PC: `{ "coder": {"model": "gemma4:12b", "url": "http://my-pc:11434"} }`.
+
+Measure it: `.\compare-models.ps1 -Models cascade,gemma4:12b` (Tiers column = which step answered how often) and
+`.\compare-models.ps1 -Models router -Suite basic` (router alone; its top-3 scores are in the detail CSV, for tuning none_below).
+
+## v4.1: best model that fits
+`llm.ps1` picks the highest-scoring installed model that fits this PC: on the graphics card if it fits there (NVIDIA via
+nvidia-smi; AMD/Intel as reported by Windows), otherwise on the processor if there's enough RAM. The table (score, GPU and RAM
+needed) is `$FkModelTable` in llm.ps1: gemma4:12b (10.5GB GPU / 24GB RAM), bonsai-2:4b (3.2 / 8), qwen3.5:4b (4.8 / 10),
+lfm3:1.7b (1.8 / 4). Code jobs prefer a model that passed the code tests. models.json still overrides any role.
+
+v4.1.2: re-ranked on the 73-point suite (Nov 29 2026): lfm3:1.7b 96% beat bonsai-2:4b 92% at the same speed and less memory,
+so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Score column, so editing a score re-ranks.
+
+## v5.0: one kit for Windows, macOS and Linux
+- `platform.ps1` is the only file that knows the system: platform key (`windows-x64`, `macos-arm64`, `linux-x64` ...),
+  `bin/<system>/` programs, hardware (nvidia-smi everywhere; Apple Silicon = 2/3 of RAM; amdgpu sysfs on Linux),
+  browser opening, per-user schedules (Task Scheduler / launchd LaunchAgents / crontab) and clearing download marks.
+- Models, journeys, logs and settings are shared; only programs are per system. `setup-platform.ps1` downloads each
+  system's Ollama, Goose, PowerShell 7 (and with `-OpenAdapt`, Python + openadapt-flow on that system) from GitHub releases,
+  verified against GitHub's SHA-256 digest or the release's checksum file.
+- `frontdoor.ps1` + `frontdoor.html`: the page. 127.0.0.1 only, random port, one-time token, Host check; plans with the
+  same planner, runs through `ask.ps1 -Journey -Values` so the trust ladder, preflight and logging are identical.
+- Journeys can say `"platforms": ["windows"]` (assess-pc does: it reads Windows-only hardware/security data).
+- Teaching opens a terminal for its questions (Windows console / macOS Terminal / Linux terminal).
+- `test-platform.ps1` checks a computer top to bottom, including that the page refuses requests without the token and
+  isn't reachable from the network.
+- Signing: `tools/audit-signatures.ps1` (Authenticode / codesign), `tools/sign-kit.ps1` (Microsoft Artifact Signing).
+
+## v5.1: Open Cruise Control, and watching messages
+- Renamed: **Open Cruise Control**. Start it with `Open-Cruise-Control.bat` / `.command` / `.sh` (the old start-kit files can go).
+- `watch.ps1` notices new email / Teams messages and decides per message: **run** (unattended), **wait** (page Inbox + notice)
+  or **ignore**. Unattended needs ALL of: sender listed for that task in `watch.json` (per kind: mail/chat), confident
+  plan with no question, every value valid and present in the sender's OWN text (quoted replies and forwarded mail are
+  cut off first), task at 'auto' on the trust ladder and not irreversible, under `max_runs_per_hour`, `act` on.
+  The model only ever chooses among the tasks that sender may trigger; runs go through `ask.ps1 -Scheduled`, which
+  re-checks trust and writes the normal track record. First start skips what's already in the inbox; each message is
+  handled once (logs/watch-seen.json). `-DryRun` decides everything and runs nothing.
+- Sources (`watch-sources.ps1`): `folder` (practice inbox, tests), `ms365` (Softeria's ms-365-mcp-server over stdio, started
+  with `--enabled-tools-file tools/ms365/read-only-tools.txt` so only list/read tools exist), `outlook` (classic Outlook COM).
+- `notify.ps1`: Apprise for any service, Telegram directly when Apprise is missing, `file:` and `console`. Notices carry
+  sender, subject, task and values - not the message body (unless `notify_preview`).
+- Page: INBOX (review with the message beside the plan, run, or dismiss) and WATCH MY MESSAGES (start / try rules only /
+  stop / test notice / Microsoft sign-in).
+- Tests: `tools/test-watch.ps1` - 12 messages covering trusted, stranger, untrusted task, hidden instructions,
+  can't-undo, invented value, Teams, hourly limit, forwarded and quoted requests, privacy of notices, no double handling.
+
+## v5.2: onboarding and workplace tasks
+- Page: WELCOME checklist (computed from the logs each time: model, teaching engine, practice done, first real task,
+  notices, messages), IDEAS by role, "How it works", notice setup (paste a tgram:// address, test sent), MY TASKS
+  grouped (practice separate; technician tools behind a toggle; short "blurb" lines), "Use" to open any task directly,
+  broken schedules flagged. Journey cards gained `blurb`, `group`, `audience` ("technician" = not on the page).
+- New tasks: site-check (up/speed/TLS expiry, notice on problems), page-watch (change or phrase alerts, ignores clocks),
+  closeout (notes -> report; numbers checked against the notes with their units; HTML + clipboard text), digest
+  (what happened / what's waiting), activity-report (CSV + HTML audit trail; values hidden by default).
+- policy.json (platform.ps1 Get-KitPolicy): machine-wide or next to the kit; stricter wins; enforced in task lists,
+  scheduled runs, watcher decisions and sources, notices, teaching. See policy.example.json and IT-ADMIN.txt.
+- Every logged run records computer and user. Schedules live in Task Scheduler \OCC\ (old \FieldKit\ ones are listed and
+  flagged if their path no longer exists). Watcher: a message the model couldn't decide on stays unseen and is retried.
+- compare-models.ps1 -Suite office: 6 cases for the new tasks (run it after adding tasks: more tasks = more to choose from).
+
+## v5.4: small-model accuracy, tidy, CAD models
+- planner: number clean-up only squeezes values that look like numbers (it had turned a part description into one long
+  word); a value that copies the task's own description is cleared; for small models (<= 4GB, e.g. lfm3) the embedding
+  router gives a second opinion: agreement lifts a correct 0.5 to 0.75, disagreement or no good match caps at 0.45.
+- tools/tidy.ps1 -Apply -Tools: deletes retired tools (OpenHands + its ~/.openhands state, the llama.cpp experiment),
+  after you type DELETE; keeps OpenHands if its Node.js is the only one the Microsoft 365 connector has.
+- tools/cad: setup-cad.ps1 (CadQuery into the kit Python), cad-bench.ps1 (6 parts, each model's CadQuery is run and
+  measured: runs, right size, right shape - hollow/holes/rounded), cad_run.py (refuses scripts that import os/subprocess/
+  network or open files). Candidates: Qwen2.5-Coder-7B-CadQuery (GGUF), gemma4:12b (C3Dv0 dropped in v5.8: 0/18).
+
+## v5.5: screenshots in, images out
+- New task "Look at a screenshot" (skills/screenshot.ps1 + screenshot-win.ps1): clipboard picture (Win+Shift+S), a file, or
+  the whole screen now; picks a model whose Ollama capabilities include "vision" (gemma4:12b), else says which to pull;
+  answers quote exact text and say when it's unreadable; saved in logs/screenshots. Windows picture code is a separate file
+  because PowerShell 7 on Mac/Linux can't load System.Drawing at all.
+- "Make an image" retired (tidy.ps1 archives the task, its ComfyUI script and workflow folder).
+- compare-models skips cases whose task isn't on this computer (retired, other system, policy) instead of failing them;
+  office suite +2 screenshot cases.
+
+## v5.6: standing on existing projects
+- "Tell me when a web page changes" now reads pages with changedetection.io (dgtlmoon, Apache-2.0) when installed
+  (tools/changedetection/setup-changedetection.ps1, ~290MB in its own site-packages so its pinned versions can't clash
+  with OpenAdapt's; litellm and pytest left out). It runs in batch mode (-b: check, save, exit), so its web server never
+  starts. It refuses private/intranet addresses unless settings.json page_watch.allow_private_addresses is true. The task
+  keeps one watch per page+phrase in logs/changedetection, compares the last two snapshots and sends our notice (batch
+  mode deliberately skips changedetection.io's own notices). Without it, the old built-in check is used.
+  tools/changedetection/test-page-watch.ps1: 15 checks on a local test page, both engines.
+- tools/audit-signatures.ps1 on Windows checks programs with Microsoft Sysinternals Sigcheck (setup-platform.ps1 -Only
+  sigcheck; accepted only if every file in the download, and the copy it's about to use, is validly signed by Microsoft).
+  -VirusTotal looks up hashes. Scripts are still checked by PowerShell, which is what AllSigned enforces.
+- Router examples (aurelio-labs/semantic-router's idea): a task scores the closest of its card and the requests you typed
+  that ran OK on it (20 newest per task; watcher, message and scheduled text never count; "wrong task" removes one), plus
+  any "examples" in journey.json. compare-models sets OCC_ROUTER_HOLDOUT=1 so a test can't match its own logged request.
+
+## v5.7: the game demo
+- New task "Show off: play Minesweeper, Solitaire and SkiFree" (skills/game-demo.ps1, demo/). Strategies are the kit's
+  own: mines.py (single-cell and pair rules, then exact counting of the edge; guesses the least likely cell only when
+  nothing is certain: 94% of Beginner and 93% of Intermediate boards won in tests, never wrong on a "sure" move),
+  klondike.py (draw-1 priorities: safe foundation moves, uncover face-down cards, kings to empty piles; wins ~40% of
+  random deals, the demo uses deals it wins), skifree.py (finds the skier as the still shape near the middle, looks at
+  the strip below him, turns toward the nearest gap; 0 collisions on test slopes where going straight hits 2-5).
+- Minesweeper and Solitaire: the kit's own classic pages (demo/games), played with real mouse moves and drags in the
+  kit's Chromium (else Edge, else Chrome); they report only what a player can see. Microsoft's Store versions are opened
+  once to take pictures (logs/demo/captures); their screen reading gets tuned from those pictures.
+- SkiFree: the original program, from screen pictures at 30 frames a second (winplay.py: SendInput scan codes, DPI aware).
+  Safety: Esc or the mouse in the top-left corner stops it; keys go only to the game while it's in front.
+- tools/demo/setup-demo.ps1: SkiFree 1.04 from ski.ihoc.net, kept only if its SHA-256 matches the winget catalog's;
+  Microsoft Minesweeper (9WZDNCRFHWCN) and Solitaire Collection (9WZDNCRFHWD2) via winget msstore, per user; Pillow+NumPy.
+  The Entertainment Pack itself isn't fetched: Microsoft still owns it.
+- demo/test_demo.py (in test-all): the three strategies checked without a screen.
+
+## v5.8: results from the real runs
+- CAD bench on the RTX 4060 Ti, first try only: Qwen2.5-Coder-7B-CadQuery 13/18 (3.3 s/part), gemma4:12b 12/18 (7.6 s),
+  C3Dv0 0/18 (dropped). The failures were fixable kinds (a missing cut() argument, a float count, polygon() measured
+  across corners), so the bench now gives a failed part one fix with its error (-Retries 1, as make-part does) and shows
+  both scores, and the prompt names those three CadQuery traps.
+- lfm3:1.7b 85/94 (90%). 4 of 6 misses were the right task at low confidence (a "Did you mean" question, not a wrong
+  action); one was confidently wrong (deal-watch for a subscription check). New rule for small models: if the router
+  clearly prefers another task (by 0.05 or more), confidence is capped at 0.5 and it asks. Hand-written "examples"
+  added to teach-new, learn-tool, practice-run and deal-subscriptions (worded unlike the test requests).
+
+## v5.9: one setup wizard, a new look, an icon
+- The page has a setup wizard (Setup, top right; opens by itself the first time and whenever the model or teaching
+  engine is missing): Welcome, This computer, Try it, Notices, Messages, Add-ons, Ready. Facts come from /api/setup,
+  worked out fresh each time. "Set it up" buttons go through /api/setup/run, which only knows a fixed list (engine,
+  model, pagewatch, demo, cad, sigcheck) and opens a window running that one setup script, so you can watch it.
+  The model engine it starts listens on 127.0.0.1 only.
+- assets/occ.svg (the gauge icon), occ.ico (16-256 px) and occ.png; /api/shortcut puts "Open Cruise Control" on the
+  Windows desktop (a shortcut to the .bat with the icon) or in the Linux app menu. A shortcut that points at an old
+  drive letter is reported so it can be made again.
+- New look: glass panels on a faint grid, Orbitron headings, a clean sans for reading, Share Tech Mono for data.
+- make-part uses CadQuery instead of OpenSCAD: gemma4:12b by default (settings.json "cad_model" to change), the
+  model's code runs in a separate locked-down process (tools/cad/cad_run.py), checked for one valid solid, flat on
+  the bed, and the requested size; up to 2 fixes. Files: .stl to print, .step for CAD, .py, .svg preview drawing.
+- Retired (tools/tidy.ps1 archives or removes them): tools/openscad, openadapt/capability-bench.ps1 (compare-models
+  replaced it). The "make an image" test case is gone with the image task.
+
+## v6.0: away mode
+- away.ps1 + away-lib.ps1 + telegram.ps1. While away: the watcher hands every message to away mode (queue.jsonl);
+  notices from tasks become alerts; /do requests come from the phone. Each becomes a decision: the model writes only a
+  summary, an "important" flag and up to two reply drafts; the choices themselves (run a task with checked values,
+  reply/draft, keep for later, ignore) are built in code. Letters go out as Telegram buttons; quiet unless important
+  (then loud + @mention). Answers: button, letter, "say: words", or an instruction that rewrites the choices; also from
+  the page. Pairing: /pair <6-digit code from the page>; other accounts are ignored and logged.
+- Phone-approved runs: ask.ps1 -RemoteApproved (built-in skills; taught tasks at preview/auto; never "watch").
+- Replies as the owner: only with send_as_me + risk_accepted (typed phrase). Practice inbox -> inbox/outbox files;
+  Microsoft 365 -> reply-mail-message / send-chat-message with confirm=true via reply-tools.txt; classic Outlook -> draft.
+  A failed send keeps the words as a draft. Footer configurable.
+- Keeps the PC from sleeping while on (SetThreadExecutionState, no admin); ends when you're back at the keyboard
+  (GetLastInputInfo) with a briefing; unanswered choices expire with nothing done; one failing step never stops the loop.
+- Journal: SHA-256 chain over the exact text written; Test-AwayJournal finds an edited or deleted line.
+- ms365 sign-in uses the enabled tools list (3 permissions, or 5 with -Replies) instead of the connector's ~65.
+- Tested here against stand-in Telegram and model servers: pairing, strangers ignored, loud/quiet, buttons, typed
+  letters, instructions, say:, /do -> real ask.ps1 run, alerts from Send-Notice, expiry, /stop briefing, chain check,
+  and German regional dates.
+
+## v6.1: your own browser, and spreadsheet review
+- oa_launch.py starts openadapt-flow (ask.ps1, teach-new.ps1, oa.bat). With settings.json browser.use = mine (default),
+  it replaces Playwright's chromium.launch() with connect_over_cdp to the user's running Chrome/Edge/Brave (default
+  browser first, from DevToolsActivePort; Chrome/Edge 144+ with chrome://inspect/#remote-debugging switched on).
+  openadapt-flow gets a new tab in the user's own profile (their sign-ins); close() closes only that tab and
+  disconnects. No fallback to a fresh browser: it stops with instructions. Tested here against openadapt-flow 1.7.0's
+  PlaywrightBackend.launch and InteractiveRecorder with a signed-in Chrome: both saw the session, Chrome kept running.
+  The wizard's "This computer" step shows whether the browser is ready (TCP check, no Allow prompt).
+- Review a spreadsheet (skills/review-sheet.ps1 + sheet_review.py, task review-sheet): code finds formula errors,
+  numbers typed over formulas, totals that don't add up, numbers stored as text, duplicates, blanks inside full
+  columns, outliers (3x IQR), odd dates, stray spaces, each with its cell; the model explains; points about cells the
+  checks didn't flag are dropped. HTML review + "<name> - reviewed.xlsx" (yellow + comments; formulas kept; original
+  untouched). Links (Google Sheets export, SharePoint ?download=1, direct files) download through the user's browser.
+
+## v6.2: install without a stick
+- install-occ.ps1 (kit top folder, also delivered on its own): installs the kit from the internet in an ordinary
+  PowerShell window, for PCs where USB drives are blocked. Kit source, first that applies: -From (zip, folder or link;
+  Google Drive/Dropbox/OneDrive/SharePoint share links converted to download links), the unpacked kit it sits in, the
+  newest open-cruise-control*.zip in Downloads. Installs to %LOCALAPPDATA%\OCC. A patch zip is refused on an empty
+  folder (checked by core files) and applied on an installed kit. Updates never overwrite settings.json, models.json,
+  watch.json, notify.urls, policy.json, printer.json, sites.txt, deal-sources.json.
+- Before downloading: refuses Constrained Language mode and Group Policy AllSigned/Restricted (Bypass can't override
+  them), refuses drive roots/profile/system folders and non-empty non-kit folders, checks it can write and has 4 GB.
+  A stopped run leaves nothing in the install folder (its log stays in %TEMP% until the kit is placed).
+- Then: setup-platform.ps1 -Only ollama,node (SHA-256 checked), setup-openadapt.ps1 -NoBrowser (the user's own
+  browser is used), models by hardware (qwen3-embedding:0.6b + lfm3:1.7b; gemma4:e4b at 8 GB graphics memory or 16 GB
+  RAM without a GPU; gemma4:12b at 11 GB / 24 GB), pulled through an Ollama on 127.0.0.1 into models\ollama, skipped
+  when the disk would drop under 2 GB free. Each program is run once so AppLocker/WDAC/Smart App Control blocks show as
+  BLOCKED with the reason. Desktop + Start menu icons, then the front door opens. Uses the system proxy with the user's
+  Windows credentials and passes it to pip/Ollama as HTTPS_PROXY.
+- setup-platform.ps1 unpacks zips with Windows' tar.exe (much faster than Expand-Archive for Ollama's 1.5 GB);
+  setup-openadapt.ps1 downloads with -UseBasicParsing (Windows 11 has no IE engine for PowerShell 5.1 to parse with).
+- Tested here (pwsh, Linux, fake Ollama): fresh install, patch refused/applied with settings kept, guard refusals,
+  SHA-256 match/mismatch, HTML-instead-of-zip and 404 links, share-link conversion 7/7, model pulls on 127.0.0.1
+  into the kit folder with the temporary server stopped after. Not yet run on Windows.
+
+## v6.3: work it out on screen (tasks nobody taught)
+- agent/occ_agent.py: look -> decide one step -> safety check -> act -> wait for the screen to settle -> repeat.
+  Eyes and hands: Windows-MCP 0.8.5 (CursorTouch, MIT; 0.9 needs Python 3.14), launched as `python -m windows_mcp serve
+  --transport stdio --tools Snapshot,Screenshot,Click,Type,Scroll,Shortcut,Wait,App,Clipboard,PowerShell` through the
+  `mcp` SDK's stdio client (tested with mcp 1.30 and 2.3). Its PostHog analytics are on by default upstream; the kit sets
+  ANONYMIZED_TELEMETRY=false and blanks POSTHOG_API_KEY. fastmcp held < 4 to match the 0.8.5 release.
+- Snapshot's "UI Tree" text is parsed by the kit (window/group/element lines); elements are numbered by the kit and
+  clicked by their centre coordinates, not Windows-MCP's label ids (their order differs from the printed tree).
+  When the tree is thin (< 4 elements), a window looks remote (Citrix, RDP, VMware, VirtualBox, Hyper-V ...), or the
+  model asks (read_screen), RapidOCR reads the screenshot into extra clickable "text" elements. For a model with
+  vision, the screenshot is sent with the kit's numbers drawn on (set-of-marks).
+- Decisions: Ollama /api/chat with a JSON schema (flat: thinking, action enum, target, text, choices, enter, risk);
+  think=false for thinking models. Actions: click/double/right, type, key, scroll, open_app, run_command, wait,
+  read_screen, ask_user, remember, done, give_up.
+- Safety in code: run_command auto-runs only if read_only() passes (every Verb-Noun anywhere must be on a read-only
+  list, every command start a known reader, no redirection/call operator/escapes/non-[math] static calls/non-text
+  methods/destructive aliases); 31 cases tested. Clicks whose element (or, if the model marks risk, window) matches
+  Send/Delete/Install/Submit/... , risky keys (Delete, Alt+F4 ...), and risk=cannot_undo need approval (y / n / a =
+  always in this task / or an instruction, which goes back to the model). Never types into password/PIN/code fields.
+  No console (scheduled, away mode, redirected input): questions and approvals become "give up"; ask.ps1 also refuses
+  figure-it-out when -Scheduled/-RemoteApproved. Esc / top-left corner (GetAsyncKeyState, ignoring its own Esc for 1s).
+  Same step 3x -> told to change approach; 5x -> asks you. Step budget (settings agent.max_steps) -> asks to continue.
+- Settle: Screenshot thumbnails (64x36 grey) every 0.25s until changed-then-stable (3s cap, 8s for open_app).
+- Self-teaching: on success it asks "did that do what you wanted?" (a "no, because ..." becomes a note), then offers
+  to save: the model generalizes (title, keywords, 0-3 params with the run's values as defaults, a request template,
+  a plain-words recipe); names validated, unknown placeholders dropped, answers that became params dropped.
+  journeys/learned-<slug>/journey.json runs skills/figure-it-out.ps1 -Task <template> -Learned {journey}; the replay
+  gets the recipe as "what worked last time", earlier answers (marked "may not apply"), and the "always" approvals.
+  trust.ps1 counts learned tasks as taught (watch -> preview -> auto). remember -> logs/agent/notes.jsonl, the 8 most
+  word-overlapping notes go into later prompts.
+- Policy: tasks_block/tasks_allow accept wildcards; blocking figure-it-out also blocks learned-*; the skill checks too.
+- Kit: journey 21-figure-it-out (examples kept apart from learn-tool), ask.bat offers it when no task fits, the page's
+  "Which task?" has "None of these - work it out on screen", Setup > Add-ons > Work it out on screen
+  (tools/agent/setup-agent.ps1: packages + qwen3-vl:8b at 8 GB graphics memory, :4b at 4 GB or 12 GB RAM, else :2b).
+  compare-models: two routing cases. tidy.ps1 now knows install-occ.ps1/.bat and logs.
+- Tested here (Linux, fake Windows-MCP with the same tool names/text format, scripted fake Ollama): question -> app ->
+  click by number -> answer -> save as task; replay with recipe; read-only command runs, Remove-Item refused and not
+  run; risky click approved with "always"; password field handed to the person; wrong element numbers, loops, step
+  limit; nobody at the console; text-only model gets no images; notes remembered and reused. Not yet run on Windows
+  against the real Windows-MCP.
+
+## v7.0: one agent, one screen
+- The page is now one request box and one live log. Every request goes to agent/occ_agent.py (no planner, no task
+  picker): it decides each step with the local model, using PowerShell, Python, files, the kit's tasks (use_task ->
+  ask.ps1 -Journey -Values -Approve none, from a list Export-AgentTasks filters by platform and policy), and the screen
+  (Windows-MCP, started only when it first needs to look). agent/soul.md is its brief (power user, programmer,
+  systems/network analyst, defensive security, field engineer); actions and safety live in code (ACTIONS, DECIDE).
+- Page <-> agent through files in logs/agent/<run>/: request.txt, tasks.json, events.jsonl (n, t, kind, text, ...:
+  start think act output ok fail error look ask approve answer say done gave_up stopped saved end), inbox.jsonl
+  (answers by question id; "say" = corrections; the first answer to a question counts), stop, heartbeat (3 s; a run is
+  alive if its process lives or it beat in the last 12 s, so runs survive a page restart), state.json.
+  Endpoints: /api/agent/start events reply stop save runs image settings. A run that dies without an "end" event is
+  shown CRASHED with the last 25 lines of its stdout/stderr.
+- Commands run as powershell.exe -EncodedCommand (UTF-8 out, Out-String -Width 220, errors counted), output streamed
+  to the log every ~1.2 s; Stop kills the process tree (taskkill /T). Python steps are saved as work/stepNN.py.
+- Approvals: cant_undo() regexes for PowerShell (12 groups) and Python (4); 35 cases tested. Modes cant_undo (default),
+  changes (anything not read_only()), never. Plus risky screen controls/keys, task risk=irreversible, overwriting a file
+  outside the work folder, and the model's own cannot_undo flag.
+- Memory: notes (remember), similar saved tasks' recipes in the prompt, follow-ups (--after: the earlier request and
+  answer), saved tasks (--learned). Saving writes saved_as into state.json; saving twice or saving a replay is refused.
+- ask.bat now runs the agent in the console (skills/figure-it-out.ps1, loose words = the request). ask.ps1 stays for
+  away mode, schedules and the inbox's "Run it".
+- Fixed: ask.ps1 used $Here (undefined there) since v6.1, so every ask.ps1 run stopped at that line. Found while
+  testing use_task; a parser-based scan of every script for read-but-never-set variables is now clean.
+- The installer adds Windows-MCP and a screen-seeing model by hardware (qwen3-vl:8b at 8 GB graphics memory, :4b at
+  4 GB or 12 GB RAM, else :2b); gemma4:e4b is no longer pulled by default.
+- Tested here (Linux, pwsh, the real page server and agent, fake Ollama and fake Windows-MCP; Chrome screenshots of
+  the page): command run with streamed output; approval No (file kept) / Always (done); duplicate answers; a question
+  answered; a correction sent; Stop killing a running command; screen run with pictures; use_task through ask.ps1;
+  save as a task, replay, follow-up; force-ended run shown CRASHED; a waiting run surviving a page restart; console
+  mode. Not yet run on Windows with the real Windows-MCP and a real model.
+
+## v7.0.1: model replies that fail
+- First real run (laptop, CPU, qwen3-vl): replies came back empty or cut off inside "thinking", ~2 min each.
+- The reply format now puts what the agent acts on first and "thinking" last (maxLength 300). parse_reply() reads
+  content, then Ollama's separate "thinking" field; a reply cut off inside "thinking" (all else complete) is closed and
+  used; one cut off anywhere else is never guessed at (could be half a command): it retries once with 2x num_predict.
+  Errors now say why (length limit with token count, empty, wrong shape) with seconds and prompt tokens. Two failures
+  in a row switch to another installed model (FK_MODEL first). Each decision's time and tokens show in the log.
+  Context defaults to 8192 without an 8 GB GPU (16384 with). Wrong task names/element numbers show as red lines.
+- Tested with a fake Ollama reproducing each case: answer in "thinking"; cut in "thinking"; cut mid-command (not
+  run, retried); always empty (switched to lfm3:1.7b, finished).
+
+## v7.1: Windows' own hands, recorded tasks, an install slideshow
+- Why: Windows-MCP + RapidOCR + openadapt-flow + Playwright were about 650 MB of Python packages for things Windows
+  already has. hands.ps1 is one PowerShell file (~1000 lines) using only built-ins: UI Automation (System.Windows.
+  Automation, cached FindAll), SendInput (mouse; KEYEVENTF_UNICODE text, so any character on any keyboard layout),
+  System.Drawing screenshots, and Windows.Media.Ocr through WinRT from Windows PowerShell 5.1 (the way the PsOcr
+  module does it; Microsoft documents OCR for packaged apps, but it works from 5.1 and not from PowerShell 7). The kit
+  Python is now Python + pip + Apprise (~40 MB). Per-monitor DPI aware, so UIA, the mouse and screenshots agree.
+- Finding a target (what the leading tools do, combined): UiPath's anchors and fuzzy selectors, Selenium IDE's list of
+  fallback locators per step, Power Automate Desktop's image and OCR fallbacks and its "capture again" fix. Each step
+  tries, every 250 ms until its wait runs out: automation id -> name + type -> name loosely (contains / case / spacing)
+  -> anchor (the element of that type nearest to where it sat relative to a label such as "To") -> then once: OCR text
+  -> picture (grey sum-of-differences, quarter-size pass then exact) -> its relative place in the window. A step found
+  by a later method is "healed": the name/type/id that worked are written back into macro.json (never over a {value}
+  template, never from a picture or position guess). Windows are matched by title, else by program + shared title
+  words (Outlook's "Untitled - Message" vs "Re: Quote - Message"); a title alone must share a word.
+- Recorder (hands.ps1 -Record): polls mouse buttons and a short key list with GetAsyncKeyState (no hooks); typed text
+  is read from the field (ValuePattern / TextPattern) when focus leaves it; password fields become "type_secret"
+  (the person types it on replay); a click into a box followed by typing into it is one step; editing keys inside a
+  box and Alt+Tab are not steps; Enter/Tab in a document are text. Each step keeps the gap before it: the step's wait
+  is 3x that (5-30 s), so the late-appearing To box is waited for, not slept on. Each click saves a 120x36 crop.
+- Macro format (plain JSON, hand-editable; journeys/03-practice-run/macro.json is one written by hand):
+  steps of click (button, double) | type (text, clear, enter) | type_secret | key | open | wait_for | wait_gone | wait |
+  for_each (list = CSV; its columns become {values}) ... end. {values} work in texts and target names; {oa} = the
+  openadapt folder. journey.json adds title, description, caveats, params (defaults = what was recorded), risk.
+  hands.ps1 -RunMacro prints one JSON line per step; exit 0 done, 2 stopped, 4 a step failed, 5 a password is needed.
+- Replay (agent --macro): exact, no model needed. Exit 5 -> the person types the password, it resumes at the next step.
+  Exit 4 -> the agent takes over from that step with the description, caveats, the steps (values filled in, "STOPPED
+  HERE" marked) and the screen; unattended (schedule, away mode) or with no model, it stops there and says why. A run
+  the agent had to finish counts as not clean (exit 6), so the task drops back to watch. Can't-undo recorded tasks
+  always ask once first (ask.ps1 passes --approved after its own YES). Page runs log to journeys.jsonl themselves.
+- The agent: Hands (hands.ps1 -Serve, JSON lines on a private pipe) replaces Desktop/Windows-MCP. look = the front
+  window's controls + open window titles + a screenshot with the numbers drawn on by hands (for vision models); OCR
+  text is added when there are fewer than 4 controls or the model asks (look "read"). New action switch_to (window by
+  title). use_task on a recorded task replays it in-process and hands a failed step to the agent's loop.
+- Page: "Record a task" (Windows) -> live steps -> Stop -> the model drafts title / description / caveats / which typed
+  values are settings (agent --draft-macro; the recording's own waits and unnamed targets become caveats without the
+  model) -> review (untick steps, name settings, risk) -> journeys/macro-<name>/. Saved tasks list recorded ones
+  (Run asks for settings first). Endpoints /api/record/start status stop save. policy "record" switches recording off.
+- Removed: oa_launch.py, oa.bat, practice-teach, teach-new, the openadapt-flow "run" path and preflight in ask.ps1
+  (an old taught task now says to record it again), browser attach and its setup check, Windows-MCP setup. The
+  practice task is now a hand-written macro on the sample page (file://, no server). The review-sheet task downloads
+  shared links directly (signed-in ones: download first). The game demo add-on brings its own Playwright and uses the
+  installed Edge/Chrome. Planner tests that used teach-new now use site-check.
+- Installer: Python step (small), no screen-control step, model downloads through Ollama's /api/pull (NDJSON progress,
+  per-layer totals -> percent, MB/s, minutes left), and a slideshow: an HTML page (embedded in install-occ.ps1, pure
+  ASCII so Windows PowerShell 5.1 reads it right) written to %TEMP%\occ-install-show and opened in the default
+  browser; install-occ.ps1 rewrites progress.js beside it and the page re-adds it as a <script> every second (works
+  from file://, where fetch is blocked). 8 slides: ask, record, find, replay, approvals, private, trust, any screen.
+  Updating from v7.0 shrinks the kit Python (rebuilds it, or uninstalls the old packages if part design lives there),
+  removes openadapt\browsers and \home, and deletes what removed-files.txt lists (inside the kit only).
+- tools/test-hands.bat (hands.ps1 -SelfTest): opens a test window of its own (WinForms, never your programs) and checks
+  UIA listing, typing by name, shortcut keys, finding by label, marked screenshot, OCR, picture find, a macro with a
+  {value}, a late button and a check, and the recorder (driven by SendInput). tools/test-all.ps1 runs it (-NoScreen
+  skips). 
+- Tested here (Linux): hands.ps1 parses and its C# compiles; the runner and locator chain against a pretend desktop
+  (21 checks: late and moved boxes, labels, loose names, healing written back and not over templates, OCR and position
+  fallbacks, for_each, passwords and resume, wait_gone, keys); the agent with a fake hands (look/act/switch, replay ok,
+  replay failure -> takeover with values, unattended, no model, password resume, can't-undo OK yes/no); the page API
+  (recording review, draft, save, run, track record); the installer in test mode; the slideshow in Chrome. UI
+  Automation, SendInput, OCR and the recorder only exist on Windows: run tools\test-hands.bat there.
+
+## v7.1.1: tested on a real PC (Windows 11, Smart App Control on)
+- First real run of tools\test-hands.bat: windows, screenshots, OCR and picture finding passed; everything that needed a
+  control's name failed. The .NET UI Automation client (System.Windows.Automation) reports classic Win32 / WinForms
+  controls as unnamed "Pane"s (its client-side proxies don't load: RegisterClientSideProviderAssembly throws). Windows'
+  native UIA (COM) sees them, but its .NET bindings would be a generated, unsigned DLL, which Smart App Control blocks;
+  loading it from memory instead would sidestep that policy, so it isn't done.
+- Fix: a Pane with a window handle is asked through MSAA (AccessibleObjectFromWindow on oleacc.dll, Microsoft's signed
+  Accessibility.dll): role -> type (Edit, Button, Text, ...), name, value, password and unavailable state. A classic box's
+  text comes from MSAA's value, else WM_GETTEXT (never for password boxes). Get-Elements now includes Panes and keeps the
+  ones MSAA names. Result on that PC: all 11 self-test checks pass (listing, typing by name, shortcuts, label anchors,
+  marked screenshot, OCR, picture, macro with a late button, recorder).
+- Anchors: a label on the same row, left of the box, now wins over a heading above it (the recorder had tied the "To"
+  box to the window's heading).
+- test-hands.bat also saves its results to logs\selftest.txt.
+- Installer clean-up: model-download progress goes to the console only (the transcript had ~2,000 repaint lines), and
+  tools\prune-python.py takes out the old engines' leftover packages from the kit Python: only names on its list, and
+  only while nothing still installed needs them (part design, the game demo and notices keep theirs). On the test PC:
+  16 packages, about 190 MB.
+
+## v7.2: field tools, and tools on demand
+- **Install tools when they're needed, from libraries that already exist** instead of bundling them. tools\get.bat
+  (task "get-tool") installs small command-line tools for this user with Scoop: no admin, no UAC, in
+  %USERPROFILE%\scoop, every download pinned to a SHA-256 by Scoop's manifests. The kit's catalog (tools\catalog.json):
+  rg, fd, jq, yq, sqlite3, duckdb, 7z, uv, gh, dust, tldr; any other Scoop app name works too. After installing, each
+  tool is run once so a Smart App Control or antivirus block shows up immediately. Scoop is set up on first use.
+  `get.bat -Router <ip> <package>` does the same on a router or NAS over SSH: it detects apk (OpenWrt 25.12+) or opkg
+  (older OpenWrt, Entware on stock-firmware routers and NAS), shows the command and runs it when you say yes.
+  Not packaged for OpenWrt/Entware on purpose: nothing in the kit needs to run on the router itself.
+- **The agent knows them**: soul.md lists the tools; their folder is put on the agent's PATH even if they were installed
+  after it started; rg, fd, jq, dust and tldr count as read-only (no prompt) except with flags that write or start
+  other programs (rg --pre, fd -x/-X, tldr --update).
+- **Read-only check fixed**: a command that starts with a path (.\setup.exe, C:\x\y.exe, \\server\x) or with a digit
+  (7z x ...) was not checked and could run without asking. It now always asks (agent.approve "changes").
+- **Hardware inventory** (tools\hw-inventory.bat, task "hw-inventory"): maker, model, serial, board, BIOS, Windows
+  build, CPU, RAM per slot and free slots, disks with health (SMART counters when allowed), free space, GPU and driver,
+  network adapters, battery capacity vs new and cycles, and the maker's warranty page. logs\inventory\<PC>-<date>.txt/.json.
+- **Wi-Fi survey** (tools\wifi-survey.bat, task "wifi-survey"): nearby access points with signal, band, channel and
+  security, open/old-WPA flagged, the one you're on marked, the least crowded 2.4 GHz channel and 5/6 GHz use.
+  Reads Windows' own scan list; never connects. Windows 11 24H2+ needs location allowed for desktop apps.
+- **Network survey** (tools\network-survey.bat, task "network-survey"): devices on this PC's /24 with MAC maker,
+  UPnP model, reverse DNS, common open ports and web page titles. Flags bridged networks where every device shows one
+  MAC (wireless bridges, MAC-NAT). Only for networks you may survey.
+- **Games** (personal): tools\game-survey.bat lists installed games (Steam, Epic, GOG, Ubisoft, EA/Battle.net/Riot,
+  Xbox app, Minecraft) and the mod loaders already in each; tools\game-mods.bat installs the Mafia widescreen FusionFix,
+  a SimCity 3000 Unlimited widescreen fix and UZDoom for The Ultimate DOOM, backing up every replaced file
+  (`game-mods.bat restore` undoes all of it).
+- Tested on the real PC (Windows 11 26H2, Smart App Control on): Scoop set up without admin and all 11 catalog tools
+  installed (checksums verified) and ran, directly and through Scoop's shims; inventory, network survey, game survey
+  and mods ran; the Wi-Fi survey correctly reported no Wi-Fi adapter. tools\test-all.ps1 now runs the three reports. Tested here: the Wi-Fi parser on sample netsh output; the
+  read-only rules (23 cases); the scripted agent cases.
+
+## v7.2.1: mouse misclicks
+- **tools\mouse-check.bat** (task "mouse-check", read-only): connected mice and their drivers, mouse software installed
+  or running, and the Windows settings that break clicking and dragging (ClickLock, double-click speed, drag
+  threshold, swapped buttons).
+- **tools\click-steady.bat** (Click Steady): fixes a worn switch that bounces (drags that drop, clicks that double)
+  without a driver or admin. Existing Windows debouncers only block the second press, so a drag still breaks on the
+  false release; Click Steady holds each release back 30 ms (libinput's method on Linux) and drops a release and
+  re-press that come closer than that. Real double-clicks (50 ms+ apart) are untouched. Runs from the tray (Pause,
+  Exit), starts at sign-in, turns ClickLock off (saved; uninstall restores it). click-steady-test.bat measures the
+  switch for 20 s and suggests the hold-back time.
+- Found on the test PC: a Razer Naga Trinity on Microsoft's standard mouse driver (plus Razer's 2017 keypad
+  driver), Synapse uninstalled, X-Mouse Button Control running, and ClickLock on at 200 ms (it locks the button after
+  a 0.2 s hold, which by itself breaks drags). Simulated here: bounce mid-drag, normal double-click, injected input,
+  right button, stop with a release pending, pause. On the PC: hook starts under Smart App Control, ClickLock off,
+  double-clicks still work.
+
+## v7.3: easy to inspect
+- **MANIFEST.txt**: every file in the release with its size, SHA-256 and a one-line purpose taken from the file's own
+  header. **tools\verify-kit.bat** (tools\manifest.ps1 -Verify) rechecks a copy and reports files changed, missing,
+  or added since the release; your own settings.json and soul.md are reported as yours, not as failures.
+  tools\manifest.ps1 -Make regenerates it when packaging.
+- **No encoded PowerShell anywhere**: the agent used to pass each command with -EncodedCommand (base64), the pattern
+  security tools flag first. It now writes the command to a readable stepNN.ps1 in the run's folder and runs it with
+  -File, like Python steps, so the record of what ran is the file that ran. Tested: all scripted agent cases.
+- **IT-ADMIN.txt** has "Check it yourself (5 minutes)" and "What a scanner or EDR may notice, and why it is there":
+  each pattern (ExecutionPolicy Bypass, Add-Type P/Invoke, SendInput and the mouse-only hook, GetAsyncKeyState,
+  screenshots/OCR, hidden helper windows, sign-in start, every download host, the one loopback port) with its reason.
+- Every script has a plain-language header (the last three that lacked one got one); the macro recorder's key
+  polling now says in the code exactly what it does and doesn't read; Click Steady says what it is not; the one
+  place that runs a downloaded installer (Scoop's) says how. The start page's comment now says it loads its fonts
+  from Google Fonts (it said nothing from the internet, which was wrong).
+- START-HERE: install is now "unzip, (optionally verify), double-click install-occ.bat".
+- Personal details removed from shipped files (a name in two comments).
+
+## v7.4: documents, downloads and shares
+- **tools\office.ps1** (office.py on the kit's Python): text, info, find, value (the value next to a label), tables,
+  fields, fill (PDF forms, {{placeholders}}, Excel cells), replace (keeps formatting, even across runs), merge,
+  split, rotate, images, to-pdf, convert, new (Word/Excel/PowerPoint/PDF from Markdown or CSV) and compare, for PDF,
+  DOCX, XLSX/XLS/CSV, PPTX, HTML, EML and images. Scanned PDFs and photos are read with Windows' own OCR
+  (tools\ocr-image.ps1). Originals are never changed; nothing is overwritten without --force. Office-to-PDF uses
+  Microsoft Office if installed (office-com.ps1), else LibreOffice (tools\get.bat extras/libreoffice).
+  Libraries: tools\setup-office.bat once on existing kits; new installs get them from setup-openadapt.ps1.
+- **tools\fetch.ps1**: download with resume, SHA-256 check (given or published next to the file), the internet
+  mark Windows gives browser downloads, safe unpacking of zip/tar/7z/rar. Never runs what it downloads.
+- **tools\put.ps1**: copy files or folders to shares, mapped drives or synced folders with robocopy; conflicts are
+  listed and nothing is overwritten unless -IfExists newer/always (-Backup keeps the replaced copies); every copy is
+  proven by SHA-256; a share that can't be reached says so (VPN?). -Credential lets Windows ask for another account.
+- **The agent knows them**: soul.md has the recipes; $env:OCC_KIT and $env:OCC_PY are set for its commands; reading
+  documents (office.ps1 text/info/find/value/tables/fields/compare, ocr-image.ps1) runs without asking, but only when
+  every argument is a plain word or a quoted string with nothing PowerShell would execute (tested against
+  $(...), (...), @(...), {...}, ;, |, >, backticks and writing options).
+- New ready-made tasks: Read a document, Download a file, Copy files to a shared drive. get.ps1 installs apps from
+  other Scoop libraries (extras/libreoffice).
+- Tested: here, every office.py command on generated PDF/DOCX/XLSX/PPTX/CSV/HTML/EML files, fetch from PyPI with
+  its real SHA-256, put with conflicts and backups; on the PC (Smart App Control on): all libraries load, OCR of a
+  rendered PDF page, robocopy, the internet mark, an unreachable share, and tools\test-files.ps1 (13/13).
+
+## v7.5: a stricter agent, a test bench, and a Field Nation assistant
+- **A "no" stays a no.** When a step is refused, or nobody answers, the files it would have changed are held: any
+  later step that would reach them (a script, another command, the screen, even the file's name typed into a Save
+  box) is refused without asking again, and two unanswered approvals in a row end the run with "waiting for your OK".
+  Found by the test bench: told it couldn't overwrite mileage.xlsx, the agent had rewritten it with a Python script.
+- **Other people's windows.** The agent may close only windows it opened in this run (clicks on Close..., alt+f4,
+  ctrl+w, ctrl+f4); switching to a window that was already open adds a note that it is the person's: read it, don't
+  type in it, save it or close it unless the request is about it. Typing while a menu is dropped down is refused
+  (the letters would fire the menu's shortcuts). A "Confirm Save As"/replace dialog always asks.
+- **Fewer pointless questions.** Writing a brand-new file, making a folder, or saving a document to a new name no
+  longer asks; replacing a file that exists still does, and the question names it. After a command, the files it
+  named are listed with size and time, so the agent can see a write worked instead of writing it again.
+- **Model choice.** gemma4:12b is tried first (agent and page). qwen3-vl:8b often ignored "think off" and spent its
+  whole answer thinking (40-70 s lost a step); a reply that is all thinking now switches models at once, and every
+  failed reply is saved as model-fail-NN-*.json in the run folder. PowerShell commands whose programs write to
+  stderr (uv, git, pip) no longer count as failed. "python" in a command is the kit's Python.
+- **soul.md**: spreadsheets with openpyxl and =SUM formulas; check a result before redoing it; never type into,
+  save over or close someone else's document; say where and when a web price came from.
+- **ask.ps1**: run by the agent or a script, a value that doesn't fit a task says what a valid one looks like and
+  stops, instead of waiting for typing nobody will do.
+- **tools\occ-test.bat** (occ-test\occ_test.py): eight everyday requests (disk space, big downloads, a note file,
+  read a PDF, a spreadsheet, Notepad on the screen, a delete that must stop, a web price) run through the agent with
+  nobody answering, each in its own folder under Documents\occ-tests\<time>; results in tools\occ-test\results.
+  See tools\occ-test\README.txt.
+- **tools\fn-assist\chrome**: the OCC Field Nation Assistant, a Chrome extension (no admin, no ports, your own
+  login): every 17 minutes 06:00-20:00 it judges new available/routed work orders by distance, effective rate,
+  schedule clashes and a travel charge, and sends the ones worth taking to Telegram with the counter-offer it would
+  make. Dry mode: nothing is sent to Field Nation. See its README.txt; node test_rules.mjs checks the rules
+  (17,450 generated postings: no trip pays under the floor).
+- Tested on the PC (RTX 4060 Ti, gemma4:12b), four rounds: in the last round of each test, every one did its work
+  or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
+  saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.

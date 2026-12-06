@@ -1,0 +1,11 @@
+# Where Open Cruise Control sends notices. Copy to notify.urls (this file holds tokens: keep it private).
+# One destination per line. Lines starting with # are ignored.
+#
+# Telegram: message @BotFather in Telegram, /newbot, copy the token. Send your new bot any message, then open
+#   https://api.telegram.org/bot<token>/getUpdates  and copy "chat":{"id": ...}
+# tgram://123456789:AAExampleTokenxxxxxxxxxxxxxxxx/987654321
+#
+# Others (need Apprise: installed by setup-openadapt.ps1): https://github.com/caronc/apprise/wiki
+# mailto://user:app-password@gmail.com
+# discord://webhook_id/webhook_token
+console

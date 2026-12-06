@@ -1,0 +1,276 @@
+# platform.ps1 - the only place that knows which system the kit is on. Everything else asks here.
+# Works in Windows PowerShell 5.1 and PowerShell 7 (Windows, macOS, Linux). No admin/root anywhere.
+#   Get-KitPlatform        os, arch, key (windows-x64 | macos-arm64 | macos-x64 | linux-x64 | linux-arm64)
+#   Get-KitBinDir          <kit>\bin\<key>   (per-system programs; models and scripts are shared)
+#   Find-KitExe name       the kit's copy first, then the system's
+#   Get-KitPython          the kit's Python (agent, notices, add-ons)
+#   Get-VramGB / Get-RamGB graphics memory and RAM, cached
+#   Open-KitUrl url        default browser
+#   Register-KitSchedule / Unregister-KitSchedule / Get-KitSchedules   Task Scheduler | launchd | crontab (all per-user)
+#   Unblock-KitFiles dir   remove download marks / ad-hoc sign / set execute bits
+
+$script:KitRoot = Split-Path $PSScriptRoot -Parent          # the folder that holds openadapt\, bin\, models\, tools\
+$script:OaRoot  = $PSScriptRoot
+
+function Get-KitPlatform {
+    if ($script:FkPlat) { return $script:FkPlat }
+    $win = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
+    $os = if ($win) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }
+    $arch = 'x64'
+    try {
+        $a = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+        if ($a -match 'Arm64') { $arch = 'arm64' }
+    } catch { if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $arch = 'arm64' } }
+    $script:FkPlat = [pscustomobject]@{ OS = $os; Arch = $arch; Key = "$os-$arch"; IsWindows = $win
+                                        Exe = $(if ($win) { '.exe' } else { '' }) }
+    $script:FkPlat
+}
+
+function Get-KitBinDir { Join-Path (Join-Path $script:KitRoot 'bin') (Get-KitPlatform).Key }
+
+function Find-KitExe([string]$Name) {
+    $p = Get-KitPlatform
+    $bin = Get-KitBinDir
+    if (Test-Path $bin) {
+        $hit = Get-ChildItem $bin -Recurse -Depth 4 -File -Filter "$Name$($p.Exe)" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    $sys = Get-Command "$Name$($p.Exe)" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($sys) { return $sys.Source }
+    $null
+}
+
+function Get-KitPython {
+    $p = Get-KitPlatform
+    if ($p.IsWindows) {
+        $w = Join-Path $script:OaRoot 'python\python.exe'           # embeddable build from setup-openadapt.ps1
+        if (Test-Path $w) { return $w }
+    }
+    # setup-platform.ps1 -OpenAdapt: bin/<system>/python/<version>/python/bin/python3 (newest version wins)
+    $py = Join-Path (Get-KitBinDir) 'python'
+    if (Test-Path $py) {
+        $hit = Get-ChildItem $py -Recurse -Depth 4 -File -Filter 'python3' -ErrorAction SilentlyContinue |
+               Where-Object { (Split-Path $_.DirectoryName -Leaf) -eq 'bin' } | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    $null
+}
+
+# ---- hardware ---------------------------------------------------------------------------
+function Get-RamGB {
+    if ($script:FkRam) { return $script:FkRam }
+    $p = Get-KitPlatform; $gb = 8
+    try {
+        if ($p.IsWindows) { $gb = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB }
+        elseif ($p.OS -eq 'macos') { $gb = [double](& sysctl -n hw.memsize) / 1GB }
+        else { $kb = (Get-Content /proc/meminfo | Select-String '^MemTotal:\s+(\d+)').Matches[0].Groups[1].Value; $gb = [double]$kb / 1MB }
+    } catch { }
+    $script:FkRam = [int][math]::Round($gb); $script:FkRam
+}
+
+# Graphics memory a model can use. NVIDIA: nvidia-smi (all systems). Apple Silicon: memory is shared, and macOS lets the
+# GPU use about two thirds of it by default. AMD on Linux: amdgpu's sysfs. Windows AMD/Intel: the driver's report.
+function Get-VramGB {
+    $ErrorActionPreference = 'Continue'
+    if ($null -ne $script:FkVram) { return $script:FkVram }
+    $script:FkVram = 0
+    $p = Get-KitPlatform
+    if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+        $mb = & nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | ForEach-Object { [double]$_ }
+        if ($mb) { $script:FkVram = [int][math]::Round((($mb | Measure-Object -Sum).Sum) / 1024) }
+    }
+    if (-not $script:FkVram) {
+        try {
+            if ($p.OS -eq 'macos' -and $p.Arch -eq 'arm64') { $script:FkVram = [int][math]::Floor((Get-RamGB) * 0.66) }
+            elseif ($p.OS -eq 'linux') {
+                $t = Get-ChildItem /sys/class/drm/card*/device/mem_info_vram_total -ErrorAction SilentlyContinue |
+                     ForEach-Object { [double](Get-Content $_.FullName) } | Measure-Object -Maximum
+                if ($t.Maximum) { $script:FkVram = [int][math]::Floor($t.Maximum / 1GB) }
+            }
+            elseif ($p.IsWindows) {
+                $a = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'Radeon|Arc' } | Measure-Object AdapterRAM -Maximum
+                if ($a.Maximum) { $script:FkVram = [int][math]::Floor($a.Maximum / 1GB) }   # Windows caps this report at 4GB
+            }
+        } catch { }
+    }
+    $script:FkVram
+}
+
+# ---- desktop ------------------------------------------------------------------------------
+function Open-KitUrl([string]$Url) {
+    $p = Get-KitPlatform
+    if ($p.IsWindows) { Start-Process $Url }
+    elseif ($p.OS -eq 'macos') { & open $Url }
+    else { & xdg-open $Url 2>$null | Out-Null }
+}
+
+# Downloaded programs: Windows marks them (SmartScreen), macOS quarantines them (Gatekeeper) and Apple Silicon refuses
+# any program with no signature at all; exFAT/zip can drop the execute bit on Linux/macOS. This undoes the marks only;
+# the checksum check in setup is what makes a file trustworthy.
+function Unblock-KitFiles([string]$Dir) {
+    $p = Get-KitPlatform
+    if (-not (Test-Path $Dir)) { return }
+    if ($p.IsWindows) {
+        # Never stops on a folder it can't read (an old engine's private keys, say), and leaves out what can't carry
+        # a download mark but can hold many GB: models (Ollama writes those itself), logs, the archive.
+        $top = Get-ChildItem $Dir -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'models', 'logs', '_archive' }
+        @($top | Where-Object { -not $_.PSIsContainer }) + @($top | Where-Object { $_.PSIsContainer } | ForEach-Object {
+            Get-ChildItem $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue }) |
+            Where-Object { $_ } | Unblock-File -ErrorAction SilentlyContinue
+        return
+    }
+    & chmod -R u+x $Dir 2>$null
+    if ($p.OS -eq 'macos') {
+        & xattr -dr com.apple.quarantine $Dir 2>$null
+        Get-ChildItem $Dir -Recurse -File | Where-Object { $_.Extension -in '', '.dylib', '.so' } | ForEach-Object {
+            & codesign -v $_.FullName 2>$null
+            if ($LASTEXITCODE -ne 0) { & codesign -s - --force $_.FullName 2>$null }   # ad-hoc: only where unsigned
+        }
+    }
+}
+
+# ---- schedules (per-user: no admin/root on any system) ------------------------------------
+# A schedule runs:  <shell> <kit>/openadapt/ask.ps1 -Journey <id> -Values <file> -Scheduled
+function Get-KitShell {
+    $p = Get-KitPlatform
+    if ($p.IsWindows) { return 'powershell.exe' }
+    $own = Find-KitExe 'pwsh'
+    if ($own) { return $own }
+    'pwsh'
+}
+function Register-KitSchedule {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Journey, [Parameter(Mandatory)][string]$ValuesFile,
+          [Parameter(Mandatory)][string]$At, [string[]]$Days, [string]$Description = '')
+    $p = Get-KitPlatform
+    $ask = Join-Path $script:OaRoot 'ask.ps1'
+    $h, $m = $At.Split(':') | ForEach-Object { [int]$_ }
+    $dayNum = @{ Sun = 0; Mon = 1; Tue = 2; Wed = 3; Thu = 4; Fri = 5; Sat = 6 }
+    if ($p.IsWindows) {
+        $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ask`" -Journey $Journey -Values `"$ValuesFile`" -Scheduled"
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $script:OaRoot
+        $time = (Get-Date).Date.AddHours($h).AddMinutes($m)
+        $trigger = if ($Days) { New-ScheduledTaskTrigger -Weekly -DaysOfWeek ($Days | ForEach-Object { [DayOfWeek]$dayNum[$_] }) -At $time }
+                   else { New-ScheduledTaskTrigger -Daily -At $time }
+        $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
+        Register-ScheduledTask -TaskName $Name -TaskPath '\OCC\' -Action $action -Trigger $trigger -Settings $set -Description $Description -Force | Out-Null
+    }
+    elseif ($p.OS -eq 'macos') {
+        $label = "com.occ.$($Name -replace '[^\w.-]', '-')"
+        $plist = Join-Path $HOME "Library/LaunchAgents/$label.plist"
+        $esc = { param($s) [Security.SecurityElement]::Escape($s) }
+        $cal = if ($Days) { ($Days | ForEach-Object { "<dict><key>Weekday</key><integer>$($dayNum[$_])</integer><key>Hour</key><integer>$h</integer><key>Minute</key><integer>$m</integer></dict>" }) -join '' }
+               else { "<dict><key>Hour</key><integer>$h</integer><key>Minute</key><integer>$m</integer></dict>" }
+        $xml = @"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$label</string>
+<key>ProgramArguments</key><array><string>$(& $esc (Get-KitShell))</string><string>-NoProfile</string><string>-File</string><string>$(& $esc $ask)</string><string>-Journey</string><string>$(& $esc $Journey)</string><string>-Values</string><string>$(& $esc $ValuesFile)</string><string>-Scheduled</string></array>
+<key>WorkingDirectory</key><string>$(& $esc $script:OaRoot)</string>
+<key>StartCalendarInterval</key><array>$cal</array>
+</dict></plist>
+"@
+        New-Item -ItemType Directory -Force (Split-Path $plist) | Out-Null
+        [IO.File]::WriteAllText($plist, $xml, (New-Object Text.UTF8Encoding($false)))
+        & launchctl unload $plist 2>$null; & launchctl load $plist
+    }
+    else {
+        if (-not (Get-Command crontab -ErrorAction SilentlyContinue)) { throw "This system has no 'crontab' for scheduling (install cron, e.g. 'cronie')." }
+        $dow = if ($Days) { ($Days | ForEach-Object { $dayNum[$_] }) -join ',' } else { '*' }
+        $line = "$m $h * * $dow `"$(Get-KitShell)`" -NoProfile -File `"$ask`" -Journey $Journey -Values `"$ValuesFile`" -Scheduled # occ:$Name"
+        $cur = @(& crontab -l 2>$null | Where-Object { $_ -notmatch "# occ:$([regex]::Escape($Name))$" })
+        (@($cur) + $line) -join "`n" | & crontab -
+    }
+}
+function Unregister-KitSchedule([string]$Name) {
+    $p = Get-KitPlatform
+    if ($p.IsWindows) {
+        $t = @(Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -in '\OCC\', '\FieldKit\' })
+        if (-not $t) { throw "No schedule named '$Name'." }
+        $t | ForEach-Object { Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false }
+    }
+    elseif ($p.OS -eq 'macos') {
+        $plist = Join-Path $HOME "Library/LaunchAgents/com.occ.$($Name -replace '[^\w.-]', '-').plist"
+        if (Test-Path $plist) { & launchctl unload $plist 2>$null; Remove-Item $plist }
+    }
+    elseif (Get-Command crontab -ErrorAction SilentlyContinue) {
+        $cur = @(& crontab -l 2>$null | Where-Object { $_ -notmatch "# occ:$([regex]::Escape($Name))$" })
+        ($cur -join "`n") | & crontab -
+    }
+}
+function Get-KitSchedules {
+    $p = Get-KitPlatform
+    if ($p.IsWindows) {
+        # \OCC\ in Task Scheduler; \FieldKit\ holds schedules made before the rename (they still work while the old path exists).
+        @(Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue) + @(Get-ScheduledTask -TaskPath '\FieldKit\' -ErrorAction SilentlyContinue) | Where-Object { $_ } | ForEach-Object {
+            $i = $_ | Get-ScheduledTaskInfo
+            $argText = [string]$_.Actions[0].Arguments
+            $file = [regex]::Match($argText, '-File "([^"]+)"').Groups[1].Value
+            [pscustomobject]@{ Name = $_.TaskName; Journey = ($argText -replace '.*-Journey (\S+).*', '$1'); Next = $i.NextRunTime; Last = $i.LastRunTime
+                               Broken = [bool]($file -and -not (Test-Path $file)); Legacy = ($_.TaskPath -eq '\FieldKit\') }
+        }
+    }
+    elseif ($p.OS -eq 'macos') {
+        Get-ChildItem (Join-Path $HOME 'Library/LaunchAgents') -Filter 'com.occ.*.plist' -ErrorAction SilentlyContinue | ForEach-Object {
+            $x = Get-Content $_.FullName -Raw
+            [pscustomobject]@{ Name = ($_.BaseName -replace '^com\.occ\.', ''); Journey = ([regex]::Match($x, '<string>-Journey</string><string>([^<]+)').Groups[1].Value); Next = ''; Last = '' }
+        }
+    }
+    else {
+        if (-not (Get-Command crontab -ErrorAction SilentlyContinue)) { return }   # no cron on this system: nothing scheduled
+        @(& crontab -l 2>$null) | Where-Object { $_ -match '# occ:(.+)$' } | ForEach-Object {
+            [pscustomobject]@{ Name = ([regex]::Match($_, '# occ:(.+)$').Groups[1].Value); Journey = ([regex]::Match($_, '-Journey (\S+)').Groups[1].Value); Next = ($_ -split '\s+')[0..4] -join ' '; Last = '' }
+        }
+    }
+}
+
+# ---- organization policy ----------------------------------------------------------------------
+# IT can limit what Open Cruise Control may do on their machines, without touching the stick:
+#   Windows  %ProgramData%\OCC\policy.json      macOS /Library/Application Support/OCC/policy.json      Linux /etc/occ/policy.json
+# (folders standard users can read but not change). A policy.json next to this file applies too, e.g. for a team stick.
+# When both exist, the stricter value of each setting wins. Keys (all optional):
+#   unattended           false = nothing runs without a person approving it (watcher and schedules only suggest)
+#   max_runs_per_hour    cap on unattended runs
+#   tasks_allow          only these task ids are offered          tasks_block   these task ids are never offered
+#   notify_allow         notice services allowed, by scheme: ["mailto", "msteams", "file", "console"]
+#   teach_allow_domains  (v6 browser teaching; not used since v7.1. To switch recording off, leave "record" out of tasks_allow)
+#   sources_allow        message sources the watcher may use: ["ms365", "outlook", "folder"]
+#   message              text shown on the page, e.g. "Managed by Contoso IT - questions: helpdesk@contoso.com"
+function Get-KitPolicy {
+    if ($null -ne $script:FkPolicy) { return $script:FkPolicy }
+    $p = Get-KitPlatform
+    $machine = if ($p.IsWindows) { Join-Path $env:ProgramData 'OCC/policy.json' } elseif ($p.OS -eq 'macos') { '/Library/Application Support/OCC/policy.json' } else { '/etc/occ/policy.json' }
+    $files = @($machine, (Join-Path $script:OaRoot 'policy.json')) | Where-Object { $_ -and (Test-Path $_) }
+    $pol = [ordered]@{ managed = $false; sources = @(); unattended = $true; max_runs_per_hour = $null; tasks_allow = $null; tasks_block = @()
+                       notify_allow = $null; teach_allow_domains = $null; sources_allow = $null; message = '' }
+    foreach ($f in $files) {
+        try { $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Warning "Ignoring unreadable policy file $f"; continue }
+        $pol.managed = $true; $pol.sources += $f
+        if ($j.PSObject.Properties['unattended'] -and -not $j.unattended) { $pol.unattended = $false }
+        if ($j.max_runs_per_hour) { $pol.max_runs_per_hour = if ($null -eq $pol.max_runs_per_hour) { [int]$j.max_runs_per_hour } else { [math]::Min($pol.max_runs_per_hour, [int]$j.max_runs_per_hour) } }
+        foreach ($k in 'tasks_allow', 'notify_allow', 'teach_allow_domains', 'sources_allow') {     # lists that allow: intersect
+            if ($j.PSObject.Properties[$k]) { $v = @($j.$k); $pol[$k] = if ($null -eq $pol[$k]) { $v } else { @($pol[$k] | Where-Object { $v -contains $_ }) } }
+        }
+        if ($j.tasks_block) { $pol.tasks_block += @($j.tasks_block) }
+        if ($j.message) { $pol.message = (@($pol.message, [string]$j.message) | Where-Object { $_ }) -join ' ' }
+    }
+    $script:FkPolicy = [pscustomobject]$pol
+    $script:FkPolicy
+}
+function Test-PolicyTask([string]$Id) {
+    $pol = Get-KitPolicy
+    # Names may use wildcards ("learned-*"). A saved worked-out task runs the same agent, so blocking
+    # figure-it-out blocks those too.
+    $ids = @($Id) + $(if ($Id -like 'learned-*') { 'figure-it-out' } else { @() })
+    foreach ($i in $ids) {
+        if (@($pol.tasks_block | Where-Object { $_ -and $i -like $_ }).Count) { return $false }
+        if ($null -ne $pol.tasks_allow -and -not @($pol.tasks_allow | Where-Object { $_ -and $i -like $_ }).Count) { return $false }
+    }
+    $true
+}
+function Test-PolicyUrl([string]$Url) {
+    $pol = Get-KitPolicy
+    if ($null -eq $pol.teach_allow_domains) { return $true }
+    $h = try { ([uri]$Url).Host.ToLower() } catch { return $false }
+    [bool](@($pol.teach_allow_domains) | Where-Object { $h -like ([string]$_).ToLower() -or $h -eq ([string]$_).ToLower().TrimStart('*', '.') })
+}

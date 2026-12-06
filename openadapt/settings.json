@@ -1,0 +1,19 @@
+{
+  "approve": "auto",
+  "countdown": 3,
+  "_about": "approve: auto = read/reversible tasks run after a 'countdown'-second pause (any key stops it), irreversible tasks ask for YES; none = nothing asks, not even printing or flashing; ask = every task asks. countdown: 0 = no pause.",
+  "trust": {
+    "preview_after": 3,
+    "auto_after": 8
+  },
+  "agent": {
+    "model": "",
+    "max_steps": 25
+  },
+  "_about_agent": "The agent (the one box on the page): model = the local model it uses (blank = the best installed one that can see images, else your text model); max_steps = steps before it asks whether to keep going.",
+  "page_watch": {
+    "allow_private_addresses": false
+  },
+  "_about_page_watch": "allow_private_addresses: true lets 'Tell me when a web page changes' read intranet and local addresses (10.x, 192.168.x, server names that resolve inside your network). changedetection.io refuses them by default so a message or a typo can't point it inside the network.",
+  "_about_trust": "Recorded and saved tasks earn trust: new = watch (asks first, you watch it run), after preview_after clean runs in a row = preview (one OK), after auto_after = automatic and allowed on a schedule. Any failure, a step the agent had to finish, a changed value or wrong task drops it back to watch. Irreversible tasks stop at preview."
+}

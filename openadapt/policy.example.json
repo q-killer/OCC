@@ -1,0 +1,10 @@
+{
+  "_about": "Organization policy for Open Cruise Control. IT places it where standard users can read but not change it: Windows %ProgramData%\\OCC\\policy.json, macOS /Library/Application Support/OCC/policy.json, Linux /etc/occ/policy.json. (A copy next to this file applies too, e.g. for a team stick.) Every key is optional; when two policies exist, the stricter value wins.",
+  "message": "Managed by Contoso IT - questions: helpdesk@contoso.com",
+  "unattended": false,
+  "max_runs_per_hour": 4,
+  "tasks_block": ["game-demo", "make-part", "print-part", "deal-watch", "deal-subscriptions"],
+  "notify_allow": ["mailto", "msteams", "file", "console"],
+  "teach_allow_domains": ["*.contoso.com", "portal.vendor-we-use.com"],
+  "sources_allow": ["ms365", "folder"]
+}

@@ -1,0 +1,20 @@
+{
+  "_about": "Open Cruise Control watcher settings. Copy to watch.json. A message only triggers a task WITHOUT asking if its sender is listed for that task here, the task is trusted (auto) and not irreversible, and every value is in the message. Everything else waits in the page's Inbox.",
+  "poll_seconds": 60,
+  "act": true,
+  "min_confidence": 0.75,
+  "max_runs_per_hour": 6,
+  "notify_preview": false,
+  "notify_all": false,
+  "sources": [
+    { "type": "folder", "name": "practice inbox", "path": "inbox" },
+    { "type": "ms365", "name": "Microsoft 365", "mail": true, "teams": false, "enabled": false },
+    { "type": "outlook", "name": "classic Outlook", "enabled": false }
+  ],
+  "rules": [
+    { "from": ["dana@example.com", "*@acme.example"], "tasks": ["practice-run"], "kinds": ["mail"] },
+    { "from": ["Dana Lee"], "tasks": ["practice-run"], "kinds": ["chat"] }
+  ],
+  "_rules_help": "from: exact addresses, *@domain wildcards, or a Teams display name. tasks: task ids (the 'id' in journeys/*/journey.json). kinds: mail, chat. Display names are only as trustworthy as your Teams tenant; prefer addresses for mail.",
+  "_sources_help": "folder: drop .txt/.eml/.json files in openadapt/inbox to test. ms365: run tools/ms365/setup-ms365.ps1 first; teams:true needs a work/school account. outlook: classic Outlook must be running (Windows)."
+}
