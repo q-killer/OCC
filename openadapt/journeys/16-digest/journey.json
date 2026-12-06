@@ -1,0 +1,39 @@
+{
+  "id": "digest",
+  "title": "Send me a summary of what happened",
+  "blurb": "What was done, what stopped, and what is waiting for you.",
+  "description": "A short summary of the last day (or week): tasks done or stopped, messages acted on, what's waiting for your OK, sites with problems, broken schedules; printed and sent as a notice. Read-only. Use for 'what did you do today', 'morning summary', 'daily report', 'what's waiting for me'.",
+  "keywords": [
+    "summary",
+    "digest",
+    "today",
+    "daily",
+    "morning",
+    "waiting",
+    "happened",
+    "recap",
+    "status"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read what was done, stopped, skipped and is waiting",
+    "Add sites with problems and schedules that need fixing",
+    "Show it and send it as a notice"
+  ],
+  "params": [
+    {
+      "name": "hours",
+      "description": "How far back, in hours (blank = 24; a week = 168)",
+      "required": false,
+      "pattern": "^\\d{1,4}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\digest.ps1",
+      "args": {
+        "Hours": "{param:hours}"
+      }
+    }
+  ]
+}
