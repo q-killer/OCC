@@ -1,0 +1,96 @@
+{
+  "id": "flight-search",
+  "title": "Find flights on Skiplagged",
+  "blurb": "Opens Skiplagged in your browser and lists the cheapest flights; you book.",
+  "description": "Searches Skiplagged.com for flights between two airports or cities on given dates, the way you would: it opens the search in your own browser, reads the results off the page, lists the cheapest (hidden-city 'skiplagging' fares are flagged), saves them in logs\\flights and says if the cheapest went down since the last check. A schedule can run it and send a notice under a price. It never books or pays: the page stays open and you press Select and book yourself.",
+  "keywords": [
+    "airfare",
+    "airline",
+    "airport",
+    "book",
+    "cheap",
+    "fare",
+    "flight",
+    "flights",
+    "fly",
+    "hidden city",
+    "plane",
+    "skiplagged",
+    "skiplagging",
+    "ticket",
+    "travel",
+    "trip"
+  ],
+  "risk": "read",
+  "summary": [
+    "Open the Skiplagged search for your airports, dates and travelers in your default browser",
+    "Wait for the results and read them off the page (the same text a screen reader gets)",
+    "List the cheapest within your price, flag skiplagging (hidden-city) fares, note price changes since last time",
+    "Save them in logs\\flights; send a notice if the cheapest is under your target. Booking stays with you on the open page"
+  ],
+  "params": [
+    {
+      "name": "from",
+      "description": "Where from: a 3-letter airport or city code, e.g. ORD, MDW, or CHI for all Chicago airports; NYC, WAS, LON work too.",
+      "required": true,
+      "pattern": "^[A-Za-z]{3}$"
+    },
+    {
+      "name": "to",
+      "description": "Where to: a 3-letter airport or city code, e.g. LGA, DEN, NYC.",
+      "required": true,
+      "pattern": "^[A-Za-z]{3}$"
+    },
+    {
+      "name": "depart",
+      "description": "Departure date as yyyy-mm-dd (work out the year from today's date).",
+      "required": true,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    {
+      "name": "return",
+      "description": "Return date as yyyy-mm-dd for a round trip. Blank for one way.",
+      "required": false,
+      "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+    },
+    {
+      "name": "adults",
+      "description": "Number of travelers, 1-9 (blank = 1).",
+      "required": false,
+      "pattern": "^[1-9]?$"
+    },
+    {
+      "name": "max_price",
+      "description": "Highest total price in dollars (blank = no limit).",
+      "required": false,
+      "pattern": "^(\\d{1,5})?$"
+    },
+    {
+      "name": "skiplagging",
+      "description": "Include hidden-city 'skiplagging' fares: yes or no (blank = yes). Say no if the person has checked bags or a round trip on one ticket.",
+      "required": false,
+      "pattern": "^(yes|no)?$"
+    },
+    {
+      "name": "notify_below",
+      "description": "Send a notice when the cheapest is at or under this many dollars (for scheduled checks). Blank = no notice.",
+      "required": false,
+      "pattern": "^(\\d{1,5})?$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\flight-search.ps1",
+      "args": {
+        "From": "{param:from}",
+        "To": "{param:to}",
+        "Depart": "{param:depart}",
+        "Return": "{param:return}",
+        "Adults": "{param:adults}",
+        "MaxPrice": "{param:max_price}",
+        "Skiplagging": "{param:skiplagging}",
+        "NotifyBelow": "{param:notify_below}"
+      }
+    }
+  ]
+}
