@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Solitaire - classic, built into Open Cruise Control</title>
+<!-- Open Cruise Control's own classic-style Klondike, draw one (no outside code). Played by demo/play.py when the
+     Microsoft Store version isn't there. Drag cards, click the deck to turn one, double-click to send a card up.
+     ?seed=<n> for a repeatable deal (the same shuffle as demo/klondike.py). window.OCC.state() reports only what
+     a player can see: face-down cards are unknown. -->
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #008000; font-family: Tahoma, Verdana, sans-serif; overflow: hidden; user-select: none; }
+  #bar { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: bold; font-size: 13px; padding: 3px 8px; display: flex; justify-content: space-between; }
+  #bar a { color: #fff; cursor: pointer; font-weight: normal; }
+  #table { position: relative; width: 600px; height: 560px; margin: 0 auto; }
+  .slot { position: absolute; width: 71px; height: 96px; box-sizing: border-box; border: 1px solid #004000; border-radius: 4px; background: rgba(0, 0, 0, .08); }
+  .card { position: absolute; width: 71px; height: 96px; box-sizing: border-box; border: 1px solid #000; border-radius: 4px; background: #fff; cursor: pointer; }
+  .card.down { background: repeating-linear-gradient(45deg, #1c2fb0 0 4px, #2848d8 4px 8px); border: 3px solid #fff; outline: 1px solid #000; }
+  .card .k { position: absolute; left: 4px; top: 2px; font: bold 15px/15px Tahoma, sans-serif; text-align: center; }
+  .card .k2 { left: auto; top: auto; right: 4px; bottom: 2px; transform: rotate(180deg); }
+  .card .m { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 30px; }
+  .red { color: #d00000; } .blk { color: #000; }
+  .card.lift { box-shadow: 3px 3px 6px rgba(0, 0, 0, .5); }
+  #fx { position: fixed; inset: 0; pointer-events: none; }
+  #msg { position: absolute; left: 0; right: 0; top: 240px; text-align: center; color: #fff; font: bold 28px Tahoma, sans-serif; text-shadow: 2px 2px 0 #000; display: none; }
+</style></head>
+<body>
+<div id="bar"><span>Solitaire &mdash; classic, built into Open Cruise Control (runs from this computer)</span><span><span id="info"></span> &nbsp; <a id="deal">Deal</a></span></div>
+<div id="table"><div id="msg">You won!</div></div>
+<canvas id="fx"></canvas>
+<script>
+(() => {
+  const DEMO_DEALS = [2, 8, 18, 19, 20];            // deals demo/klondike.py is known to win (tools: demo/test_demo.py)
+  const q = new URLSearchParams(location.search);
+  const SUITS = ['S', 'H', 'D', 'C'], SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+  const NAME = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[r] || String(r));
+  const isRed = c => c.s === 'H' || c.s === 'D';
+  const X = i => 10 + i * 81, TOP = 10, TAB = 126, DOWN = 7, UP = 22;
+  const table = document.getElementById('table');
+  let tab, fnd, stock, waste, status, moves, seed;
+
+  function shuffle(sd) {
+    let a = sd >>> 0;
+    const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const deck = []; for (const s of SUITS) for (let r = 1; r <= 13; r++) deck.push({ r, s, up: false });
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    return deck;
+  }
+  function newDeal(sd) {
+    seed = sd; const deck = shuffle(sd);
+    tab = []; for (let i = 0; i < 7; i++) { const p = []; for (let k = 0; k <= i; k++) p.push(deck.pop()); p[p.length - 1].up = true; tab.push(p); }
+    stock = deck; waste = [];                          // next card to turn = the end of the list, as in klondike.py
+     fnd = { S: [], H: [], D: [], C: [] }; status = 'playing'; moves = 0;
+    document.getElementById('msg').style.display = 'none'; stopFx(); render();
+  }
+  const fits = (c, t) => t && t.up && t.r === c.r + 1 && isRed(t) !== isRed(c);
+  const canFound = c => (fnd[c.s].length ? fnd[c.s][fnd[c.s].length - 1].r : 0) === c.r - 1;
+
+  // ---- drawing ----
+  const els = new Map();
+  function cardEl(c) {
+    const id = `k-${c.r}-${c.s}`; let e = els.get(id);
+    if (!e) {
+      e = document.createElement('div'); e.id = id; els.set(id, e); table.appendChild(e);
+      e.addEventListener('pointerdown', ev => grab(ev, c)); e.addEventListener('dblclick', () => autoUp(c));
+    }
+    e.onclick = null;                                   // only the deck's top card turns a card (set in render)
+    e.className = 'card' + (c.up ? '' : ' down');
+    e.innerHTML = c.up ? `<div class="k ${isRed(c) ? 'red' : 'blk'}">${NAME(c.r)}<br>${SYM[c.s]}</div><div class="m ${isRed(c) ? 'red' : 'blk'}">${SYM[c.s]}</div><div class="k k2 ${isRed(c) ? 'red' : 'blk'}">${NAME(c.r)}<br>${SYM[c.s]}</div>` : '';
+    return e;
+  }
+  function slot(id, x, y, label) {
+    let e = document.getElementById(id);
+    if (!e) { e = document.createElement('div'); e.id = id; e.className = 'slot'; e.style.left = x + 'px'; e.style.top = y + 'px'; table.appendChild(e); }
+    if (label !== undefined) e.innerHTML = `<div style="color:#004000;font-size:34px;text-align:center;margin-top:24px">${label}</div>`;
+    return e;
+  }
+  function place(c, x, y, z) { const e = cardEl(c); e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.zIndex = z; e.style.display = ''; }
+  function render() {
+    for (const e of els.values()) e.style.display = 'none';
+    const st = slot('stock', X(0), TOP, stock.length ? '' : '↻'); st.onclick = clickStock;
+    slot('waste', X(1), TOP);
+    SUITS.forEach((s, i) => slot('f-' + s, X(3 + i), TOP, SYM[s]));
+    for (let i = 0; i < 7; i++) slot('t-' + i, X(i), TAB);
+    if (stock.length) { const c = stock[stock.length - 1]; c.up = false; place(c, X(0), TOP, 2); cardEl(c).onclick = clickStock; }
+    waste.forEach((c, k) => { c.up = true; place(c, X(1), TOP, 3 + k); });
+    SUITS.forEach((s, i) => fnd[s].forEach((c, k) => place(c, X(3 + i), TOP, 3 + k)));
+    tab.forEach((p, i) => { let y = TAB; p.forEach((c, k) => { place(c, X(i), y, 10 + k); y += c.up ? UP : DOWN; }); });
+    document.getElementById('info').textContent = `Deal ${seed}  Moves ${moves}`;
+    if (status === 'playing' && SUITS.every(s => fnd[s].length === 13)) { status = 'won'; document.getElementById('msg').style.display = 'block'; bounce(); }
+  }
+
+  // ---- play ----
+  function clickStock() {
+    if (status !== 'playing') return;
+    if (stock.length) { const c = stock.pop(); c.up = true; waste.push(c); }
+    else { while (waste.length) { const c = waste.pop(); c.up = false; stock.push(c); } }
+    moves++; render();
+  }
+  function where(c) {
+    if (waste.length && waste[waste.length - 1] === c) return { from: 'waste', cards: [c] };
+    for (let i = 0; i < 7; i++) { const k = tab[i].indexOf(c); if (k >= 0 && c.up) return { from: i, cards: tab[i].slice(k) }; }
+    return null;
+  }
+  function take(w) {
+    if (w.from === 'waste') waste.pop(); else { tab[w.from].splice(tab[w.from].length - w.cards.length); const p = tab[w.from]; if (p.length) p[p.length - 1].up = true; }
+  }
+  function autoUp(c) {
+    const w = where(c); if (!w || w.cards.length !== 1 || !canFound(c)) return false;
+    take(w); fnd[c.s].push(c); moves++; render(); return true;
+  }
+  function drop(w, x, y) {
+    const c = w.cards[0];
+    const hit = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top - 4 && y <= r.bottom + 400; };
+    const hitF = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    for (const s of SUITS) if (hitF('f-' + s) && w.cards.length === 1 && c.s === s && canFound(c)) { take(w); fnd[s].push(c); return true; }
+    for (let i = 0; i < 7; i++) {
+      if (i === w.from || !hit('t-' + i)) continue;
+      const p = tab[i], t = p[p.length - 1];
+      if ((p.length && fits(c, t)) || (!p.length && c.r === 13)) { take(w); tab[i].push(...w.cards); return true; }
+    }
+    return false;
+  }
+  function grab(ev, c) {
+    if (status !== 'playing' || !c.up) return;
+    const w = where(c); if (!w) return;
+    ev.preventDefault();
+    const start = w.cards.map(k => { const e = cardEl(k); return { e, x: parseFloat(e.style.left), y: parseFloat(e.style.top) }; });
+    const x0 = ev.clientX, y0 = ev.clientY; let movedPx = 0;
+    start.forEach((s, k) => { s.e.style.zIndex = 200 + k; s.e.classList.add('lift'); });
+    const move = e => { movedPx = Math.max(movedPx, Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0)); start.forEach(s => { s.e.style.left = s.x + e.clientX - x0 + 'px'; s.e.style.top = s.y + e.clientY - y0 + 'px'; }); };
+    const up = e => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+      start.forEach(s => s.e.classList.remove('lift'));
+      if (movedPx > 4 && drop(w, e.clientX, e.clientY)) moves++;
+      render();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  }
+  document.getElementById('deal').onclick = () => newDeal((Math.random() * 1e6) | 0);
+
+  // ---- the bouncing cards ----
+  const fx = document.getElementById('fx'), g = fx.getContext('2d'); let raf = 0;
+  function stopFx() { cancelAnimationFrame(raf); g.clearRect(0, 0, fx.width, fx.height); }
+  function bounce() {
+    fx.width = innerWidth; fx.height = innerHeight;
+    const order = []; for (let r = 13; r >= 1; r--) for (const s of SUITS) order.push({ r, s });
+    let n = 0, b = null; const t0 = table.getBoundingClientRect();
+    const step = () => {
+      if (!b) { if (n >= order.length) return; const c = order[n++]; b = { c, x: t0.left + X(3 + SUITS.indexOf(c.s)), y: t0.top + TOP, vx: (Math.random() * 6 + 2) * (Math.random() < .5 ? -1 : 1), vy: -Math.random() * 8 }; }
+      b.vy += 0.7; b.x += b.vx; b.y += b.vy;
+      if (b.y + 96 > fx.height) { b.y = fx.height - 96; b.vy *= -0.8; }
+      g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.fillRect(b.x, b.y, 71, 96); g.strokeRect(b.x, b.y, 71, 96);
+      g.fillStyle = isRed(b.c) ? '#d00000' : '#000'; g.font = 'bold 15px Tahoma'; g.fillText(NAME(b.c.r), b.x + 5, b.y + 17); g.font = '30px Tahoma'; g.fillText(SYM[b.c.s], b.x + 24, b.y + 60);
+      if (b.x < -80 || b.x > fx.width + 10) b = null;
+      raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  const view = c => (c.up ? { r: c.r, s: c.s } : null);
+  window.OCC = {
+    game: 'solitaire',
+    state: () => ({ status, moves, seed,
+      tableau: tab.map(p => p.map(c => ({ card: view(c), up: c.up }))),
+      foundation: Object.fromEntries(SUITS.map(s => [s, fnd[s].length])),
+      stock: stock.length, waste: waste.length ? [view(waste[waste.length - 1])] : [], wasteCount: waste.length }),
+    rect: id => { const e = document.getElementById(id); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
+    newDeal,
+  };
+  newDeal(q.has('seed') ? parseInt(q.get('seed'), 10) : DEMO_DEALS[Math.floor(Math.random() * DEMO_DEALS.length)]);
+})();
+</script>
+</body></html>
