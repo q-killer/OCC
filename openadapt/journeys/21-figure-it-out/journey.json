@@ -1,0 +1,34 @@
+{
+  "id": "figure-it-out",
+  "title": "Work it out on screen (a task I haven't learned yet)",
+  "blurb": "Does something on this computer that no other task covers: opens programs, clicks, types and reads the screen, asking you when unsure.",
+  "description": "Does a task on this computer that none of the other tasks covers, the way a person would: opens programs, clicks buttons, types, reads the screen (also inside Citrix and remote desktops) and runs read-only commands, one step at a time. It shows each step, asks before anything that sends, deletes, installs or changes settings, and asks the user when it doesn't know something. If it works, it can save what it did as a new task. Use for any hands-on request in a program or in Windows that no other task fits, e.g. 'run WizTree and tell me what is taking up space on C:', 'change my desktop wallpaper', 'find where Outlook keeps its signature setting'. Not for making a task card from a command-line program's help (that is 'learn a tool'), and not for questions that need nothing done on the computer.",
+  "keywords": ["work out", "figure out", "do it", "on screen", "click", "open", "program", "app", "settings", "windows", "find", "run"],
+  "examples": [
+    "run wiztree and tell me which files are taking up the most space on C:",
+    "open control panel and turn off the screensaver",
+    "find out which version of Excel is installed",
+    "use the calculator app to work out 17.5% of 2340",
+    "change my desktop wallpaper to a plain dark color",
+    "check what is set as my default printer in settings"
+  ],
+  "risk": "reversible",
+  "platforms": ["windows"],
+  "summary": [
+    "Look at the screen (the names of buttons and fields; inside Citrix, the text read from the picture)",
+    "Pick one step: open a program, click, type, a key, or a command that only reads",
+    "Anything that sends, deletes, installs or changes settings waits for your yes; it asks you when unsure",
+    "Esc or the mouse in the top-left corner stops it; every step is logged with a picture",
+    "When it's done, you can save what worked as a new task"
+  ],
+  "params": [
+    {
+      "name": "task",
+      "description": "What the user wants done, in their own words, complete (do not shorten or rephrase)",
+      "required": true
+    }
+  ],
+  "commands": [
+    { "ps": "skills\\figure-it-out.ps1", "args": { "Task": "{param:task}" } }
+  ]
+}
