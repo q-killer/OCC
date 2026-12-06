@@ -1,0 +1,32 @@
+{
+  "id": "task-stats",
+  "title": "Show how well each task is working",
+  "audience": "technician",
+  "description": "Reports each task's track record from your own history: how often it was right first time, values you had to correct, wrong-task picks, clean streaks, and whether each model's confidence number means anything. Use for 'how are you doing', 'stats', 'track record', 'what do I correct most'.",
+  "keywords": [
+    "stats",
+    "statistics",
+    "record",
+    "track",
+    "performance",
+    "accuracy",
+    "history",
+    "how",
+    "doing",
+    "report"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read logs\\journeys.jsonl (your requests, approvals, corrections and results)",
+    "Show each task's record and the values you correct most",
+    "Check whether each model's confidence separates right plans from wrong ones",
+    "Count test cases harvested from your use and save logs\\task-stats.json"
+  ],
+  "params": [],
+  "commands": [
+    {
+      "ps": "skills\\task-stats.ps1",
+      "args": {}
+    }
+  ]
+}
