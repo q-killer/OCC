@@ -1,0 +1,37 @@
+{
+  "id": "network-survey",
+  "title": "Find the devices on this network",
+  "blurb": "What's on the local network: addresses, makers, models, open ports, web pages.",
+  "description": "Surveys this PC's own local network (its /24): one ping per address, the neighbor table, devices that describe themselves (UPnP: routers, printers, TVs, NAS), maker from each MAC address, reverse DNS, a short list of common ports (connect only) and the title of any web page they serve. Only for networks you own or may survey. Saves logs\\network-survey.txt and .json. Changes nothing on any device.",
+  "keywords": [
+    "network",
+    "devices",
+    "lan",
+    "scan",
+    "survey",
+    "router",
+    "printer",
+    "ip",
+    "addresses",
+    "whats",
+    "connected",
+    "who",
+    "mac",
+    "ports",
+    "find"
+  ],
+  "risk": "read",
+  "summary": [
+    "Ping each address of this PC's /24 and read the neighbor table",
+    "Ask self-describing devices (UPnP) for maker and model; look up MAC makers",
+    "Check a short list of common ports and read web page titles",
+    "Save logs\\network-survey.txt"
+  ],
+  "params": [],
+  "commands": [
+    {
+      "ps": "..\\tools\\network-survey.ps1",
+      "args": {}
+    }
+  ]
+}
