@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Practice Billing Desk</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  h1 { font-size: 22px; }
+  label { display: block; margin: 14px 0 4px; font-weight: 600; }
+  input, select { font-size: 16px; padding: 6px 8px; width: 100%; box-sizing: border-box; }
+  button { margin-top: 18px; font-size: 16px; padding: 8px 18px; cursor: pointer; }
+  #saved { margin-top: 18px; padding: 10px; border-radius: 6px; display: none; background: #e6f4ea; }
+  table { margin-top: 24px; border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; }
+  .note { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Practice Billing Desk</h1>
+<p class="note">A fake app for practising with Open Cruise Control. Nothing here is real or leaves this computer.</p>
+
+<form id="f" autocomplete="off">
+  <label for="customer">Customer name</label>
+  <input id="customer" name="customer" required>
+
+  <!-- A typed field, so the practice task can fill it with any value you give it. -->
+  <label for="billing">Billing class (Residential, Commercial or Industrial)</label>
+  <input id="billing" name="billing" required>
+
+  <button type="submit" id="save">Save</button>
+</form>
+
+<div id="saved" role="status"></div>
+
+<table>
+  <thead><tr><th>Customer</th><th>Billing class</th><th>Saved at</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+  // Records live in memory only: each page load starts empty, so every replay is reproducible.
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = document.getElementById('customer').value.trim();
+    var b = document.getElementById('billing').value.trim();
+    if (!c || !b) return;
+    var tr = document.createElement('tr');
+    [c, b, new Date().toLocaleTimeString()].forEach(function (t) {
+      var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
+    });
+    document.getElementById('rows').appendChild(tr);
+    var s = document.getElementById('saved');
+    s.textContent = 'Saved: ' + c + ' as ' + b;
+    s.style.display = 'block';
+    document.getElementById('customer').value = '';
+    document.getElementById('billing').value = '';
+  });
+</script>
+</body>
+</html>
