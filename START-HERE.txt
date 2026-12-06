@@ -6,7 +6,9 @@ Start it
   Linux:    double-click  Open-Cruise-Control.sh, or in a terminal:  sh Open-Cruise-Control.sh
 
 Install it on a PC (no USB stick, no administrator)
-  1. Unzip open-cruise-control-...-full.zip (right-click it > Extract All).
+  New to it? GETTING-STARTED.md walks through install and the first requests in plain steps.
+  1. Unzip open-cruise-control-...-full.zip, or the OCC-main.zip from GitHub's Code > Download ZIP
+     (right-click it > Extract All).
   2. Optional, and what an IT department will want: double-click tools\verify-kit.bat in the unzipped folder. It
      checks every file against MANIFEST.txt (SHA-256) and says "Every file matches the release". IT-ADMIN.txt explains
      everything the kit does, and why a scanner might take a second look at some of it.

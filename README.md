@@ -10,11 +10,13 @@ time. Or record a task once and it repeats it exactly, earning trust with each c
 - **Windows first**, with Mac and Linux launchers. It sees and uses the screen through Windows' own UI Automation,
   input and OCR, with nothing extra to install.
 
+> **New here?** Read [GETTING-STARTED.md](GETTING-STARTED.md). It walks you through install and your first requests, step by step.
+
 ## Quick start (Windows)
 
-1. Download the release zip and unzip it (right-click > Extract All).
+1. Click **Code** > **Download ZIP** on this page, then unzip it (right-click > Extract All).
 2. Optional: double-click `tools\verify-kit.bat` to check every file against `MANIFEST.txt` (SHA-256).
-3. Double-click `install-occ.bat`. It installs into `%LOCALAPPDATA%\OCC` for your user only and doesn't need an
+3. Double-click `install-occ.bat`. If Windows warns about it, choose **More info** > **Run anyway**. It installs into `%LOCALAPPDATA%\OCC` for your user only and doesn't need an
    administrator. It also sets up Ollama, a small Python and the models that fit your PC.
 4. Open it from the desktop icon, or with `Open-Cruise-Control.bat` (`.command` on Mac, `.sh` on Linux).
 
@@ -58,7 +60,8 @@ assets\                    icons
 
 ## Docs
 
-- [START-HERE.txt](START-HERE.txt): install and everyday use
+- [GETTING-STARTED.md](GETTING-STARTED.md): first install and first requests, for newcomers
+- [START-HERE.txt](START-HERE.txt): the full user guide
 - [IT-ADMIN.txt](IT-ADMIN.txt): what it touches, network hosts, policy, signing
 - [openadapt/README.md](openadapt/README.md): technical notes and full version history (newest last)
 - [tools/occ-test/README.txt](tools/occ-test/README.txt): the test bench
@@ -73,3 +76,7 @@ assets\                    icons
   release drops to `removed-files.txt`.
 
 Version 7.5. History is in [openadapt/README.md](openadapt/README.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
