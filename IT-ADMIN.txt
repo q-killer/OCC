@@ -190,7 +190,8 @@ What a scanner or EDR may notice, and why it is there
                             a version number from raw.githubusercontent.com/q-killer/OCC; when it is newer it downloads
                             the release zip from codeload.github.com, checks every file against the zip's MANIFEST.txt
                             (SHA-256), copies the kit's current files to _backup\, and runs the new install-occ.ps1 as
-                            the user (no admin). Automatic by default (the page counts down 15 s; never during a task).
+                            the user (no admin) for the kit's files and Python packages; programs and models are left
+                            alone (install-occ.bat refreshes those). Automatic by default (the page counts down 15 s; never during a task).
                             The sources are in settings.json "updates" (point them at an internal mirror if you like);
                             "updates": false in policy.json switches checking and updating off entirely.
   Field Nation assistant    Optional Chrome extension (tools/fn-assist/chrome), loaded by the person with "Load
