@@ -1,0 +1,54 @@
+{
+  "id": "make-part",
+  "title": "Design a 3D-printable part",
+  "blurb": "Designs a 3D-printable part from a description and checks its sizes.",
+  "description": "Turns a description of a functional part (bracket, box, spacer, clip, mount, adapter, enclosure) into a printable STL and a STEP file for CAD: the local model writes CadQuery with every size as a named variable, and code checks it runs, is one solid, sits flat, and matches the sizes asked for. Can also slice it. Does NOT print.",
+  "keywords": [
+    "3d",
+    "print",
+    "printable",
+    "stl",
+    "part",
+    "bracket",
+    "box",
+    "mount",
+    "design",
+    "cad",
+    "model",
+    "enclosure",
+    "cadquery",
+    "step"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Have the model write CadQuery for the part (sizes as named variables)",
+    "Run it in a locked-down process and check: one valid solid, flat on the bed, overall size",
+    "Send any problem back to the model to fix (up to 2 more tries)",
+    "Show the size, your numbers found in the design, a preview drawing; STL to print, STEP for CAD; optionally slice it"
+  ],
+  "params": [
+    {
+      "name": "description",
+      "description": "The part and its sizes, in the user's words (e.g. 'wall bracket for a 22mm pipe, 3mm wall, two M4 screw holes')",
+      "required": true,
+      "pattern": "^[^\"\\r\\n]{5,300}$"
+    },
+    {
+      "name": "slice",
+      "description": "yes to also slice it for the printer (needs printer.json), else no (default no)",
+      "required": false,
+      "pattern": "^(yes|no)$",
+      "default": "no"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\make-part.ps1",
+      "args": {
+        "Description": "{param:description}",
+        "Slice": "{param:slice}"
+      }
+    }
+  ],
+  "tier": "heavy"
+}
