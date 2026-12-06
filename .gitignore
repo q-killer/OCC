@@ -13,6 +13,7 @@ node_modules/
 cache/
 work/
 openadapt-demo/
+_backup/
 tools/occ-test/results/
 tools/OpenSCAD/
 tools/goose/v*/
