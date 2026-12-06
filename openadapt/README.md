@@ -644,6 +644,18 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.7: flights on Skiplagged
+- **flight-search** (openadapt\skills\flight-search.ps1, journey 30, tools\flight-search.bat): from/to (airport or
+  city codes: ORD, CHI, NYC), dates, travelers, max price, skiplagging yes/no, notify below. It opens
+  skiplagged.com/flights/FROM/TO/DATE[/RETURN]?adults=N in the default browser (your profile, your sign-in), waits
+  for "N flights found", reads the result list through UI Automation (each result's Select button names the route,
+  times, airline and price, and for hidden-city fares the airport you get off at) and prints the cheapest with
+  connections, next-day arrivals, durations and was-prices. Saved per search as CSV in logs\flights, plus
+  history.jsonl, so a later check says if the cheapest went up or down; NotifyBelow sends a notice. The page text it
+  read is kept in logs\flights\last-page.txt. Tested live on the PC: CHI-NYC one way, ORD-DEN round trip for 2.
+- Booking stays with you: the agent treats Book/Reserve as needing your OK, and card number, CVV, security code and
+  expiry fields as secrets it will not type. soul.md: flights go through this task; skiplagging caveats are said.
+
 ## v7.6: it keeps itself up to date, and Telegram connects by QR code
 - **Updates** (openadapt\update.ps1, tools\update.bat): once a day the page fetches the VERSION file from the
   project's GitHub (a few bytes, in the background). When it is newer, a bar says so and, unless you press Not now
