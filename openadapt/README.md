@@ -643,3 +643,23 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
 - Tested on the PC (RTX 4060 Ti, gemma4:12b), four rounds: in the last round of each test, every one did its work
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
+
+## v7.6: it keeps itself up to date, and Telegram connects by QR code
+- **Updates** (openadapt\update.ps1, tools\update.bat): once a day the page fetches the VERSION file from the
+  project's GitHub (a few bytes, in the background). When it is newer, a bar says so and, unless you press Not now
+  within 15 seconds, updates: the page closes, a window downloads the release zip, checks every file against the
+  zip's own MANIFEST.txt (SHA-256; a cut-off or altered download is refused), copies the kit's current files to
+  _backup\ (newest three kept), runs the new install-occ.ps1 (settings, tasks, logs, Python and models kept) and
+  opens the page again. Never while a task runs. Setup > Updates: version, Check now, automatic on/off.
+  update.bat rollback puts back the files from before. Sources in settings.json "updates"; "updates": false in
+  policy.json switches it all off.
+- **Telegram by QR code**: Setup > Connect Telegram shows a QR code that opens BotFather; you paste the token it
+  sends, then a second QR code opens your new bot with a one-time code. Tapping Start pairs your account and writes
+  the notice address: no tgram:// line, chat id or /pair code to type. AWAY MODE > Pair my phone uses the same code
+  for a new phone, and away mode accepts "/start <code>" as well as "/pair <code>".
+- **openadapt\qr.js**: a small QR code maker written for the kit (byte mode, level M, versions 1-10), inlined into
+  the page when it is served; no outside code and no web service sees the link. Checked by decoding codes of every
+  size and all eight masks with OpenCV.
+- **Field Nation assistant 0.4**: the same QR pairing (scan, tap Start; no /pair message), and names from Telegram
+  are escaped on the settings page.
+- GETTING-STARTED.md (new to it? start there) and LICENSE (MIT).

@@ -58,6 +58,11 @@
   .chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.5rem }
   .chips button { margin:0; padding:.3rem .65rem; font:500 .8rem var(--sans); letter-spacing:0; color:var(--dim); border-radius:999px }
   .chips button:hover { color:var(--text) }
+  .updbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.55rem 1.4rem; background:linear-gradient(90deg, rgba(0,240,255,.12), rgba(255,43,214,.10)); border-bottom:1px solid var(--line2); font-size:.92rem }
+  .updbar .sp { flex:1 }
+  .qrrow { display:flex; gap:1rem; align-items:flex-start; margin:.5rem 0 .8rem } .qrrow small { display:block; margin:.2rem 0 }
+  .qr { flex:0 0 auto; background:#fff; padding:6px; border-radius:10px; line-height:0 }
+  .tgc { border:1px solid var(--line2); border-radius:12px; padding:.75rem .9rem; margin:.5rem 0; background:rgba(0,240,255,.03) }
   .spin { display:inline-block; width:.85em; height:.85em; border:2px solid var(--cyan); border-right-color:transparent; border-radius:50%; animation:r .8s linear infinite; vertical-align:-.1em; margin-right:.4rem }
   @keyframes r { to { transform:rotate(360deg) } }
   details summary { cursor:pointer; color:var(--dim); font-size:.8rem }
@@ -122,6 +127,8 @@
     <div class="hdrbtns"><button class="quiet" id="setupBtn">Setup</button><button class="quiet" id="quitBtn">Quit</button></div></div>
 </header>
 
+<div id="updBar" class="updbar hidden"></div>
+
 <div id="setup" class="hidden"><div class="sbox" id="sBody"></div></div>
 
 <main>
@@ -160,6 +167,7 @@
 </aside>
 </main>
 
+<script>/*__QR_JS__*/</script>
 <script>
 const TOKEN = '__TOKEN__';
 const $ = id => document.getElementById(id);
@@ -171,6 +179,80 @@ async function api(path, body) {
   const r = await fetch(path, opt);
   try { return await r.json(); } catch { return { ok: false, message: `The app answered ${r.status} without data.` }; }
 }
+const note = r => `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
+const qr = (text, size) => { try { return qrSvg(text, size); } catch { return ''; } };
+
+// ---- Telegram: connect by QR code (no addresses to type) ----
+// useSaved: the bot is already set up (pairing a different phone); otherwise it starts with making a bot at BotFather.
+function tgConnect(box, useSaved, onDone) {
+  const draw = h => { box.innerHTML = h; };
+  const say = r => { const m = box.querySelector('.tgMsg'); if (m) m.innerHTML = note(r); else draw(note(r)); };
+  function askToken() {
+    draw(`<div class="tgc"><b>1. Make your own bot</b> <span class="hint">(once, about a minute)</span>
+      <div class="qrrow"><div class="qr">${qr('https://t.me/BotFather', 140)}</div><div>
+        <small>Scan this with your phone's camera, or <a href="https://t.me/BotFather" target="_blank" rel="noopener">open BotFather on this PC</a>.</small>
+        <small>In Telegram tap <b>Start</b>, send <code>/newbot</code>, type a name (anything), then a username that ends in <code>bot</code>.</small>
+        <small>BotFather answers with a <b>token</b> like <code>123456789:AAH4k...</code>. Easiest way to copy it to this PC: <a href="https://web.telegram.org" target="_blank" rel="noopener">web.telegram.org</a>.</small></div></div>
+      <b>2. Paste the token</b><div class="row"><input type="text" class="tgTok" placeholder="123456789:AAH..." autocomplete="off" spellcheck="false"><button class="go small tgNext">Next</button></div>
+      <div class="tgMsg"></div></div>`);
+    const go = () => start(box.querySelector('.tgTok').value.trim());
+    box.querySelector('.tgNext').onclick = go;
+    box.querySelector('.tgTok').onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
+  async function start(token) {
+    const r = await api('/api/telegram/start', token ? { token } : {});
+    if (!r.ok) { if (useSaved && !token) { askToken(); say(r); } else say(r); return; }
+    draw(`<div class="tgc"><b>${useSaved ? '' : '3. '}Scan this with your phone, then tap Start</b>
+      <div class="qrrow"><div class="qr">${qr(r.link, 180)}</div><div>
+        <small>It opens your bot <b>${esc(r.bot)}</b> in Telegram with a one-time code. Tap <b>Start</b> at the bottom of the chat and you're done.</small>
+        <small>On this PC instead: <a href="${esc(r.link)}" target="_blank" rel="noopener">open the link</a>. The code works for 20 minutes.</small>
+        <div class="tgMsg"><span class="spin"></span>Waiting for you to tap Start...</div></div></div></div>`);
+    const t0 = Date.now();
+    const poll = async () => {
+      if (!document.body.contains(box)) return;
+      const c = await api('/api/telegram/check', {});
+      if (c.done) { draw(note(c)); if (onDone) setTimeout(onDone, 2500); return; }
+      if (!c.ok) { say(c); return; }
+      if (Date.now() - t0 < 20 * 60000) setTimeout(poll, 2500); else say({ ok: false, message: 'Stopped waiting. Press the button again for a new code.' });
+    };
+    setTimeout(poll, 2500);
+  }
+  useSaved ? start('') : askToken();
+}
+
+// ---- updates: a bar at the top when a newer version is out ----
+let updSkip = false;
+async function checkUpdate(tries = 0) {
+  const u = await api('/api/update/status');
+  if (!u || !u.ok || u.disabled) return u;
+  if (u.checking && !u.newer && tries < 8) { setTimeout(() => checkUpdate(tries + 1), 5000); return u; }
+  const bar = $('updBar');
+  if (!u.newer || updSkip) { show('updBar', false); return u; }
+  const busy = () => RUN && RUN.alive;
+  const apply = async () => {
+    const r = await api('/api/update/apply', {});
+    if (!r.ok) { bar.innerHTML = `<span>${esc(r.message)}</span><span class="sp"></span><button class="small quiet" id="updX">OK</button>`; $('updX').onclick = () => show('updBar', false); return; }
+    document.body.innerHTML = `<header><h1>OPEN <b>CRUISE</b> CONTROL</h1></header><main><p>${esc(r.message)}</p><p class="hint">A window shows the update. When it's done, Open Cruise Control opens in a new tab; you can close this one.</p></main>`;
+  };
+  bar.innerHTML = `<span><b>Version ${esc(u.remote)}</b> is available (you have ${esc(u.local)}).</span>
+    <a href="${esc(u.page)}/commits/main" target="_blank" rel="noopener">What changed</a><span class="sp"></span>
+    <span id="updCount" class="hint"></span><button class="small go" id="updGo">Update now</button><button class="small quiet" id="updNo">Not now</button>`;
+  show('updBar');
+  $('updGo').onclick = apply;
+  $('updNo').onclick = () => { updSkip = true; show('updBar', false); };
+  if (u.auto && !busy()) {                                  // automatic: 15 seconds to say "Not now"
+    let n = 15;
+    const tick = () => {
+      if (updSkip || !document.body.contains($('updCount'))) return;
+      if (busy()) { $('updCount').textContent = 'waiting for the running task to finish'; setTimeout(tick, 5000); return; }
+      if (n <= 0) return apply();
+      $('updCount').textContent = `updating by itself in ${n} s`; n--; setTimeout(tick, 1000);
+    };
+    tick();
+  }
+  return u;
+}
+
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Open Cruise Control"> <defs> <linearGradient id="oArc" x1="40" y1="200" x2="216" y2="200" gradientUnits="userSpaceOnUse"> <stop offset="0" stop-color="#00f0ff"/> <stop offset="1" stop-color="#ff2bd6"/> </linearGradient> <radialGradient id="oTile" cx="128" cy="96" r="190" gradientUnits="userSpaceOnUse"> <stop offset="0" stop-color="#16162a"/> <stop offset="1" stop-color="#06060c"/> </radialGradient> <filter id="oGlow" x="-30%" y="-30%" width="160%" height="160%"> <feGaussianBlur stdDeviation="5" result="b"/> <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge> </filter> </defs> <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#oTile)"/> <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#2a2a46" stroke-width="1"/> <path d="M 70.6 185.4 A 81 81 0 1 1 185.4 185.4" fill="none" stroke="#1e1e34" stroke-width="22" stroke-linecap="round"/> <path d="M 70.6 185.4 A 81 81 0 1 1 185.4 185.4" fill="none" stroke="url(#oArc)" stroke-width="14" stroke-linecap="round" filter="url(#oGlow)"/> <g stroke="#8a8aa6" stroke-width="4" stroke-linecap="round"> <line x1="128" y1="70" x2="128" y2="82"/> <line x1="87" y1="87" x2="95.5" y2="95.5"/> <line x1="169" y1="87" x2="160.5" y2="95.5"/> <line x1="70" y1="128" x2="82" y2="128"/> <line x1="186" y1="128" x2="174" y2="128"/> </g> <line x1="128" y1="128" x2="170" y2="80" stroke="#ffffff" stroke-width="10" stroke-linecap="round" filter="url(#oGlow)"/> <circle cx="128" cy="128" r="16" fill="#06060c" stroke="#00f0ff" stroke-width="6"/> <circle cx="128" cy="128" r="5" fill="#ff2bd6"/> <path d="M 186 58 l 12 -14 l 4 18 z" fill="#ff2bd6" filter="url(#oGlow)"/> </svg>`;
 document.querySelectorAll('.logo').forEach(e => e.innerHTML = LOGO);
 
@@ -502,8 +584,11 @@ async function openSetup() {
     ${chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>. ${/vl/.test(a.model) ? 'It can see the screen.' : 'For screen work, the add-on below adds one that can see the screen.'}` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
     ${chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
     ${scr ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
-    ${chk(nt.ok, 'Notices on your phone (optional)', esc(nt.detail || ''), `<div class="row"><input type="text" id="nUrl" placeholder="tgram://<bot token>/<chat id>  or  mailto://user:app-password@gmail.com"><button class="small" id="nSave">Save + test</button></div>`)}
+    ${chk(nt.ok, 'Notices on your phone (optional)', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>
+      <details><summary class="hint">Email or another service instead</summary><div class="row"><input type="text" id="nUrl" placeholder="mailto://user:app-password@gmail.com  or  tgram://<bot token>/<chat id>"><button class="small" id="nSave">Save + test</button></div></details>`)}
     ${chk(W.shortcut.ok, 'Desktop icon', esc(W.shortcut.detail), W.shortcut.can && !W.shortcut.ok ? '<button class="small" id="scBtn">Add it</button>' : '')}
+    <h2 style="font-size:.8rem;margin-top:1.1rem">UPDATES</h2>
+    <div id="sUpd" class="hint"><span class="spin"></span>Checking...</div>
     <h2 style="font-size:.8rem;margin-top:1.1rem">HOW CAREFUL</h2>
     <label>Ask me before</label><select id="apMode">
       <option value="cant_undo">steps that can't be undone (delete, send, install, admin, security) - recommended</option>
@@ -518,6 +603,17 @@ async function openSetup() {
   const msg = r => $('sMsgBox').innerHTML = `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
   document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = async () => msg(await api('/api/setup/run', { id: b.dataset.run })));
   $('nSave').onclick = async () => { msg(await api('/api/notify/set', { url: $('nUrl').value.trim() })); };
+  $('tgBtn').onclick = () => { $('tgBtn').classList.add('hidden'); tgConnect($('tgBox'), false, openSetup); };
+  const drawUpd = u => {
+    if (!u || u.disabled) { $('sUpd').innerHTML = esc((u && u.message) || 'Updates are not available.'); return; }
+    $('sUpd').innerHTML = `Version <b>${esc(u.local || '?')}</b>. ${u.newer ? `<span style="color:var(--cyan)">Version ${esc(u.remote)} is available.</span> <button class="small go" id="sUpdGo">Update now</button>`
+        : (u.checking ? '<span class="spin"></span>Checking for a newer one...' : (u.message ? esc(u.message) : 'Up to date.'))} <button class="small quiet" id="sUpdChk">Check now</button>
+      <label style="color:var(--text);margin-top:.35rem"><input type="checkbox" id="sUpdAuto" ${u.auto ? 'checked' : ''}> Update by itself when a new version is out (you get 15 seconds to say "Not now"; never while a task runs)</label>`;
+    if ($('sUpdGo')) $('sUpdGo').onclick = () => { updSkip = false; checkUpdate(); show('setup', false); };
+    $('sUpdChk').onclick = async () => { $('sUpd').innerHTML = '<span class="spin"></span>Checking...'; await api('/api/update/status', { force: true }); setTimeout(async () => drawUpd(await api('/api/update/status')), 6000); };
+    $('sUpdAuto').onchange = async e => msg(await api('/api/update/settings', { auto: e.target.checked }));
+  };
+  api('/api/update/status').then(drawUpd);
   if ($('scBtn')) $('scBtn').onclick = async () => { msg(await api('/api/shortcut', {})); };
   $('apSave').onclick = async () => { msg(await api('/api/agent/settings', { approve: $('apMode').value, model: $('apModel').value.trim() })); status(); };
   $('sRecheck').onclick = openSetup;
@@ -568,7 +664,8 @@ async function loadAway() {
   show('awayPill', a.on);
   const dirs = [['messages', 'Watch Teams and mail'], ['respond', 'Respond to messages (drafts, or send as me)'], ['alerts', 'Respond to alerts'], ['updates', 'Run updates (Windows)'], ['jobs', 'Take requests from my phone']];
   b.innerHTML = `<div class="hint"><span class="dot ${a.on ? 'on' : ''}"></span>${a.on ? `On since ${esc(a.since.slice(11, 16))}. ${a.pending.length} waiting.` : 'Off.'}
-      ${a.telegram ? (a.paired ? ` Phone: @${esc(a.pairedAs)}` : ' <span style="color:var(--warn)">Phone not paired.</span>') : ' <span style="color:var(--warn)">No Telegram set up (Setup).</span>'}</div>
+      ${a.telegram ? (a.paired ? ` Phone: @${esc(a.pairedAs)}` : ' <span style="color:var(--warn)">Phone not paired.</span> <button class="small go" id="awPairNow">Pair it</button>') : ' <span style="color:var(--warn)">No Telegram yet.</span> <button class="small go" id="awTgSetup">Connect Telegram</button>'}</div>
+    <div id="awTg"></div>
     ${a.on ? '<button class="small alt" id="awStop">I\'m back</button>' : '<button class="small go" id="awStart">I\'m stepping away</button>'}
     <button class="small quiet" id="awSet">${awOpen ? 'Hide settings' : 'Settings'}</button>
     ${a.pending.map(p => `<div class="item"><b>${p.important ? '<span style="color:var(--mag)">[!]</span> ' : ''}${esc(p.title)}</b>${p.summary ? `<small>${esc(p.summary)}</small>` : ''}
@@ -604,7 +701,10 @@ async function loadAway() {
   };
   if ($('awRiskOn')) $('awRiskOn').onclick = async () => { msg(await api('/api/away/accept-risk', { typed: $('awRisk').value.trim() })); setTimeout(loadAway, 300); };
   if ($('awRiskOff')) $('awRiskOff').onclick = async () => { msg(await api('/api/away/settings', { send_as_me: false })); setTimeout(loadAway, 300); };
-  if ($('awPair')) $('awPair').onclick = async () => msg(await api('/api/away/pair', {}));
+  const pairQr = () => { awOpen = true; const box = $('awTg'); tgConnect(box, true, () => { awOpen = false; loadAway(); }); };
+  if ($('awPair')) $('awPair').onclick = () => { pairQr(); $('awTg').scrollIntoView({ block: 'nearest' }); };
+  if ($('awPairNow')) $('awPairNow').onclick = pairQr;
+  if ($('awTgSetup')) $('awTgSetup').onclick = () => { awOpen = true; tgConnect($('awTg'), false, () => { awOpen = false; loadAway(); }); };
 }
 
 $('quitBtn').onclick = async () => { await api('/api/quit', {}); document.body.innerHTML = '<header><h1>OPEN <b>CRUISE</b> CONTROL</h1></header><main><p>Closed. You can close this tab.</p></main>'; };
@@ -612,6 +712,7 @@ setInterval(() => { if (!document.hidden) { loadInbox(); loadWatch(); if (!awOpe
 setInterval(() => { if (!document.hidden && !(RUN && RUN.alive)) loadRuns(); }, 15000);
 (async () => {
   const s = await status();
+  checkUpdate();
   loadTasks(); loadRuns(); loadInbox(); loadWatch(); loadAway();
   const W = await api('/api/setup');
   const missing = !(s && s.ollama && s.agent && s.agent.model) || !(W.steps.find(x => x.id === 'engine') || {}).ok;

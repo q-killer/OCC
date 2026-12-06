@@ -350,7 +350,7 @@ function Receive-Phone([int]$Wait) {
         # Pairing: once, with the code shown on the page; after that only that Telegram account is listened to.
         if (-not $tg.user_id) {
             $pc = Read-Json 'pair.json' $null
-            if ($text -match '^/pair\s+(\d{6})$' -and $pc -and $Matches[1] -eq [string]$pc.code -and (Get-Date) -lt (ConvertTo-AwayTime $pc.expires)) {
+            if ($text -match '^/(?:pair|start)\s+([A-Za-z0-9]{6,16})$' -and $pc -and $Matches[1] -eq [string]$pc.code -and (Get-Date) -lt (ConvertTo-AwayTime $pc.expires)) {
                 $tg.user_id = [long]$from.id; $tg.username = [string]$from.username; Save-Json 'tg.json' $tg; Remove-Item (Join-Path $D 'pair.json') -ErrorAction SilentlyContinue
                 Write-AwayJournal 'paired' "Telegram paired with @$($from.username) ($($from.id))" @{ user = $from.id }
                 Say "Paired. I'll only listen to you (@$($from.username)) from now on."
@@ -504,7 +504,7 @@ if ($S.directives.messages -and -not $NoWatcher) {
     }
 }
 $hello = "Away mode is on. Watching: $($on -join ', ').$(if ($S.CanSendAsMe) { ' It may send replies as you when you pick one.' })"
-if ($tgOk -and -not $tg.user_id) { $hello += "`nNot paired yet: open the page's AWAY panel and send me the /pair code it shows, so I can take your answers." }
+if ($tgOk -and -not $tg.user_id) { $hello += "`nNot paired yet: on the page, AWAY MODE > Pair my phone, then scan the code it shows (or send me the /pair code), so I can take your answers." }
 $null = Say "$hello`n/help for commands."
 Write-Host $hello -ForegroundColor Cyan
 if (-not $tgOk) { Write-Host 'No Telegram address in notify.urls: choices are only on the page (AWAY panel).' -ForegroundColor Yellow }

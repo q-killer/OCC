@@ -222,6 +222,31 @@ function Start-Terminal([string]$cmd, [string]$tag) {
 }
 $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
 
+# ---- updates (update.ps1 does the work; the page only asks and shows) -------------------------------------
+$UpdateCache = Join-Path $Log 'update.json'
+$script:UpdateProc = $null
+function Get-UpdateView {
+    $pol = Get-KitPolicy
+    $u = (Get-Settings).updates
+    $auto = -not ($u -and $u.PSObject.Properties['auto'] -and $u.auto -eq $false)
+    $chk = -not ($u -and $u.PSObject.Properties['check'] -and $u.check -eq $false)
+    $verFile = Join-Path $KitRoot 'VERSION'
+    $local = if (Test-Path $verFile) { (Get-Content $verFile -TotalCount 1).Trim() } else { '' }
+    if ($pol.PSObject.Properties['updates'] -and -not $pol.updates) { return [ordered]@{ ok = $true; disabled = $true; local = $local; message = 'Updates are switched off by your organization''s policy.' } }
+    $c = $null; if (Test-Path $UpdateCache) { try { $c = Get-Content $UpdateCache -Raw -Encoding UTF8 | ConvertFrom-Json } catch { } }
+    $stale = -not $c -or -not $c.checked -or [string]$c.local -ne $local -or ((Get-Date) - [datetime]$c.checked).TotalHours -ge 20
+    $busy = $script:UpdateProc -and -not $script:UpdateProc.HasExited
+    if ($chk -and $stale -and -not $busy) {      # ask in the background (a hidden window), so the page never waits on the internet
+        $sp = @{ FilePath = (Get-KitShell); ArgumentList = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'update.ps1')`" -Check"; PassThru = $true }
+        if ($Plat.IsWindows) { $sp.WindowStyle = 'Hidden' }
+        $script:UpdateProc = Start-Process @sp
+        $busy = $true
+    }
+    [ordered]@{ ok = $true; local = $local; remote = $(if ($c) { [string]$c.remote } else { '' }); newer = [bool]($c -and $c.newer -and [string]$c.local -eq $local)
+                checking = [bool]$busy; checked = $(if ($c) { [string]$c.checked } else { '' }); page = $(if ($c -and $c.page) { [string]$c.page } else { 'https://github.com/q-killer/OCC' })
+                message = $(if ($c -and -not $c.ok) { [string]$c.message } else { '' }); auto = $auto; check = $chk }
+}
+
 # ---- setup wizard: the add-ons it can install, and the desktop shortcut ---------------------------------------
 $KitRoot = Split-Path $Here -Parent
 $ps1 = { param($rel, $a = '') "& '$((Join-Path $KitRoot $rel) -replace "'", "''")' $a" }
@@ -470,7 +495,7 @@ $bytes = New-Object byte[] 24; [System.Security.Cryptography.RandomNumberGenerat
 $Token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
 $Url = "http://127.0.0.1:$Port/?t=$Token"
 $okHosts = @("127.0.0.1:$Port", "localhost:$Port")
-$Page = Get-Content (Join-Path $Here 'frontdoor.html') -Raw -Encoding UTF8
+$Page = (Get-Content (Join-Path $Here 'frontdoor.html') -Raw -Encoding UTF8).Replace('/*__QR_JS__*/', (Get-Content (Join-Path $Here 'qr.js') -Raw -Encoding UTF8))   # the QR code maker, inline (the page loads no scripts)
 
 function Read-Request($stream) {
     $buf = New-Object System.IO.MemoryStream; $one = New-Object byte[] 1; $tail = 0
@@ -655,6 +680,59 @@ function Invoke-Api($req) {
             if (Test-Path $tgf) { $t = Get-Content $tgf -Raw | ConvertFrom-Json; $t.user_id = $null; $t.username = ''; [IO.File]::WriteAllText($tgf, ($t | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) }
             return [ordered]@{ ok = $true; code = $code; message = "Send this to your bot within 10 minutes: /pair $code  (away mode must be on to hear it)" }
         }
+        '^/api/telegram/start$' {
+            # Connect Telegram without typing addresses: check the bot token, then the page shows a QR code that opens
+            # the bot with a one-time code. Tapping Start in Telegram sends "/start <code>"; /api/telegram/check finds it.
+            $allow = (Get-KitPolicy).notify_allow
+            if ($null -ne $allow -and $allow -notcontains 'tgram') { return [ordered]@{ ok = $false; message = "Your organization only allows notices by: $($allow -join ', ')" } }
+            $token = ([string]$in.token).Trim()
+            if (-not $token) { $cfg = Get-TgConfig; if ($cfg) { $token = $cfg.Token } }
+            if ($token -notmatch '^\d{5,15}:[A-Za-z0-9_-]{30,60}$') { return [ordered]@{ ok = $false; message = 'That isn''t a bot token. BotFather sends one like 123456789:AAH4k... (numbers, a colon, then about 35 letters). Paste all of it.' } }
+            try { $me = Invoke-TgWith $token 'getMe' @{} 15 } catch { return [ordered]@{ ok = $false; message = $_.Exception.Message } }
+            $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+            $rb = New-Object byte[] 10; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb)
+            $code = -join ($rb | ForEach-Object { $chars[$_ % $chars.Length] })
+            New-Item -ItemType Directory -Force $AwayDir | Out-Null
+            $exp = (Get-Date).AddMinutes(20).ToString('o')
+            $cfg = Get-TgConfig
+            if ($cfg -and $cfg.Token -eq $token) {          # pairing a different phone: away mode listens for the new one only
+                $tgf = Join-Path $AwayDir 'tg.json'
+                if (Test-Path $tgf) { $t = Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json; $t.user_id = $null; $t.username = ''; [IO.File]::WriteAllText($tgf, ($t | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) }
+            }
+            $u8 = New-Object Text.UTF8Encoding($false)
+            [IO.File]::WriteAllText((Join-Path $AwayDir 'tg-connect.json'), ([ordered]@{ token = $token; bot = [string]$me.username; code = $code; expires = $exp; started = (Get-Date).ToString('o') } | ConvertTo-Json), $u8)
+            [IO.File]::WriteAllText((Join-Path $AwayDir 'pair.json'), ([ordered]@{ code = $code; expires = $exp } | ConvertTo-Json), $u8)   # away mode, if it's on, pairs with it too
+            $link = "https://t.me/$($me.username)?start=$code"
+            return [ordered]@{ ok = $true; bot = "@$($me.username)"; link = $link; code = $code
+                               message = "Scan the code with your phone (or open the link), then tap Start in Telegram." }
+        }
+        '^/api/telegram/check$' {
+            $f = Join-Path $AwayDir 'tg-connect.json'
+            if (-not (Test-Path $f)) { return [ordered]@{ ok = $false; done = $false; message = 'Nothing is waiting to connect. Start again.' } }
+            $p = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ((Get-Date) -gt [datetime]$p.expires) { Remove-Item $f -Force; return [ordered]@{ ok = $false; done = $false; message = 'That code ran out (20 minutes). Start again for a new one.' } }
+            $tgf = Join-Path $AwayDir 'tg.json'
+            $tg = if (Test-Path $tgf) { Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{ offset = 0; user_id = $null; username = '' } }
+            $cfg = Get-TgConfig
+            # Away mode may have read the /start message first (it reads the same bot): then it has already paired.
+            if ($cfg -and $cfg.Token -eq $p.token -and $tg.user_id -and -not (Test-Path (Join-Path $AwayDir 'pair.json'))) {
+                Remove-Item $f -Force; return [ordered]@{ ok = $true; done = $true; message = "Connected: @$($tg.username) gets notices and answers away mode." }
+            }
+            try { $ups = @(Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $(if ($cfg -and $cfg.Token -eq $p.token) { [long]$tg.offset } else { 0 }); timeout = 0; allowed_updates = @('message') }) 15) }
+            catch { return [ordered]@{ ok = $false; done = $false; message = $_.Exception.Message } }
+            $hit = $ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' -and ([string]$_.message.text).Trim() -match "^/(start|pair)\s+$([regex]::Escape($p.code))$" } | Select-Object -Last 1
+            if (-not $hit) { return [ordered]@{ ok = $true; done = $false; message = 'Waiting for you to tap Start in Telegram...' } }
+            $from = $hit.message.from
+            Set-TgConfig $p.token ([string]$hit.message.chat.id)
+            $last = [long](($ups | Measure-Object -Property update_id -Maximum).Maximum) + 1
+            try { $null = Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $last; timeout = 0 }) 15 } catch { }   # mark read: the code can't be used again
+            $tg = [ordered]@{ offset = $last; user_id = [long]$from.id; username = [string]$from.username }
+            [IO.File]::WriteAllText($tgf, ($tg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+            Remove-Item $f, (Join-Path $AwayDir 'pair.json') -Force -ErrorAction SilentlyContinue
+            $who = if ($from.username) { "@$($from.username)" } else { [string]$from.first_name }
+            try { $null = Invoke-TgWith $p.token 'sendMessage' ([ordered]@{ chat_id = $hit.message.chat.id; text = "Connected to Open Cruise Control on $env:COMPUTERNAME. Notices come here, and in away mode only you ($who) can answer." }) 15 } catch { }
+            return [ordered]@{ ok = $true; done = $true; message = "Connected: $who gets notices and answers away mode. A hello is on its way to Telegram." }
+        }
         '^/api/away/answer$' {
             if (-not [string]$in.id) { return [ordered]@{ ok = $false; message = 'Which choice?' } }
             New-Item -ItemType Directory -Force $AwayDir | Out-Null
@@ -685,6 +763,33 @@ function Invoke-Api($req) {
                 shortcut = (Test-KitShortcut)
                 policy = [ordered]@{ managed = [bool](Get-KitPolicy).managed; message = [string](Get-KitPolicy).message }
             }
+        }
+        '^/api/update/status$' { if ($in -and $in.force) { Remove-Item $UpdateCache -Force -ErrorAction SilentlyContinue }; return (Get-UpdateView) }
+        '^/api/update/apply$' {
+            $v = Get-UpdateView
+            if ($v.disabled) { return [ordered]@{ ok = $false; message = $v.message } }
+            if (($runs.Values | Where-Object { -not $_.Proc.HasExited }) -or ($AgentRuns.Values | Where-Object { $_ -and -not $_.HasExited })) {
+                return [ordered]@{ ok = $false; message = 'A task is still running. Let it finish (or stop it), then update.' }
+            }
+            # A window you can watch: it waits for this page to close (so no file is in use), updates, and opens it again.
+            if ($Plat.IsWindows) {
+                Start-Process (Get-KitShell) -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'update.ps1')`" -Apply -WaitPid $PID -Restart" -WorkingDirectory $Here
+            } else {
+                $r = Start-Terminal "& '$((Join-Path $Here 'update.ps1') -replace "'", "''")' -Apply -WaitPid $PID -Restart" 'update'
+                if ($r -ne 'opened') { return [ordered]@{ ok = $false; message = $r } }
+            }
+            $script:quit = $true
+            return [ordered]@{ ok = $true; message = 'Updating. This page closes now and opens again when the update is done (about a minute).' }
+        }
+        '^/api/update/settings$' {
+            $f = Join-Path $Here 'settings.json'
+            $all = if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{} }
+            $u = if ($all.updates) { $all.updates } else { [pscustomobject]@{} }
+            if ($null -ne $in.auto) { $u | Add-Member -NotePropertyName auto -NotePropertyValue ([bool]$in.auto) -Force }
+            if ($null -ne $in.check) { $u | Add-Member -NotePropertyName check -NotePropertyValue ([bool]$in.check) -Force }
+            $all | Add-Member -NotePropertyName updates -NotePropertyValue $u -Force
+            [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
+            return [ordered]@{ ok = $true; message = 'Saved.' }
         }
         '^/api/onboarding/done$' { [IO.File]::WriteAllText((Join-Path $Log 'onboarding-done'), (Get-Date).ToString('o')); return [ordered]@{ ok = $true } }
         '^/api/notify/set$' {

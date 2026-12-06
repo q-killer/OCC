@@ -6,5 +6,6 @@
   "tasks_block": ["game-demo", "make-part", "print-part", "deal-watch", "deal-subscriptions"],
   "notify_allow": ["mailto", "msteams", "file", "console"],
   "teach_allow_domains": ["*.contoso.com", "portal.vendor-we-use.com"],
-  "sources_allow": ["ms365", "folder"]
+  "sources_allow": ["ms365", "folder"],
+  "updates": false
 }
