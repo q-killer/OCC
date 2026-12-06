@@ -1,0 +1,38 @@
+{
+  "id": "wifi-survey",
+  "title": "Survey nearby Wi-Fi",
+  "blurb": "Nearby networks, signal, channels, security, and the least crowded channel.",
+  "description": "Reads Windows' own Wi-Fi scan list (netsh wlan, no admin): every nearby access point with signal (% and estimated dBm), band, channel and security; flags open or old-WPA networks; marks the one this PC is on; and works out which 2.4 GHz channel (1, 6 or 11) is least crowded and how busy each 5/6 GHz channel is. Saves logs\\wifi-survey.txt. Read-only: never connects.",
+  "keywords": [
+    "wifi",
+    "wi-fi",
+    "wireless",
+    "wlan",
+    "signal",
+    "channel",
+    "interference",
+    "congestion",
+    "slow",
+    "access",
+    "point",
+    "ap",
+    "ssid",
+    "survey",
+    "dead",
+    "spot"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read Windows' list of nearby Wi-Fi access points",
+    "Show signal, band, channel and security for each, flagging weak security",
+    "Work out the least crowded 2.4 GHz channel and 5/6 GHz channel use",
+    "Save logs\\wifi-survey.txt"
+  ],
+  "params": [],
+  "commands": [
+    {
+      "ps": "..\\tools\\wifi-survey.ps1",
+      "args": {}
+    }
+  ]
+}
