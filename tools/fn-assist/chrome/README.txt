@@ -1,4 +1,4 @@
-OCC Field Nation Assistant - Chrome extension (v0.3)
+OCC Field Nation Assistant - Chrome extension (v0.4)
 =====================================================
 Runs inside your own Chrome with the Field Nation login you already have. No second browser, no extra program,
 nothing listening on any network port. Talks only to app.fieldnation.com and api.telegram.org.
@@ -20,8 +20,9 @@ Install (once, no admin)
   Pin it: puzzle-piece icon -> pin "OCC Field Nation Assistant". After an update: the reload arrow on its card.
 
 Telegram
-  Icon -> Settings & Telegram -> paste the token from @BotFather -> Save token -> send your bot the /pair code
-  shown -> Pair -> Send test notice.
+  Icon -> Settings & Telegram. Scan the first QR code with your phone (it opens @BotFather), send /newbot and make a
+  bot just for this (not the one away mode uses: two programs can't read one bot). Paste its token -> Save token.
+  Scan the second QR code and tap Start in Telegram: that pairs it, nothing to type. Then Send test notice.
 
 If it can't use your login directly, it runs the same requests inside a Field Nation tab (yours if one is open,
 otherwise a background tab it closes straight after). If Field Nation logs you out it tells you once on Telegram.
@@ -30,5 +31,6 @@ Files
   manifest.json  what it may do          background.js  the watcher and Telegram
   rules.js       your rules              normalize.js   Field Nation's data -> what the rules read
   popup.*        the icon's window       options.*      settings and Telegram
+  qr.js          the QR code maker (a copy of openadapt\qr.js; no outside code)
   test_rules.mjs, test_normalize.mjs     node <file> checks the rules against real Field Nation pay shapes
 Stop it any time: chrome://extensions -> switch it off.

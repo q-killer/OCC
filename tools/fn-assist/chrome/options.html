@@ -2,17 +2,21 @@
 <meta charset="utf-8">
 <title>OCC Field Nation Assistant - settings</title>
 <link rel="stylesheet" href="style.css">
-<style> body { max-width: 640px; margin: 0 auto; padding: 24px; } </style>
+<style> body { max-width: 640px; margin: 0 auto; padding: 24px; } .qrrow { display:flex; gap:14px; align-items:flex-start; margin-top:8px }
+  .qr { flex:0 0 auto; background:#fff; padding:5px; border-radius:8px; line-height:0 } .hidden { display:none } </style>
 <h1>OCC // FIELD NATION // SETTINGS</h1>
 
 <h2>TELEGRAM</h2>
-<div class="note">1. In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, copy the token it gives you.<br>
-2. Paste it here and press Save. It stays in this Chrome profile only.<br>
-3. Send your new bot: <code id="code"></code> &nbsp;then press <b>Pair</b>.</div>
+<div class="note" id="step1">Use a bot of its own (not the one Open Cruise Control's away mode uses: two programs can't read one bot).
+  <div class="qrrow"><div class="qr" id="qrFather"></div><div>
+    <b>1.</b> Scan with your phone (or <a href="https://t.me/BotFather" target="_blank" rel="noopener">open BotFather</a>), tap <b>Start</b>, send <code>/newbot</code>, pick a name and a username ending in <code>bot</code>.<br>
+    <b>2.</b> Paste the token BotFather sends here and press Save. It stays in this Chrome profile only.</div></div></div>
 <label>Bot token</label>
 <input id="token" type="password" autocomplete="off" placeholder="123456789:AA...">
 <button id="save-token">Save token</button>
-<button id="pair">Pair</button>
+<div class="note hidden" id="step3"><div class="qrrow"><div class="qr" id="qrPair"></div><div>
+  <b>3.</b> Scan this with your phone, then tap <b>Start</b> in Telegram. That pairs it; nothing to type.<br>
+  On this PC instead: <a id="pairLink" target="_blank" rel="noopener">open the link</a>. <span id="pairWait"></span></div></div></div>
 <button id="test">Send test notice</button>
 <button id="unpair" class="warn">Forget Telegram</button>
 <div id="tgmsg" class="note"></div>
@@ -22,4 +26,5 @@
 <h2>SCHEDULE</h2>
 <div class="row" id="settings"></div>
 <button id="save">Save rules</button> <span id="msg" class="note"></span>
+<script src="qr.js"></script>
 <script src="options.js" type="module"></script>

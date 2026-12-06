@@ -177,13 +177,15 @@ async function notify(text) {
   catch (e) { await status(`Telegram failed: ${e.message}`); return false; }
 }
 
-// Pairing: you send the bot "/pair <code>"; only a private chat that sent exactly that code is accepted.
+// Pairing: the QR code on the settings page opens your bot with a one-time code, so tapping Start sends
+// "/start <code>" (typing "/pair <code>" works too). Only a private chat that sent exactly that code is accepted.
 async function pair() {
   const { tg_code } = await get('tg_code');
+  if (!tg_code) return { ok: false, why: 'No pairing code yet: open Settings & Telegram.' };
   const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['message'] });
   const hit = updates.reverse().find((u) => u.message && u.message.chat && u.message.chat.type === 'private' &&
-                                            (u.message.text || '').trim() === `/pair ${tg_code}`);
-  if (!hit) return { ok: false, why: `No "/pair ${tg_code}" message found yet. Send it to your bot, then press Pair again.` };
+                                            ['/start ' + tg_code, '/pair ' + tg_code].includes((u.message.text || '').trim()));
+  if (!hit) return { ok: false, waiting: true, why: 'Waiting for you to tap Start in Telegram...' };
   const chat = hit.message.chat;
   await set({ tg_chat: chat.id, tg_name: chat.first_name || chat.username || String(chat.id) });
   await tg('getUpdates', { offset: hit.update_id + 1, timeout: 0 });     // mark read: the code can't be replayed
@@ -196,6 +198,7 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
     switch (m.type) {
       case 'check': await check(true); return { ok: true };
       case 'pair': return await pair();
+      case 'bot': { const me = await tg('getMe', {}); return { ok: true, bot: me.username }; }
       case 'test': return { ok: await notify('OCC Field Nation Assistant: test notice. Phone alerts are working.') };
       case 'forget-seen': await set({ seen: {}, history: [] }); return { ok: true };
       default: return { ok: false, why: 'unknown request' };

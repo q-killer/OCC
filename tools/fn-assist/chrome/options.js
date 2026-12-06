@@ -31,13 +31,19 @@ function read(box) {
   return o;
 }
 
+const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(r, (b) => a[b % a.length]).join(''); };
+let pollTimer = null;
+
 async function load() {
   const s = await chrome.storage.local.get(['rules', 'settings', 'tg_code', 'tg_chat', 'tg_name', 'tg_token']);
   let code = s.tg_code;
-  if (!code) { code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000); await chrome.storage.local.set({ tg_code: code }); }
-  $('code').textContent = `/pair ${code}`;
+  if (!code || !/^[A-Za-z0-9]{10}$/.test(code)) { code = newCode(); await chrome.storage.local.set({ tg_code: code }); }
+  $('qrFather').innerHTML = qrSvg('https://t.me/BotFather', 120);
   $('token').placeholder = s.tg_token ? 'saved (hidden)' : '123456789:AA...';
-  $('tgmsg').innerHTML = s.tg_chat ? `<span class="ok">Paired with ${s.tg_name}.</span>` : 'Not paired yet.';
+  $('tgmsg').innerHTML = s.tg_chat ? `<span class="ok">Paired with ${escHtml(s.tg_name)}.</span>` : (s.tg_token ? 'Token saved. Now scan the code below.' : 'Not set up yet.');
+  if (s.tg_token && !s.tg_chat) showPairCode(code); else $('step3').classList.add('hidden');
   $('rules').innerHTML = ''; $('settings').innerHTML = '';
   for (const [k, v] of Object.entries({ ...DEFAULTS, ...(s.rules || {}) })) field($('rules'), k, v);
   for (const [k, v] of Object.entries(s.settings || {})) field($('settings'), k, v);
@@ -45,22 +51,37 @@ async function load() {
 
 const ask = async (type) => chrome.runtime.sendMessage({ type });
 
+// Shows the QR code that opens the bot with this code, then checks every 3 seconds until Start was tapped.
+async function showPairCode(code) {
+  const b = await ask('bot');
+  if (!b || !b.ok) { $('tgmsg').innerHTML = `<span class="bad">${escHtml((b && b.why) || 'Telegram did not answer.')}</span>`; return; }
+  const link = `https://t.me/${b.bot}?start=${code}`;
+  $('qrPair').innerHTML = qrSvg(link, 170);
+  $('pairLink').href = link;
+  $('step3').classList.remove('hidden');
+  clearInterval(pollTimer);
+  const t0 = Date.now();
+  pollTimer = setInterval(async () => {
+    if (Date.now() - t0 > 20 * 60000) { clearInterval(pollTimer); $('pairWait').textContent = 'Stopped waiting: reload this page to try again.'; return; }
+    const r = await ask('pair');
+    if (r && r.ok) { clearInterval(pollTimer); $('step3').classList.add('hidden'); $('tgmsg').innerHTML = `<span class="ok">Paired with ${escHtml(r.name)}. Check Telegram.</span>`; }
+    else $('pairWait').textContent = (r && r.why) || '';
+  }, 3000);
+}
+
 $('save-token').onclick = async () => {
   const t = $('token').value.trim();
   if (!/^\d+:[\w-]{30,}$/.test(t)) { $('tgmsg').textContent = "That doesn't look like a bot token (numbers:letters)."; return; }
-  await chrome.storage.local.set({ tg_token: t, tg_chat: null, tg_name: null });
-  $('token').value = ''; $('tgmsg').textContent = 'Token saved. Now send the /pair message to your bot and press Pair.';
+  await chrome.storage.local.set({ tg_token: t, tg_chat: null, tg_name: null, tg_code: newCode() });
+  $('token').value = '';
   load();
-};
-$('pair').onclick = async () => {
-  const r = await ask('pair');
-  $('tgmsg').innerHTML = r.ok ? `<span class="ok">Paired with ${r.name}. Check Telegram.</span>` : `<span class="bad">${r.why}</span>`;
 };
 $('test').onclick = async () => {
   const r = await ask('test');
   $('tgmsg').innerHTML = r.ok ? '<span class="ok">Sent. Check your phone.</span>' : `<span class="bad">${r.why || 'Not paired yet.'}</span>`;
 };
 $('unpair').onclick = async () => {
+  clearInterval(pollTimer);
   await chrome.storage.local.set({ tg_token: null, tg_chat: null, tg_name: null, tg_code: null });
   load();
 };
