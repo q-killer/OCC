@@ -1,0 +1,209 @@
+OPEN CRUISE CONTROL - NOTES FOR IT AND SECURITY TEAMS
+
+What it is
+  A portable assistant that runs a local language model (Ollama), does what a person asks on their PC, and repeats
+  tasks they recorded by doing them once. Everything runs as the signed-in user. No installer, no service, no admin
+  rights, and no screen-control software: it uses Windows' own UI Automation, SendInput, screenshots and OCR.
+
+What it touches
+  Installing without a stick: install-occ.ps1, run as the user in an ordinary PowerShell window. It writes only to
+                      %LOCALAPPDATA%\OCC (or the -Dir given) plus an icon on the desktop and in the user's Start menu.
+                      It changes no machine settings; "Bypass" applies to its own window only. It stops, before
+                      downloading anything, if Group Policy sets PowerShell to AllSigned/Restricted or Constrained
+                      Language, and reports any program AppLocker/WDAC/Smart App Control won't run from that folder.
+                      Downloads, each checked against the publisher's SHA-256 where one is published: Ollama
+                      (github.com), Node.js (nodejs.org), Python embeddable (python.org), pip and packages
+                      (bootstrap.pypa.io, pypi.org, files.pythonhosted.org), models (ollama.com/registry.ollama.ai).
+                      It uses the PC's proxy with the user's Windows sign-in. While it runs it shows a slideshow
+                      with its progress: an HTML file in %TEMP%\occ-install-show opened in the default browser (it
+                      reads progress.js beside it; no server). -NoShow skips it. Updating from v7.0 or older removes
+                      the old browser teaching engine (Python packages openadapt-flow, playwright, windows-mcp and
+                      their Chromium; about 650 MB) and the files listed in removed-files.txt, inside the kit only.
+                      Remove it: delete the folder and the icons.
+  Network listening:  127.0.0.1 only. Ollama on 11434; the app's page on a random port, guarded by a one-time token and
+                      a Host check. Nothing listens on the network; no firewall rule is needed or created.
+  Outbound:           only what the user sets up - sites the agent or a task opens, sites they ask it to check,
+                      notice services in notify.urls (e.g. api.telegram.org), and Microsoft Graph if they connect
+                      Microsoft 365. The model runs locally; prompts and message text are not sent anywhere.
+  Microsoft 365:      via the open-source ms-365-mcp-server (Softeria, MIT), started with LIST/READ tools only
+                      (tools/ms365/read-only-tools.txt): it cannot send, move or delete. Sign-in is a device code;
+                      the token sits in the user's credential store (Credential Manager / Keychain), not on the stick.
+                      Your tenant's app-consent policy applies. Remove a sign-in: tools/ms365/setup-ms365.ps1 -Logout
+  Web page watching:  "Tell me when a web page changes" uses changedetection.io (dgtlmoon, Apache-2.0) if installed
+                      (tools/changedetection). It runs in batch mode: check, save, exit. Its web server is never
+                      started. It refuses private/intranet addresses unless settings.json page_watch.allow_private_addresses
+                      is true. Snapshots of watched pages: openadapt/logs/changedetection.
+  Away mode:          openadapt/away.ps1, started from the page. Talks to the owner's Telegram bot by fetching updates
+                      (outbound HTTPS to api.telegram.org; nothing listens), and only to the one Telegram account
+                      paired with a one-time code. Runs approved from the phone go through ask.ps1 like scheduled
+                      runs (policy "unattended": false switches away mode off). "Send replies as me" is off unless
+                      the owner types an acceptance phrase; it then uses tools/ms365/reply-tools.txt
+                      (adds Mail.Send, Mail.ReadWrite, ChatMessage.Send; sign-in: setup-ms365.ps1 -Login -Replies).
+                      Journal: logs/away/journal.jsonl, each line hash-chained to the previous one.
+  Microsoft 365:      sign-in now asks only for what the enabled tools need: User.Read, Mail.Read, Chat.Read
+                      (before v6.0 the connector's sign-in requested its full set of about 65 permissions).
+  Browser:            the kit no longer attaches to browsers (v7.1 removed remote debugging and its own Chromium).
+                      Web pages are used like any other window: through the screen, as the user.
+  Recording tasks:    openadapt/hands.ps1 -Record, started from the page as the user (hidden Windows PowerShell).
+                      It polls the mouse buttons and a short list of keys (Enter, Tab, Esc, arrows, F-keys, and
+                      shortcuts with Ctrl/Alt/Win) with GetAsyncKeyState: no hooks, no injected DLL. Ordinary typing
+                      is never read from the keyboard; what a box holds is read through UI Automation when the user
+                      leaves it, and password boxes are recorded only as "the user types a password here". Each click
+                      saves a 120x36 picture of the spot (to find it again). The result is plain JSON in
+                      openadapt/logs/recordings/<time>/, reviewed by the user, then saved as journeys/macro-<name>/.
+                      Replays are done by hands.ps1 -RunMacro (UI Automation + SendInput) and start at "watch" like
+                      any new task; a can't-undo task always asks first. Turn recording off: policy.json
+                      "tasks_block": ["record"]; recorded tasks: "macro-*".  Spreadsheets:       "Review a spreadsheet" reads .xlsx/.xlsm/.csv (openpyxl) and never changes the file; it writes a
+                      review page and a highlighted copy under openadapt/logs/sheets. Links (Google Sheets,
+                      SharePoint/OneDrive) are downloaded only if anyone with the link can open them.
+  Setup wizard:       its "set it up" buttons open a visible window running one of the kit's own setup scripts (a fixed
+                      list; nothing else can be started from the page). "Add the icon" writes one per-user shortcut
+                      (Desktop\Open Cruise Control.lnk on Windows, ~/.local/share/applications on Linux).
+  Game demo:          "Show off: play Minesweeper, Solitaire and SkiFree" sends mouse and keyboard input, but only
+                      to the game's own window while it is in front, and stops on Esc. tools/demo/setup-demo.ps1
+                      installs SkiFree (author's site, checksum-verified), two Microsoft Store games via winget, per
+                      user, and Playwright (it drives the installed Edge or Chrome for the kit's own game pages).
+                      Hide it on managed PCs: policy.json "tasks_block": ["game-demo"].
+  The agent:          openadapt/agent/occ_agent.py, one Python process per request, started by the page (hidden,
+                      as the user) or by ask.bat in a console. It runs PowerShell (powershell.exe -EncodedCommand,
+                      no profile, as the user), Python scripts in its run folder, the kit's own tasks (ask.ps1),
+                      recorded tasks, and the screen through openadapt/hands.ps1 -Serve: one Windows PowerShell child
+                      process on a private stdin/stdout pipe (no port, no network), using only Windows' UI Automation,
+                      MSAA (oleacc.dll, for classic Win32/WinForms controls), SendInput, screenshots and the Windows OCR
+                      engine. Every assembly it loads is Microsoft-signed or compiled by PowerShell's own Add-Type, so
+                      it runs under Smart App Control and WDAC policies that block unsigned DLLs. It can look, click, type, press keys, scroll,
+                      open a Start-menu app and bring a window forward; nothing else (no registry, file or process
+                      tools: commands go through the agent, where its rules apply). Decisions come from the local
+                      model; the safety rules are code:
+                      deleting, formatting, installing/uninstalling, sending (mail, POST requests), security and
+                      firewall changes, account changes, running as administrator, HKLM registry writes, stopping
+                      programs or services, network configuration and overwriting files all wait for the user's OK
+                      on the page or console (settings.json agent.approve: cant_undo (default), changes = anything
+                      that isn't read-only, never = no prompts). It never types into password or code fields. Stop,
+                      Esc or the mouse in the top-left corner stops it; it never runs from away mode or a schedule.
+                      Its brief is agent/soul.md (editable; it can't switch the rules off). Each run is kept in
+                      openadapt/logs/agent/<time>-<request>/: events.jsonl (every step, command, output, answer),
+                      screenshots, the scripts it wrote, state.json. The page talks to it only through those files.
+                      Saved runs become journeys/learned-* and start at "watch" like taught tasks. Turn it off with
+                      policy.json "tasks_block": ["figure-it-out"] (also blocks learned-*; wildcards work).
+  Command-line tools: tools/get.ps1 (task "get-tool"; the agent shows it to the user first) installs small, widely used
+                      tools from Scoop (scoop.sh, Unlicense/MIT): rg, fd, jq, yq, sqlite3, duckdb, 7z, uv, gh, dust,
+                      tldr (tools/catalog.json), or any Scoop app the user names. Per user, in %USERPROFILE%\scoop (or
+                      %SCOOP%), no admin, no UAC; Scoop's manifests pin each download's SHA-256. Scoop itself comes from
+                      get.scoop.sh (its hash is logged). Downloads: github.com and the tools' own release sites. Each tool
+                      is run once with --version so a Smart App Control / WDAC / antivirus block is reported at once.
+                      Scoop adds %USERPROFILE%\scoop\shims to the user's PATH and may set a per-user variable an app
+                      needs (tealdeer: TEALDEER_CONFIG_DIR). Tested under Smart App Control: all 11 run.
+                      Remove: tools/get.bat -Remove <name>, or delete %USERPROFILE%\scoop. Block it: policy.json
+                      "tasks_block": ["get-tool"]. The agent treats rg, fd, jq, dust and tldr as read-only, except with
+                      flags that write or start other programs (rg --pre, fd -x/-X, tldr --update).
+                      On a router/NAS (tools/get.bat -Router <ip> <pkg>) it connects with the Windows ssh client as
+                      the user (who types the password), detects apk (OpenWrt 25.12+) or opkg (older OpenWrt, Entware),
+                      shows the exact command, and runs it only after the user says yes.
+  Reports:            tools/hw-inventory.ps1, wifi-survey.ps1, network-survey.ps1, game-survey.ps1: read-only, no admin.
+                      Inventory: CIM/WMI, Get-PhysicalDisk, powercfg /batteryreport (SMART counters only if allowed).
+                      Wi-Fi: netsh wlan show networks (never connects). Network survey: one ping per address of the
+                      PC's own /24, SSDP/UPnP descriptions, IEEE's MAC-maker list (standards-oui.ieee.org, cached
+                      90 days), TCP connect to 16 common ports, web page titles. Use it only on networks you may survey.
+                      Results go to logs/ in the kit.
+  Files and documents: tools/office.py (via office.ps1) reads, searches, fills, merges, converts and creates PDF, Word,
+                      Excel, PowerPoint, CSV, HTML and .eml files with open-source libraries in the kit's own Python
+                      (pypdf, pdfplumber/pdfminer.six/pypdfium2, python-docx, openpyxl, xlrd, python-pptx, fpdf2; from
+                      pypi.org, hash-checked by pip). It never changes an original: edits go to a new file. Scanned
+                      pages are read with Windows' own OCR (tools/ocr-image.ps1). Converting Office files to PDF uses
+                      the user's Microsoft Office through COM (tools/office-com.ps1: hidden, read-only open, closed
+                      afterwards) or LibreOffice if present.
+                      tools/fetch.ps1 downloads a file the person asked for with Windows' curl.exe, verifies its
+                      SHA-256 (given or published by the source), adds the Zone.Identifier "from the internet" mark as
+                      a browser does, unpacks archives refusing paths outside the target, and never runs the file.
+                      tools/put.ps1 copies to shares/synced folders with robocopy as the user, never overwrites without
+                      being told to (conflicts listed), never deletes, and verifies every copy by SHA-256.
+                      Logs: logs/fetch.txt, logs/put.txt. Test on a PC: tools/test-files.ps1.
+  Mouse debounce:     tools/click-steady.ps1 (Click Steady), started by the user (click-steady.bat): a per-user
+                      low-level mouse hook (SetWindowsHookEx WH_MOUSE_LL) compiled by Add-Type, no DLL, no driver, no
+                      admin. It holds back each left/right button release 30 ms and drops a release + re-press that
+                      come closer together than that (a worn switch "bouncing"); the held release is re-sent with
+                      SendInput. Input from other programs (injected) is passed through untouched; over windows of
+                      elevated programs it steps aside. Tray icon with Pause/Exit. Setup adds a Startup-folder
+                      shortcut and turns ClickLock off, saving the old value; click-steady.bat uninstall undoes both.
+                      Some games' anti-cheat may object to input hooks: Pause it from the tray for those.
+                      Log: logs/click-steady.txt. tools/mouse-check.ps1 is the read-only diagnosis.
+  Scheduled tasks:    per-user, Task Scheduler folder \OCC\ (launchd / crontab on Mac / Linux). Only tasks that have
+                      earned "trusted" status run unattended, and each run re-checks that.
+  Files:              everything stays in the kit folder; logs in openadapt/logs.
+
+Control it with a policy file (openadapt/policy.example.json shows every key)
+  Windows %ProgramData%\OCC\policy.json - macOS /Library/Application Support/OCC/policy.json - Linux /etc/occ/policy.json
+    unattended false        nothing runs without a person approving it on screen
+    tasks_allow/_block      which tasks are offered at all
+    notify_allow            which notice services may be used (e.g. only internal email)
+    sources_allow           which message sources the watcher may read
+    max_runs_per_hour       cap on unattended runs
+  The page shows MANAGED and your message when a policy is in effect.
+
+Audit
+  Every request, approval, correction and result: openadapt/logs/journeys.jsonl (with computer and user name).
+  Every message the watcher looked at, its decision and why: openadapt/logs/watch.jsonl.
+  "Make an activity report" produces CSV and HTML for a date range (values hidden unless asked).
+
+Check it yourself (5 minutes)
+  1. Every file the kit ships is listed in MANIFEST.txt with its size, SHA-256 and a one-line purpose.
+     tools\verify-kit.bat (or: powershell -ExecutionPolicy Bypass -File tools\manifest.ps1 -Verify) recomputes the
+     hashes and lists anything changed, missing, or added since the release. The release zip's own SHA-256 is
+     published next to it.
+  2. Every script starts with a plain-language header: what it does, what it reads and writes, what it sends where,
+     and whether it needs admin (none does). Patterns scanners react to are explained where they are used.
+  3. tools\audit-signatures.ps1 lists signature status; scan the folder with your own antivirus as usual.
+
+What a scanner or EDR may notice, and why it is there
+  Nothing is obfuscated: no -EncodedCommand, no Invoke-Expression of downloaded text, no base64 code, no packed or
+  self-extracting files. Scripts are plain text; the only compiled code is C# in Add-Type blocks, readable in the
+  .ps1 and compiled in memory by Microsoft's compiler.
+  -ExecutionPolicy Bypass   In the .bat launchers only, for that one PowerShell process, so unsigned scripts from a
+                            downloaded zip can run. It changes no policy; Group Policy AllSigned/Restricted still wins.
+  Add-Type + P/Invoke       hands.ps1 (screen control), click-steady.ps1 (mouse debounce), mouse-check.ps1,
+                            game-mods.ps1: calls into user32/kernel32/oleacc to click, read controls and settings.
+  SendInput / input hooks   hands.ps1 replays clicks and keys the person asked for. click-steady.ps1 is a mouse-only
+                            low-level hook (WH_MOUSE_LL) that delays button releases 30 ms. No keyboard hook exists in
+                            the kit.
+  GetAsyncKeyState          Esc as the emergency stop (agent, hands.ps1); the macro recorder (hands.ps1 -Record,
+                            started by the person) notes Enter/Tab/arrows/F-keys and Ctrl/Alt/Win shortcuts only,
+                            never typed text and never password boxes. See the comment above OccNative.Poll().
+  Screenshots and OCR       hands.ps1 and skills/screenshot-win.ps1, when the person's task needs the screen. Images
+                            stay in the run's folder on the PC.
+  Hidden PowerShell windows Background helpers (the page's agent, Click Steady's tray icon, schedules) run without a
+                            console; each is listed in the page and the logs.
+  Starts at sign-in         Only what the person turns on: Click Steady (Startup-folder shortcut) and the kit's own
+                            schedules (per-user scheduled tasks in the \OCC\ task folder, plus "Fieldkit model
+                            benchmark" if the owner runs bench-models.ps1 -Install). Each has an off/uninstall switch.
+  Downloads                 Only from named hosts, saved to files, checksums verified where the publisher gives them:
+                            ollama.com, python.org, nodejs.org, pypi.org/files.pythonhosted.org and bootstrap.pypa.io, github.com and
+                            api.github.com (releases), download.sysinternals.com (Sigcheck), get.scoop.sh,
+                            standards-oui.ieee.org (MAC makers), ski.ihoc.net (the demo's SkiFree), and the game-fix
+                            sources in game-mods.ps1; and whatever address the person asks tools/fetch.ps1 to download
+                            (shown first, checksum-checked). The start page loads its fonts from fonts.googleapis.com /
+                            fonts.gstatic.com. Nothing downloaded is run from memory.
+  Outbound messages         Only services the owner configures (notify.urls, Telegram bot for Away mode), all
+                            outbound HTTPS.
+  Field Nation assistant    Optional Chrome extension (tools/fn-assist/chrome), loaded by the person with "Load
+                            unpacked"; nothing installs it. Permissions: storage, alarms, scripting; hosts
+                            app.fieldnation.com and api.telegram.org only. It reads the person's own work-order lists
+                            with their existing login every 17 minutes (06:00-20:00) and sends matches to their own
+                            Telegram bot. It sends nothing to Field Nation ("dry" mode), listens on no port, and is
+                            switched off at chrome://extensions.
+  Listening ports           Only Ollama, bound to 127.0.0.1:11434 (this PC only; the installer sets OLLAMA_HOST so).
+                            Nothing listens on the network.
+  Agent commands            Each PowerShell command the agent runs is written to a readable stepNN.ps1 in the run's
+                            folder and run with -File, so the record of what ran is the file that ran.
+
+Signing
+  The kit's scripts and the bundled Goose binary can be signed with the owner's Microsoft Artifact Signing certificate
+  (tools/sign-kit.ps1). Trust that publisher in your allow-listing tool (WDAC/AppLocker/Intune) rather than the files.
+  tools/audit-signatures.ps1 lists every program and script on the stick with its signature status. On Windows the
+  programs are checked with Microsoft Sysinternals Sigcheck (setup-platform.ps1 -Only sigcheck; it is only used if its
+  own Microsoft signature is valid). -Csv saves the list; -VirusTotal also looks up program hashes on virustotal.com
+  (hashes only, never files).
+
+Blocking it entirely
+  It needs PowerShell script execution for the user and a writable folder. Your existing AppLocker/WDAC rules for
+  unsigned scripts and executables from removable drives apply to it like anything else.

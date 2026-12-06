@@ -1,0 +1,116 @@
+OPEN CRUISE CONTROL
+
+Start it
+  Windows:  double-click  Open-Cruise-Control.bat   (the setup wizard can put an icon on your desktop)
+  Mac:      double-click  Open-Cruise-Control.command   (first time: if macOS says it can't check it, right-click > Open)
+  Linux:    double-click  Open-Cruise-Control.sh, or in a terminal:  sh Open-Cruise-Control.sh
+
+Install it on a PC (no USB stick, no administrator)
+  1. Unzip open-cruise-control-...-full.zip (right-click it > Extract All).
+  2. Optional, and what an IT department will want: double-click tools\verify-kit.bat in the unzipped folder. It
+     checks every file against MANIFEST.txt (SHA-256) and says "Every file matches the release". IT-ADMIN.txt explains
+     everything the kit does, and why a scanner might take a second look at some of it.
+  3. Double-click install-occ.bat in the unzipped folder. (If Windows says it protected your PC: More info > Run
+     anyway. That is Windows' warning for any unsigned script from the internet.)
+  Or put install-occ.bat, install-occ.ps1 and the zip in Downloads and double-click install-occ.bat there.
+     Or, in a PowerShell or cmd window in Downloads (NOT "Run as administrator"):
+       powershell -NoProfile -ExecutionPolicy Bypass -File .\install-occ.ps1
+     Typing just .\install-occ.ps1 fails with "not digitally signed": that's Windows' rule for downloaded scripts,
+     which the line above sets aside for that one window.
+  It updates the kit already on the PC (the folder your icon opens, or X:\OCC on any drive; it asks if there are
+  several), else installs into %LOCALAPPDATA%\OCC (-Dir <folder> to choose): Ollama, a small Python and models that fit the PC (about 2 GB plus
+  1-20 GB of models; 15-60 minutes), adds a desktop icon and opens the setup wizard. While it works, a page in your
+  browser shows what the kit can do and how far along it is (just a file; close it any time). Run it again to update
+  or to retry a step; your settings, tasks and models are kept. A patch zip in Downloads updates an installed kit.
+  -CheckOnly says whether the PC allows it without changing anything. -From <link> fetches the zip from a link
+  (GitHub, Dropbox, Google Drive, OneDrive/SharePoint). Log: %LOCALAPPDATA%\OCC\logs\install.log
+
+The first time, Setup opens: one checklist of what this computer has (model engine, a model, the Python engine,
+a model that can see the screen, notices, desktop icon), with one button for anything missing. Setup (top right)
+opens it again any time. It also sets how careful the agent is (below).
+
+Seeing and using the screen needs nothing installed: it uses what Windows already has (UI Automation for the names
+of buttons and boxes, the mouse and keyboard, screenshots, and Windows' text recognition for Citrix and remote
+desktops). To check a PC: double-click tools\test-hands.bat (a small test window of its own; about 30 seconds).
+
+Using it: one box, one live log
+  Type what you want done in your own words and press Go (or Ctrl+Enter). The agent works it out one step at a time,
+  the way you would: PowerShell and Python for anything a command can do, the kit's ready-made tasks (reports,
+  spreadsheet review, site checks...), and the screen (open programs, click, type, read; Citrix and remote desktops
+  too) when it has to. Its brief is openadapt\agent\soul.md: a power user, programmer, systems/network analyst and
+  defensive security expert working for a field engineer. Edit it to change how it thinks; the safety rules are in
+  code and don't change with it.
+  The log below the box shows every step as it happens: what it's thinking, each command (open "command" to see it),
+  the output as it streams, pictures of the screen, and every error in red, with the technical detail one click away.
+  - It asks you when it needs something only you know: answer with a button or type it.
+  - Steps that can't be undone (deleting, sending, installing, admin, security, accounts, network settings,
+    stopping programs, overwriting files) wait for your OK: Yes / No / Always in this run / or type what to do
+    instead. Setup > How careful: ask before any change, or never (full control, your risk).
+  - Type in the box under the log while it works to correct it ("not that folder, use D:").
+  - Stop: it stops after the current step; press again (End it now) to end it at once. Esc or the mouse pushed into
+    the top-left corner of the screen also stops it.
+  - When it's done: the answer is highlighted. "Not right, or more to do?" carries on from there with what it found.
+    "Save as a task" keeps what worked: it appears under Saved tasks and next time follows the same steps, with
+    fewer questions. Saved tasks start in watch mode and earn trust (3 clean runs: one OK; 8: can be scheduled).
+  - If the agent itself crashes, the run says CRASHED with its last output and where the full log is.
+  Recent (right) lists every run; click one to see its whole log again. Everything is kept in openadapt\logs\agent\
+  (events.jsonl, screenshots, the scripts it wrote). Small local models handle a few steps well; for long jobs,
+  expect it to ask you along the way. The same agent runs in a console window: ask.bat <what you want>.
+
+Record a task: show it once (Windows)
+  Press "Record a task" (next to Go), then do the job the way you always do, in its own windows. Press Stop when
+  you're done. It notes each click and shortcut, and what each box holds when you leave it: it never reads your
+  keystrokes, and password boxes are skipped (each run, you're asked to type those yourself).
+  - Pauses are learned: if the To box took 2 seconds to appear, the step waits for it (up to 3x as long), no fixed delays.
+  - Each step remembers several ways to find its target: its name, the label next to it ("To"), the text on screen,
+    its picture, its place in the window. If a box moves or is renamed, a later way finds it, and the step is updated.
+  - Then you review it: a name, what it does and what it's for, caveats ("the To box fills in late", "check the
+    customer is open first"); the model drafts these for you to correct. Untick steps you didn't mean. Give a typed
+    value a setting name (customer_email) and it becomes something you fill in on each run.
+  - Replays are exact and need no model. If a step goes differently, the agent takes over from that step, with your
+    description, caveats and the screen; if nobody is there (a schedule), it stops at that step and tells you.
+  - A recorded task is a plain file (openadapt\journeys\macro-...\macro.json): you can read it, copy it to another PC,
+    or edit it. It can also repeat steps for each row of a spreadsheet: put {"do": "for_each", "list": "C:\\list.csv"}
+    before them and {"do": "end"} after; the CSV's column names become values like {email}.
+  Try it on the practice form first: ask for "the practice billing form for Delta Farms, residential".
+  Only this computer can open the page, and nothing needs an administrator. Close the small window (or Quit) to stop.
+
+Away mode (the AWAY MODE panel, top of the right column)
+  Press "I'm stepping away". While you're gone it watches mail/Teams and alerts, and anything it can't settle on its own
+  comes to Telegram as lettered choices: tap A, B, C..., or type what you want instead ("tell him Thursday").
+  "say: <text>" replies with exactly those words. /do <request> asks it to do something. /status /pending /log /stop.
+  Important things (urgent, an outage, or a sender you marked important) ring and mention your @username; the rest
+  arrive silently. Unanswered choices expire and nothing happens. When you're back you get a briefing.
+  First time: Settings > "Pair my phone", then send the /pair code to your bot (it only listens to that account).
+  "Send replies as me" is off until you type I ACCEPT THE RISK in Settings; until then replies are drafts you send.
+  Everything it does goes into a tamper-evident journal (logs\away\journal.jsonl).
+
+On the page
+  IDEAS       examples for field service, IT and help desk, office and admin, managers: click one to try it
+  INBOX       messages that need your OK
+  WATCH MY MESSAGES   it acts on a message only if you listed that sender for that task, the task has earned trust
+              and can be undone, and every detail it needs is in the message. Otherwise the message waits in INBOX.
+              "Try rules only" shows what it would decide without doing anything.
+  SAVED TASKS what you recorded or saved (a dot = recorded); "Run", and "Schedule" once a task has earned it
+
+Checking the agent
+  tools\occ-test.bat runs eight everyday requests through the agent with nobody answering (a note, a spreadsheet,
+  Notepad on the screen, a delete it must stop at, a web price...) and saves what happened in
+  tools\occ-test\results. tools\occ-test\README.txt says what each test proves. About 6 minutes.
+
+Field Nation assistant (optional, Chrome)
+  A Chrome extension that watches your Field Nation work orders and sends the ones worth taking to your phone on
+  Telegram, with the counter-offer it would make. Load it from tools\fn-assist\chrome (chrome://extensions >
+  Developer mode > Load unpacked); its README.txt has the rules and the Telegram pairing.
+
+Preparing a stick (once, technical - the wizard does the rest)
+  1. Format the stick exFAT, so Windows, Mac and Linux can all read and write it.
+  2. On Windows:  powershell -ExecutionPolicy Bypass -File setup-platform.ps1 -All
+       puts Ollama, Goose, Node.js and PowerShell for Windows, Mac (Apple Silicon) and Linux in bin\<system>\
+  3. Models: tools\copy-models.ps1 copies them to models\ollama (shared by every system).
+  4. Microsoft 365 mail/Teams: tools\ms365\setup-ms365.ps1 (add -Teams), then switch the ms365 source on in
+     openadapt\watch.json. Before leaving a client's PC: -Logout.
+  5. Checks: test-platform.ps1 (this computer), tools\test-all.ps1 (everything), tools\test-watch.ps1 (message safety).
+  6. Signing (your PC only): tools\audit-signatures.ps1 lists what's unsigned; tools\sign-kit.ps1 signs it.
+  7. Tidy up old tools: tools\tidy.ps1 (shows what it would move or remove; -Apply to do it).
+  At work: IT-ADMIN.txt explains what it touches and how IT can set rules (policy.json) for their machines.

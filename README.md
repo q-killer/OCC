@@ -1,0 +1,75 @@
+# Open Cruise Control (OCC)
+
+A local AI assistant for field engineers, IT and office work. It runs on your own PC with local models (Ollama), so
+nothing you type leaves the machine. Ask for something in your own words and it works it out one checked step at a
+time. Or record a task once and it repeats it exactly, earning trust with each clean run.
+
+- **No servers, no admin.** Everything runs as you. The only thing listening is Ollama on `127.0.0.1`.
+- **Asks before anything it can't undo**, and a "no" stays a no. A refused change can't be made another way.
+- **Shows every step.** One box and one live log, with every command it ran saved as a readable file.
+- **Windows first**, with Mac and Linux launchers. It sees and uses the screen through Windows' own UI Automation,
+  input and OCR, with nothing extra to install.
+
+## Quick start (Windows)
+
+1. Download the release zip and unzip it (right-click > Extract All).
+2. Optional: double-click `tools\verify-kit.bat` to check every file against `MANIFEST.txt` (SHA-256).
+3. Double-click `install-occ.bat`. It installs into `%LOCALAPPDATA%\OCC` for your user only and doesn't need an
+   administrator. It also sets up Ollama, a small Python and the models that fit your PC.
+4. Open it from the desktop icon, or with `Open-Cruise-Control.bat` (`.command` on Mac, `.sh` on Linux).
+
+Full instructions are in [START-HERE.txt](START-HERE.txt).
+
+## What it can do
+
+| | |
+|---|---|
+| **The agent** | Plain-language requests carried out with PowerShell, Python, the kit's tasks and the screen ([openadapt/agent](openadapt/agent)). Its brief is [soul.md](openadapt/agent/soul.md). |
+| **Recorded tasks** | Do a task once and it replays it, finding things that moved and waiting for slow windows. The agent finishes any step that goes differently. |
+| **Ready-made tasks** | Deal watching, site checks, page watching, reading documents, downloads, share copies, hardware/Wi-Fi/network surveys, activity reports, 3D parts ([openadapt/journeys](openadapt/journeys)). |
+| **Documents** | `tools\office.ps1` reads, fills, converts and compares PDF, Word, Excel, PowerPoint, HTML, email and scanned images. |
+| **Away mode** | Keeps watch while you're away. Anything it can't settle on its own waits for your OK (Telegram or other notices). |
+| **Field Nation assistant** | A Chrome extension that filters Field Nation work orders by distance, rate and schedule and texts you the good ones, with a counter-offer ([tools/fn-assist/chrome](tools/fn-assist/chrome/README.txt)). |
+| **Test bench** | `tools\occ-test.bat` runs eight everyday requests through the agent with nobody answering ([tools/occ-test](tools/occ-test/README.txt)). |
+
+## How careful it is
+
+- **Read-only or reversible steps** run straight away and are logged.
+- **Anything that can't be undone** asks first: deleting, overwriting, sending, buying, or closing a window someone
+  else is using. Two unanswered asks in a row end the run with "waiting for your OK".
+- **Tasks earn trust.** A new task runs while you watch, gets one OK after 3 clean runs, and runs on its own after
+  8. Any failure sends it back to the start.
+- **IT can set limits** with `openadapt\policy.json`. [IT-ADMIN.txt](IT-ADMIN.txt) lists every file, connection
+  and permission.
+
+## Layout
+
+```
+install-occ.ps1 / .bat     installer (per user, no admin)        START-HERE.txt   using it
+Open-Cruise-Control.*      launchers                             IT-ADMIN.txt     for IT and security teams
+MANIFEST.txt               every file with its SHA-256           removed-files.txt  cleaned up on update
+openadapt\                 the engine: front door page, agent, tasks, skills, away mode, schedules
+  agent\occ_agent.py       the agent (standard-library Python); soul.md is its brief
+  hands.ps1                seeing and using the screen with Windows' own tools
+  journeys\                ready-made tasks (journey.json each)      skills\  the steps they run
+tools\                     documents, downloads, surveys, signing, tests, the Field Nation extension
+assets\                    icons
+```
+
+## Docs
+
+- [START-HERE.txt](START-HERE.txt): install and everyday use
+- [IT-ADMIN.txt](IT-ADMIN.txt): what it touches, network hosts, policy, signing
+- [openadapt/README.md](openadapt/README.md): technical notes and full version history (newest last)
+- [tools/occ-test/README.txt](tools/occ-test/README.txt): the test bench
+- [tools/fn-assist/chrome/README.txt](tools/fn-assist/chrome/README.txt): the Field Nation assistant
+
+## Development
+
+- Check the kit: `tools\test-all.ps1` (everything), `test-platform.ps1` (this computer), `tools\test-hands.bat`
+  (the screen), `tools\occ-test.bat` (the agent end to end).
+- Field Nation rules: `node tools/fn-assist/chrome/test_rules.mjs` and `test_normalize.mjs`.
+- Release: `pwsh tools/manifest.ps1 -Make -Version <x.y>` rewrites `MANIFEST.txt`. Add the paths of any files the
+  release drops to `removed-files.txt`.
+
+Version 7.5. History is in [openadapt/README.md](openadapt/README.md).

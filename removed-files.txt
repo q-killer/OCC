@@ -1,0 +1,17 @@
+# Files and folders older versions had and this one doesn't. install-occ.ps1 removes them when it updates a kit
+# (only inside the kit folder). Your own tasks, settings and logs are never on this list.
+# v7.1: the browser teaching engine (openadapt-flow) and its practice lessons
+openadapt/oa_launch.py
+openadapt/oa.bat
+openadapt/journeys/01-demo
+openadapt/journeys/02-practice-teach
+openadapt/journeys/05-teach-new
+openadapt/skills/teach-new.ps1
+openadapt/browsers
+# v7.5: the Field Nation assistant's first drafts (replaced by the Chrome extension in tools\fn-assist\chrome)
+tools/fn-assist/chrome/hook.js
+tools/fn-assist/chrome/relay.js
+tools/fn-assist/rules.py
+tools/fn-assist/test_rules.py
+# v7.5: a one-off helper from testing (tools\occ-test.bat 3 5 runs chosen tests)
+tools/occ-test-rerun.bat

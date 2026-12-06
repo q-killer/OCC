@@ -1,0 +1,3 @@
+@echo off
+rem ask.bat - run requests from the kit's top folder:   ask.bat   (then type)   or   ask.bat check slickdeals for ...
+call "%~dp0openadapt\ask.bat" %*
