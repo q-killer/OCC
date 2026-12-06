@@ -131,9 +131,11 @@ function Invoke-Update {
         Get-ChildItem (Join-Path $Kit '_backup') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 3 |
             ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
 
+        # Models and programs (Ollama, Node.js) are left as they are: checking them can mean gigabytes of downloads.
+        # install-occ.bat updates those whenever you choose to run it.
         Write-Step '  installing with the new version''s installer (settings, tasks, logs and models are kept)'
         $shell = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } else { 'pwsh' }
-        & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $new 'install-occ.ps1') -From $new -Dir $Kit -NoStart -NoShow -NoShortcut
+        & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $new 'install-occ.ps1') -From $new -Dir $Kit -NoStart -NoShow -NoShortcut -NoModels -NoPrograms | Out-Host   # shown, not returned
         $code = $LASTEXITCODE
         if ($code -ne 0 -and $code -ne 2) { throw "The installer stopped (exit $code). Your copy from before is in $bak (update.ps1 -Rollback)." }
         $o = [pscustomobject]@{ ok = $true; local = (Get-KitVersion); remote = $newVer; newer = $false; checked = (Get-Date).ToString('o'); page = $cfg.page

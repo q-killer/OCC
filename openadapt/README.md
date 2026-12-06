@@ -665,3 +665,6 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
 - GETTING-STARTED.md (new to it? start there) and LICENSE (MIT).
 - 7.6.1: the Field Nation assistant's automatic checks are now a switch (icon: Start / Stop automatic checks) and
   start switched off; Check now always works.
+- 7.6.2: an update now shows the installer's progress, and leaves models and programs (Ollama, Node.js) alone, so it
+  takes about a minute; the first real update (7.5 -> 7.6.1 on the PC) took 13 minutes, nearly all of it a new
+  Ollama download and model checks. Run install-occ.bat to refresh those when you choose.
