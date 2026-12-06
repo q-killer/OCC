@@ -1,0 +1,13 @@
+# Away mode with "send replies as me" on: the reading tools, plus replying to a mail and posting in a Teams chat.
+# Signing in with this list (setup-ms365.ps1 -Login -Replies) asks Microsoft for: User.Read, Mail.Read, Chat.Read,
+# Mail.Send, Mail.ReadWrite (reply drafts), ChatMessage.Send. Nothing can delete, move, forward or create chats.
+^get-current-user$
+^verify-login$
+^list-mail-folder-messages$
+^list-mail-messages$
+^get-mail-message$
+^list-chats$
+^list-chat-messages$
+^reply-mail-message$
+^create-reply-draft$
+^send-chat-message$
