@@ -1,0 +1,58 @@
+{
+  "id": "download",
+  "title": "Download a file",
+  "blurb": "Download from a link, check its checksum, keep it in the kit's downloads folder.",
+  "description": "Downloads one file from a web address with Windows' own curl (resumes if the connection drops), checks it against the SHA-256 you give or one the publisher posts next to it, and marks it as downloaded from the internet, as a browser would. Never runs what it downloads. Saved in the kit's downloads folder unless a folder is given. To unpack archives, the agent uses tools\\fetch.ps1 -Extract.",
+  "keywords": [
+    "download",
+    "fetch",
+    "get",
+    "file",
+    "archive",
+    "zip",
+    "link",
+    "url",
+    "installer",
+    "driver",
+    "firmware",
+    "iso",
+    "checksum",
+    "sha256"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Download the file (resumable)",
+    "Check its SHA-256 (given, or published by the source)",
+    "Save it and show where, with its checksum"
+  ],
+  "params": [
+    {
+      "name": "url",
+      "description": "The web address of the file (https://...)",
+      "required": true,
+      "pattern": "^https?://[^\\s\"<>]{3,1000}$"
+    },
+    {
+      "name": "folder",
+      "description": "Optional: folder to save into",
+      "required": false,
+      "pattern": "^[^\\r\\n\"<>|*?]{3,400}$"
+    },
+    {
+      "name": "sha256",
+      "description": "Optional: the SHA-256 the file must have",
+      "required": false,
+      "pattern": "^[0-9a-fA-F]{64}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "..\\tools\\fetch.ps1",
+      "args": {
+        "Url": "{param:url}",
+        "Out": "{param:folder}",
+        "Sha256": "{param:sha256}"
+      }
+    }
+  ]
+}
