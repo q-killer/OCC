@@ -51,6 +51,9 @@ What it touches
                       host (http:// refused), programs by process name or title. The model, logs and step lists get
                       the name only. Pasting marks the clipboard as excluded from history and cloud clipboard and
                       restores it. Policy "logins": false switches it off. One-time codes and card fields are refused.
+  Web search:         openadapt/skills/web-search.ps1 opens a bing.com search or shopping URL (or a page the agent
+                      names) in the default browser and reads it through UI Automation; it closes only the tab it
+                      opened, and only if that tab is still in front. No requests outside the browser.
   Flight search:      openadapt/skills/flight-search.ps1 opens a skiplagged.com search URL in the default browser
                       (Start-Process) and reads the results through Windows UI Automation, as a screen reader
                       would. No scraping requests, no account, no stored cookies. It never fills forms or books;

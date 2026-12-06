@@ -69,6 +69,12 @@ every command it runs.
 The first two only read, so they won't ask you anything. The others make something new, so they shouldn't ask
 either. If it ever asks **Yes / No**, read what it wants to do first. **No** always stops that step.
 
+## Looking things up
+
+Ask for anything current, like prices, products, gift ideas or opening hours: OCC searches Bing (or Bing Shopping) in your
+own browser, reads the results and closes the tab. It only passes on prices it actually read, with the store, and it
+refuses to write down a price it never saw.
+
 ## Flights (Skiplagged)
 
 Ask in plain words: `Find flights from ORD to Denver Feb 3, back Feb 6, for 2, under $400.` OCC opens the search on
