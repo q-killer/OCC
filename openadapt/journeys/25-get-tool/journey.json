@@ -1,0 +1,52 @@
+{
+  "id": "get-tool",
+  "title": "Install a small command-line tool",
+  "blurb": "Adds tools like rg, jq, duckdb or 7z for this user, no admin (Scoop).",
+  "description": "Installs small command-line tools for this Windows user with Scoop (no admin, no UAC; in %USERPROFILE%\\scoop; 'scoop uninstall' removes them). The kit's catalog: rg (search text), fd (find files), jq (JSON), yq (YAML/XML/TOML), sqlite3, duckdb (SQL over CSV/JSON), 7z (archives), uv (Python scripts with packages), gh (GitHub), dust (disk use), tldr (command examples); any other Scoop app name works too. Runs each once afterwards to check Windows lets it run. Log: logs\\get.txt.",
+  "keywords": [
+    "install",
+    "get",
+    "add",
+    "tool",
+    "command",
+    "cli",
+    "scoop",
+    "ripgrep",
+    "rg",
+    "jq",
+    "duckdb",
+    "sqlite",
+    "7zip",
+    "7z",
+    "uv",
+    "fd",
+    "yq",
+    "gh",
+    "dust",
+    "tldr",
+    "need"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Set up Scoop in your user folder if it isn't there yet (no admin)",
+    "Install the tools you named",
+    "Run each once to check Windows lets it run",
+    "Log to logs\\get.txt"
+  ],
+  "params": [
+    {
+      "name": "tools",
+      "description": "Tool names separated by spaces, e.g. 'rg jq' (catalog names or Scoop app names)",
+      "required": true,
+      "pattern": "^[A-Za-z0-9 ,._-]{1,120}$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "..\\tools\\get.ps1",
+      "args": {
+        "Names": "{param:tools}"
+      }
+    }
+  ]
+}
