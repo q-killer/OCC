@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "about": "Written by hand, in the same format the recorder writes. {oa} is the openadapt folder.",
+  "steps": [
+    {
+      "do": "open",
+      "name": "{oa}\\practice\\index.html"
+    },
+    {
+      "do": "type",
+      "text": "{customer}",
+      "target": {
+        "window": {
+          "title": "Practice Billing Desk"
+        },
+        "type": "Edit",
+        "name": "Customer name",
+        "anchor": {
+          "name": "Customer name",
+          "dx": 0,
+          "dy": 30
+        }
+      },
+      "wait": 15,
+      "note": "the browser may take a while to open"
+    },
+    {
+      "do": "type",
+      "text": "{billing}",
+      "target": {
+        "window": {
+          "title": "Practice Billing Desk"
+        },
+        "type": "Edit",
+        "name": "Billing class (Residential, Commercial or Industrial)",
+        "anchor": {
+          "name": "Billing class (Residential, Commercial or Industrial)",
+          "dx": 0,
+          "dy": 30
+        }
+      },
+      "wait": 8
+    },
+    {
+      "do": "click",
+      "target": {
+        "window": {
+          "title": "Practice Billing Desk"
+        },
+        "type": "Button",
+        "name": "Save",
+        "text": "Save"
+      },
+      "wait": 8
+    },
+    {
+      "do": "wait_for",
+      "target": {
+        "window": {
+          "title": "Practice Billing Desk"
+        },
+        "name": "Saved: {customer} as {billing}",
+        "text": "Saved: {customer}"
+      },
+      "wait": 8
+    }
+  ]
+}

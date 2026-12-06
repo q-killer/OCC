@@ -1,0 +1,50 @@
+{
+  "id": "practice-run",
+  "title": "Practice: fill in the sample billing form",
+  "blurb": "Watch it fill in a sample form on this PC, with the values you give.",
+  "group": "practice",
+  "description": "Training exercise on a FAKE page on this computer (no network): opens the sample billing form in your browser, types the customer name and billing class you give, presses Save and checks it was saved. Shows how a recorded task replays.",
+  "keywords": [
+    "practice",
+    "lesson",
+    "training",
+    "fake",
+    "billing",
+    "form",
+    "replay"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Open the sample billing page in your browser",
+    "Type the customer name and billing class you gave",
+    "Press Save, then check the page says it was saved"
+  ],
+  "params": [
+    {
+      "name": "customer",
+      "description": "Customer name, copied exactly as the user wrote it (spelling, capitals, punctuation)",
+      "required": true,
+      "pattern": "^[A-Za-z0-9 .,'&-]{1,60}$",
+      "exact": true
+    },
+    {
+      "name": "billing",
+      "description": "Billing class (Residential, Commercial or Industrial)",
+      "required": true,
+      "pattern": "^(Residential|Commercial|Industrial)$"
+    }
+  ],
+  "note": "A recorded task written by hand (macro.json), in the same format the recorder writes: open it to see one.",
+  "commands": [
+    {
+      "macro": "macro.json"
+    }
+  ],
+  "examples": [
+    "run the practice lesson again for Delta Farms with residential billing",
+    "practice replay: Smith Plumbing goes to residential"
+  ],
+  "caveats": [
+    "The browser can take a few seconds to open the page."
+  ]
+}
