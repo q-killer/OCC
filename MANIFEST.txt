@@ -1,4 +1,4 @@
-OPEN CRUISE CONTROL v7.6 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.6.1 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
 Files: 182. Generated 2026-12-05.
@@ -71,7 +71,7 @@ c4a1c53e73602fa9e45dffc73ace6c02846a0c3bee8edf07c4274e13cd2d7702	17356	openadapt
 50a4698a86b9335bf5bed5b6ad510583d01c3e725c11a51843e1d594d994a26e	790	openadapt/policy.example.json	example IT policy: copy to policy.json to limit what the kit may do (see IT-ADMIN.txt)
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-99b5eee8179bd4fd0eac2d039be6309371b7a1435dbd12073c04f21d41599d1c	62764	openadapt/README.md	Open Cruise Control: the engine room
+d324fdd5596dbe9f26eafe2e82371b6a90a5b383a0e0e53c5b15f420902a5f93	62924	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -124,15 +124,15 @@ e64da91f4a7b89d70426928ed2c1268a3fec35da92006262a037517808480173	1273	tools/chan
 56290b818c07d7f8152514c16aadda007ebfb07b0ac692cb8ef4c0c3314bc470	2545	tools/copy-models.ps1	copy chosen Ollama models from your full library to the USB.
 9a4e5a3209c1efde14514522468d9762ecdb5cb283a14af09dce4b7baa252730	6439	tools/demo/setup-demo.ps1	get what the game demo needs (openadapt\skills\game-demo.ps1). No admin needed.
 227e421f24f3e2bcb15f1a39e5bdce6a3ad0d2f84c96f40667d3e1450b628b41	7199	tools/fetch.ps1	download a file (an archive, an installer zip, a driver pack, a document), check it, and unpack it.
-fa25f7d76225741d5f4b4db315003ed2070d83d990a61dbeb4090cd3d575f87d	10607	tools/fn-assist/chrome/background.js	the watcher. Every poll_minutes (17) inside active_hours it reads your Available and Routed work and
-0888d76f5677e0c57b1f32901ce9e40f728f965104e45da16117d01f695e0835	813	tools/fn-assist/chrome/manifest.json	Open Cruise Control: watches your Field Nation work with your own login and judges it by your rules; alerts you on Telegram. Talks only to app.fiel...
+8ff77d13942552d576a1913d15d906f3fd42fc26ec0f762f6a7b874919714604	10952	tools/fn-assist/chrome/background.js	the watcher. Every poll_minutes (17) inside active_hours it reads your Available and Routed work and
+1f8abd68444b7240a231303f3df8dc51bc078394022a56079409847ec6026694	813	tools/fn-assist/chrome/manifest.json	Open Cruise Control: watches your Field Nation work with your own login and judges it by your rules; alerts you on Telegram. Talks only to app.fiel...
 c910f48e752e494a738519bf1c6255481bc09eef18435bef545ba8a17a75e5c6	2905	tools/fn-assist/chrome/normalize.js	turns Field Nation's own work-order data (/v2/workorders, /v2/users/<id>/distance) into the shape
 b4add4c60d38e70b6ba614de528ccd201d8195baf32fd21b7f3bbca32a5ed42e	1900	tools/fn-assist/chrome/options.html	
-6c355d07decb696697075346567f3ae685fd12e1e65ceb5cab2ded93495d5424	5508	tools/fn-assist/chrome/options.js	
-7530e48de1425bfed5ea951db1743f59b5064be46e3b1716258512fcf8f54fc6	585	tools/fn-assist/chrome/popup.html	
-279bf484e847818d6feb25244a82bc012e97ab290a206ee2f1cd4eb246008c4c	1557	tools/fn-assist/chrome/popup.js	
+6132c24550354c32a5236175580b3c3de303483574509bce4c518a4a62b92d0f	5574	tools/fn-assist/chrome/options.js	
+c6b9a8f6f80924f7f6b27b64db86a935e3d4aee45376c03fec8def9fdcc7a833	613	tools/fn-assist/chrome/popup.html	
+97e628e841d84cfdd39618d4c060ac2ac9fc4a57b4e166b050af1c43673013cf	1991	tools/fn-assist/chrome/popup.js	
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	tools/fn-assist/chrome/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-df390d769d7fac062d116343674cefb54f8f60de1e3c6cefa0df6cfffa623a3b	2586	tools/fn-assist/chrome/README.txt	OCC Field Nation Assistant - Chrome extension (v0.3)
+b93fd89ddb4f19a8e5e49faa212fdad9c6cd58c4c51a57d4a65f62e016a52adc	2772	tools/fn-assist/chrome/README.txt	OCC Field Nation Assistant - Chrome extension (v0.3)
 51a1c484e0507277524a8b621dce0445a76e4956ef70af5a848f52264cc631c1	6062	tools/fn-assist/chrome/rules.js	the owner's Field Nation rules: skip, request or counter one work order. Pure: no network, no browser.
 ef07ee87bd362f5ddf3137dbb6c85fe552b2b85c05db591657744c7b03dc5651	1229	tools/fn-assist/chrome/style.css	
 401d7f5d67863e41a1559d40e570dbcafd0dda062410324ee76c74efc53690e3	2642	tools/fn-assist/chrome/test_normalize.mjs	Field Nation data as seen on the live site, through normalize + rules. Run: node test_normalize.mjs
@@ -184,4 +184,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 038fa5b040307ecac5f77d14537e86a0e144defc36a5d3d14dad996423283ff0	326	tools/verify-kit.bat	check every file of the kit against MANIFEST.txt (SHA-256). Read-only, no admin, no network.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-b0d3cdfa891b2d9c24cabc6383f8a380e0e9f9770741f0765d3dafc52cc1a832	4	VERSION	the version of this release (what the updater compares)
+ecdac2d3f13898bc2fb0538911463dfe7411e3428c8f4587b944d4f2a80d9cae	6	VERSION	the version of this release (what the updater compares)
