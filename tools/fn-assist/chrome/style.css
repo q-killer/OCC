@@ -1,0 +1,17 @@
+:root { --bg:#07080d; --fg:#cfe; --cy:#0ff; --mg:#f0f; --dim:#6a7a8a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; padding:14px; background:var(--bg); color:var(--fg);
+  font: 13px/1.45 "Share Tech Mono", Consolas, "Cascadia Mono", monospace; min-width: 340px;
+  background-image: repeating-linear-gradient(0deg, rgba(0,255,255,.035) 0 1px, transparent 1px 3px); }
+h1 { margin:0 0 10px; font-size:15px; letter-spacing:.08em; color:var(--cy); text-shadow:0 0 6px rgba(0,255,255,.6); }
+h2 { margin:18px 0 6px; font-size:13px; color:var(--mg); letter-spacing:.06em; }
+button { background:transparent; color:var(--cy); border:1px solid var(--cy); padding:6px 10px; margin:4px 6px 4px 0;
+  font:inherit; cursor:pointer; border-radius:2px; }
+button:hover { background:rgba(0,255,255,.12); }
+button.warn { color:var(--mg); border-color:var(--mg); }
+input, select { background:#0d1119; color:var(--fg); border:1px solid #234; padding:5px 7px; font:inherit; width:100%; }
+label { display:block; margin:6px 0 2px; color:var(--dim); }
+.row { display:grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.note { color:var(--dim); font-size:12px; }
+.ok { color:#3f8; } .bad { color:#f58; }
+code { color:var(--mg); }

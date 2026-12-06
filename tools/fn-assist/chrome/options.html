@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OCC Field Nation Assistant - settings</title>
+<link rel="stylesheet" href="style.css">
+<style> body { max-width: 640px; margin: 0 auto; padding: 24px; } </style>
+<h1>OCC // FIELD NATION // SETTINGS</h1>
+
+<h2>TELEGRAM</h2>
+<div class="note">1. In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, copy the token it gives you.<br>
+2. Paste it here and press Save. It stays in this Chrome profile only.<br>
+3. Send your new bot: <code id="code"></code> &nbsp;then press <b>Pair</b>.</div>
+<label>Bot token</label>
+<input id="token" type="password" autocomplete="off" placeholder="123456789:AA...">
+<button id="save-token">Save token</button>
+<button id="pair">Pair</button>
+<button id="test">Send test notice</button>
+<button id="unpair" class="warn">Forget Telegram</button>
+<div id="tgmsg" class="note"></div>
+
+<h2>YOUR RULES</h2>
+<div class="row" id="rules"></div>
+<h2>SCHEDULE</h2>
+<div class="row" id="settings"></div>
+<button id="save">Save rules</button> <span id="msg" class="note"></span>
+<script src="options.js" type="module"></script>
