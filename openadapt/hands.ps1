@@ -306,6 +306,7 @@ $Walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 $Interactive = 'Button', 'Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Hyperlink', 'ListItem', 'MenuItem', 'TabItem', 'TreeItem',
                'DataItem', 'Document', 'SplitButton', 'Spinner', 'Slider', 'MenuBar', 'Menu', 'Text', 'HeaderItem', 'Image'
 $ProcNames = @{}
+. (Join-Path $PSScriptRoot 'logins.ps1')                  # saved sign-ins (Credential Manager); filled in by type_login
 
 # ---- elements ----------------------------------------------------------------------------------------------------
 function Get-ProcName([int]$procId) {
@@ -682,6 +683,39 @@ function Invoke-Command1($req) {
                 return @{ how = 'point' }
             }
             $f = Invoke-Type $a.target ([string]$a.text) ([bool]$a.enter) ([bool]$(if ($null -ne $a.clear) { $a.clear } else { $true })) ([double]$(if ($a.wait) { $a.wait } else { 5 })); return @{ how = $(if ($f) { $f.how } else { 'cursor' }) } }
+        'logins' {
+            # the saved sign-ins the agent may ask for: names and places only, never a password
+            if (-not (Test-LoginsAllowed)) { return @{ logins = @(); off = $true } }
+            return @{ logins = @(Get-OccLogins | ForEach-Object { @{ name = $_.name; user = $_.user; where = @($_.where); ask = $_.ask } }) }
+        }
+        'type_login' {
+            # Fill one field of a saved sign-in into the box at x,y. The value never leaves this process.
+            if (-not (Test-LoginsAllowed)) { throw 'Filling in sign-ins is switched off by policy ("logins": false).' }
+            $L = Get-OccLogin ([string]$a.name)
+            if (-not $L) { throw "No saved sign-in is called '$($a.name)'. Saved: $((@(Get-OccLogins | ForEach-Object name)) -join ', ')" }
+            $h = [OccNative]::GetForegroundWindow(); $fg = $AE::FromHandle($h)
+            $place = Test-OccLoginPlace $L $fg
+            if (-not $place.ok) { throw "Not filled in: $($place.why)." }
+            $r = $fg.Current.BoundingRectangle
+            if ([int]$a.x -lt $r.Left -or [int]$a.x -gt $r.Right -or [int]$a.y -lt $r.Top -or [int]$a.y -gt $r.Bottom) { throw 'Not filled in: that box is not in the window in front.' }
+            $field = if ($a.field -eq 'password') { 'password' } else { 'user' }
+            Invoke-Point $null ([int]$a.x) ([int]$a.y); Start-Sleep -Milliseconds 150
+            if ([OccNative]::GetForegroundWindow() -ne $h) { throw 'Not filled in: another window came to the front.' }
+            Send-Keys 'ctrl+a'; Start-Sleep -Milliseconds 40
+            $v = if ($field -eq 'password') { [OccCred]::Secret("$LoginPrefix$($L.name)") } else { $L.user }
+            if ([string]::IsNullOrEmpty($v)) { throw "The sign-in '$($L.name)' has no $field saved." }
+            $how = $L.method
+            try {
+                if ($how -eq 'paste') {
+                    $old = try { [System.Windows.Forms.Clipboard]::GetText() } catch { '' }
+                    try { Set-ClipboardPrivate $v; Send-Keys 'ctrl+v'; Start-Sleep -Milliseconds 300 }
+                    finally { try { if ($old) { [System.Windows.Forms.Clipboard]::SetText($old) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { } }
+                } else { [OccNative]::Text($v) }
+            } catch { $how = 'type'; [OccNative]::Text($v) }        # a clipboard that won't open: type it instead
+            finally { $v = $null }
+            if ($a.enter) { Start-Sleep -Milliseconds 80; Send-Keys 'enter' }
+            return @{ ok = $true; field = $field; how = $how; place = $place.place }
+        }
         'key' { Send-Keys ([string]$a.keys); return @{ ok = $true } }
         'focus' {
             # bring a window to the front by (part of) its title

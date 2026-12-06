@@ -644,6 +644,20 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.8: it signs in for you (where you said it may)
+- **Saved sign-ins** (openadapt\logins.ps1, tools\logins.bat): name, where it may be used (web sites by domain,
+  subdomains included; programs as app:<name>), user name and password, typed or pasted, optionally "ask me first".
+  Kept in Windows Credential Manager (generic credential OCC:login:<name>, encrypted for the Windows account).
+- The agent has a new action, **sign_in** (name + the box). hands.ps1 does the filling: it checks the window in front
+  (in a browser the address bar's host, not the title; http:// refused), checks the box is in that window and that
+  nothing else came to the front after clicking it, then types the value or pastes it (clipboard marked to stay out of
+  history and cloud clipboard, then put back). The value never goes back to the agent, the model, the log or the
+  steps. The model sees the names, places and user names under SAVED SIGN-INS; typing into a password box with
+  plain type is refused when a saved sign-in exists, and one-time code, PIN and card boxes always go to the person.
+- soul.md: use sign_in one box at a time; never look for passwords in files, browsers or the clipboard.
+- Policy "logins": false switches it off. Tested on the PC with dummy values in a throwaway window: user and password
+  typed, a paste, clipboard restored, a sign-in for another place refused, Chrome's address bar read correctly.
+
 ## v7.7: flights on Skiplagged
 - **flight-search** (openadapt\skills\flight-search.ps1, journey 30, tools\flight-search.bat): from/to (airport or
   city codes: ORD, CHI, NYC), dates, travelers, max price, skiplagging yes/no, notify below. It opens

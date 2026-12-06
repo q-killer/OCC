@@ -7,5 +7,6 @@
   "notify_allow": ["mailto", "msteams", "file", "console"],
   "teach_allow_domains": ["*.contoso.com", "portal.vendor-we-use.com"],
   "sources_allow": ["ms365", "folder"],
-  "updates": false
+  "updates": false,
+  "logins": false
 }
