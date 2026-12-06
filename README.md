@@ -15,7 +15,7 @@ time. Or record a task once and it repeats it exactly, earning trust with each c
 
 ## Quick start (Windows)
 
-1. Click **Code** > **Download ZIP** on this page, then unzip it (right-click > Extract All).
+1. Download the zip from the [latest release](https://github.com/q-killer/OCC/releases/latest) (or **Code** > **Download ZIP**) and unzip it to your Desktop or Documents (right-click > Extract All).
 2. Optional: double-click `tools\verify-kit.bat` to check every file against `MANIFEST.txt` (SHA-256).
 3. Double-click `install-occ.bat`. If Windows warns about it, choose **More info** > **Run anyway**. It installs into `%LOCALAPPDATA%\OCC` for your user only and doesn't need an
    administrator. It also sets up Ollama, a small Python and the models that fit your PC.

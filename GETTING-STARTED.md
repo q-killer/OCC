@@ -26,9 +26,12 @@ anything that can't be undone, like deleting or overwriting a file.
 
 ## Install it
 
-1. **Download it.** On the GitHub page, click the green **Code** button, then **Download ZIP**.
-2. **Unzip it.** Open your Downloads folder, right-click **OCC-main.zip**, choose **Extract All...**, then
-   **Extract**.
+1. **Download it.** Open the [latest release](https://github.com/q-killer/OCC/releases/latest) and click
+   **OCC-<version>.zip** under *Assets*. (Or: green **Code** button > **Download ZIP**, which gets the newest
+   files.)
+2. **Unzip it to your Desktop or Documents.** Right-click the zip in Downloads, choose **Extract All...**, click
+   **Browse...**, pick **Desktop** (or **Documents**), then **Extract**. You get a folder like
+   `Desktop\OCC-0.001-beta`. This is just the installer; you can delete it after step 5.
 3. **Run the installer.** In the folder that opens, double-click **install-occ.bat**.
    - If Windows asks whether you want to run it, click **Run**. If it shows a blue box saying *"Windows protected
      your PC"*, click **More info**, then **Run anyway**. Windows warns like this about any unsigned script that came
