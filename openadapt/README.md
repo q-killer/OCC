@@ -644,6 +644,24 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.9: it looks things up, and won't make up prices
+Found by having OCC draft and send two emails (a promo for itself, and gift ideas with current prices):
+- **web-search** (openadapt\skills\web-search.ps1, journey 31): opens a Bing search, Bing Shopping results or any page
+  in your own browser, reads the text and links through UI Automation, and closes the tab it opened. Shopping results
+  start with a short PRODUCTS list (name | price | store). Ad and click-tracking links are left out.
+- **No made-up prices**: in a run that looked anything up online, a file or answer with a price that appears in nothing
+  it read is refused ("never make up a product or a price"). It caught invented prices twice in testing.
+- **Never presses Send/Pay/Submit twice** in the same window (until something new is opened). It had clicked a greyed
+  Send a second time; Gmail ignored it, but an order form might not.
+- Long output keeps its start and its end with a note on how to read the middle (it used to keep only the end, so the
+  agent never saw the top of a long file). Task results drop the plan header, so older steps keep what was found.
+- write_file refuses a path given as the content (it once saved the file's own path as the email), and rewriting a
+  file this run created doesn't ask for approval any more. "Repeating the same step" now counts a task's settings, so
+  four different searches aren't one repeated step.
+- soul.md: look things up with web-search; deal-watch only watches deal feeds.
+- Known: the 12B model can still lose track across many searches; telling it to note each pick in a file as it goes
+  (then write from that file) worked.
+
 ## v7.8: it signs in for you (where you said it may)
 - **Saved sign-ins** (openadapt\logins.ps1, tools\logins.bat): name, where it may be used (web sites by domain,
   subdomains included; programs as app:<name>), user name and password, typed or pasted, optionally "ask me first".
