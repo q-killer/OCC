@@ -1,0 +1,41 @@
+# Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
+__pycache__/
+*.pyc
+logs/
+python/
+bin/
+models/
+home/
+browsers/
+venv/
+.venv/
+node_modules/
+cache/
+work/
+openadapt-demo/
+tools/occ-test/results/
+tools/OpenSCAD/
+tools/goose/v*/
+tools/goose/home/
+tools/goose/work/
+tools/goose/current.txt
+
+# Your own copies of the example settings (may hold tokens, addresses or mailboxes)
+openadapt/policy.json
+openadapt/watch.json
+openadapt/notify.urls
+openadapt/skills/printer.json
+tools/sign-kit.json
+
+# Personal close-out playbooks (customer details stay on your PC)
+tools/fn-assist/closeouts/
+
+# Your own recorded or learned tasks
+openadapt/journeys/macro-*/
+openadapt/journeys/learned-*/
+
+# Release zips and OS clutter
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
