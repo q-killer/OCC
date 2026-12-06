@@ -1,0 +1,62 @@
+{
+  "id": "copy-to-share",
+  "title": "Copy files to a shared drive",
+  "blurb": "Put a file or folder on a network share or synced folder, verified, never overwriting silently.",
+  "description": "Copies a file or a folder to a network share (\\\\server\\share\\...), a mapped drive, a OneDrive/SharePoint synced folder or any folder, with robocopy (retries flaky shares), then proves every copy by SHA-256. If a file already exists there with different content, nothing is copied and the conflicts are listed, unless 'if exists' says newer or always. Never deletes anything. Uses the person's own access: on another network the VPN must be up first.",
+  "keywords": [
+    "copy",
+    "put",
+    "share",
+    "shared",
+    "drive",
+    "network",
+    "server",
+    "unc",
+    "folder",
+    "upload",
+    "onedrive",
+    "sharepoint",
+    "save",
+    "place",
+    "file",
+    "files",
+    "report"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Check the destination can be reached",
+    "List anything that would be overwritten (and stop, unless allowed)",
+    "Copy with robocopy",
+    "Prove every copy by SHA-256 and log what went where"
+  ],
+  "params": [
+    {
+      "name": "source",
+      "description": "File or folder to copy",
+      "required": true,
+      "pattern": "^[^\\r\\n\"<>|*?]{3,400}$"
+    },
+    {
+      "name": "destination",
+      "description": "Destination folder, e.g. \\\\server\\share\\jobs",
+      "required": true,
+      "pattern": "^[^\\r\\n\"<>|*?]{3,400}$"
+    },
+    {
+      "name": "ifexists",
+      "description": "Optional: never (default), newer or always",
+      "required": false,
+      "pattern": "^(never|newer|always)$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "..\\tools\\put.ps1",
+      "args": {
+        "Source": "{param:source}",
+        "Destination": "{param:destination}",
+        "IfExists": "{param:ifexists}"
+      }
+    }
+  ]
+}
