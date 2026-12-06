@@ -1,0 +1,39 @@
+{
+  "id": "print-part",
+  "title": "Print the last sliced part",
+  "blurb": "Sends the last sliced part to the 3D printer (asks first).",
+  "description": "Sends the newest sliced G-code (or a given file) to the 3D printer (OctoPrint or Klipper/Moonraker) and starts it, after checking the printer is idle and you confirm the bed is clear. Physical action that can't be undone.",
+  "keywords": [
+    "print",
+    "printer",
+    "start",
+    "send",
+    "gcode",
+    "octoprint",
+    "klipper",
+    "moonraker"
+  ],
+  "risk": "irreversible",
+  "summary": [
+    "Find the newest .gcode in logs\\parts (or the file given)",
+    "Check the printer is connected and idle; show temperatures, time and filament",
+    "Ask you to type CLEAR (bed clear, filament loaded, someone nearby)",
+    "Upload and start the print"
+  ],
+  "params": [
+    {
+      "name": "file",
+      "description": "Full path of a .gcode file, only if the user names one (blank = newest sliced part)",
+      "required": false,
+      "pattern": "^[^\"<>|\\r\\n]{1,260}\\.gcode$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\print-part.ps1",
+      "args": {
+        "File": "{param:file}"
+      }
+    }
+  ]
+}
