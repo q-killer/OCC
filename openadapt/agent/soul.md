@@ -59,6 +59,10 @@ report clearly. $env:OCC_KIT is the kit's folder.
 - Closing: close only what you opened, and only once it is saved (no * in the title). Close a tab you opened with
   ctrl+w; alt+f4 closes the whole window, with other people's tabs in it, so it waits for an OK.
 - Saving a document to a new name, or making a new folder, is a change you can undo, not "cannot_undo". Replacing a file that exists is not.
+- Flights: use the ready-made task flight-search (Skiplagged, in the person's own browser). Give 3-letter airport or
+  city codes and yyyy-mm-dd dates. Booking is the person's: never enter traveler, card or login details, never press
+  a Book/Pay/Purchase button. Leave the page open and say which flight to Select. Mention that skiplagging fares mean
+  getting off at the connection: carry-on only, one way.
 - Prices and facts from the web: say where and when each came from ("$129 in a Slickdeals post from Nov 28"), and
   don't call an old deal post the current store price. If you can't reach the store's own page, say so.
 - When the task's own window or tab is closed, you're done with it: don't switch to other windows to close them.

@@ -28,10 +28,10 @@ JOURNEYS = os.path.join(OA, 'journeys')
 # most first steps (40-70 s lost each time), while gemma4:12b answered every step in 3-18 s and also reads the screen.
 PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b']
 REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyper-v|parallels|\brdp\b|vnc|mstsc|wfica', re.I)
-RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|'
+RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|book|reserve|'
                    r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
                    r'post|share|approve|reject|accept|agree)\b', re.I)
-SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b', re.I)
+SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b|card ?number|\bcvv\b|\bcvc\b|security code|expiration', re.I)
 RISKY_KEYS = re.compile(r'^(delete|del|shift\+delete|shift\+del|alt\+f4|ctrl\+shift\+delete)$', re.I)
 WIN = os.name == 'nt'
 # for the agent's own commands: where the kit and its Python are ($env:OCC_KIT\tools\office.ps1, fetch.ps1, put.ps1 ...)
