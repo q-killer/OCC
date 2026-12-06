@@ -1,0 +1,40 @@
+{
+  "id": "hw-inventory",
+  "title": "Inventory this PC's hardware",
+  "blurb": "Model, serials, BIOS, RAM, disk health, battery wear and warranty link, in one report.",
+  "description": "Reads this computer's hardware and Windows details without admin: maker, model, serial and board serial, BIOS version and date, CPU, RAM per slot (and free slots), each disk's health (SMART counters when allowed), drive free space, GPU and driver, network adapters, battery capacity vs new and cycle count, Windows build, and the maker's warranty page. Saves logs\\inventory\\<PC>-<date>.txt and .json for closeout notes. Read-only.",
+  "keywords": [
+    "inventory",
+    "hardware",
+    "specs",
+    "serial",
+    "service",
+    "tag",
+    "bios",
+    "ram",
+    "memory",
+    "disk",
+    "ssd",
+    "health",
+    "battery",
+    "warranty",
+    "asset",
+    "model",
+    "what",
+    "pc"
+  ],
+  "risk": "read",
+  "summary": [
+    "Read the system, BIOS, board and Windows details",
+    "List CPU, RAM per slot, disks with health and free space, GPU, network adapters",
+    "Read battery wear from Windows' battery report (laptops)",
+    "Save the report in logs\\inventory and show it"
+  ],
+  "params": [],
+  "commands": [
+    {
+      "ps": "..\\tools\\hw-inventory.ps1",
+      "args": {}
+    }
+  ]
+}
