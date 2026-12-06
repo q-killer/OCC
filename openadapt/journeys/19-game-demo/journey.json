@@ -1,0 +1,42 @@
+{
+  "id": "game-demo",
+  "title": "Show off: play Minesweeper, Solitaire and SkiFree",
+  "blurb": "A quick demo: it plays the classic Windows games by looking at the screen.",
+  "description": "A demonstration of using ordinary programs with the mouse and keyboard: it plays Minesweeper (by deduction), Solitaire (Klondike) and the original SkiFree (steering around trees in real time from screen pictures), using the kit's own game strategies. Press Esc or push the mouse into the top-left corner to stop. Use for 'show me what you can do', 'demo', 'play minesweeper', 'play solitaire', 'play skifree'.",
+  "keywords": [
+    "demo",
+    "show",
+    "play",
+    "game",
+    "minesweeper",
+    "solitaire",
+    "skifree",
+    "games",
+    "off"
+  ],
+  "risk": "reversible",
+  "summary": [
+    "Minesweeper: read the board, open every square the numbers prove is safe, flag the mines",
+    "Solitaire: play a whole game of Klondike with drag and drop, the way a good player would",
+    "SkiFree: the original 1991 game, steered around trees and rocks from what's on screen",
+    "Esc or the top-left corner stops it at once; it only presses keys while the game is in front"
+  ],
+  "params": [
+    {
+      "name": "game",
+      "description": "Which game, only if the user names one: minesweeper, solitaire or skifree (blank = all three)",
+      "required": false,
+      "pattern": "^(all|minesweeper|solitaire|skifree)?$",
+      "default": "all"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\game-demo.ps1",
+      "args": {
+        "Game": "{param:game}"
+      }
+    }
+  ],
+  "group": "demo"
+}
