@@ -1,7 +1,7 @@
-OPEN CRUISE CONTROL v7.9.1 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.9.2 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
-Files: 189. Generated 2026-12-06.
+Files: 191. Generated 2026-12-07.
 
 76c29c646bb374b7c6253305dae5d7ddb09dd66d062bb6e0000f9cce2b19e400	805	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
 c16ff0d988218742bcdd02c711a066197183559f59e39f81331b97c567775964	164	ask.bat	run requests from the kit's top folder: ask.bat (then type) or ask.bat check slickdeals for ...
@@ -21,7 +21,7 @@ d1f0d910bc322d8879a08c8c640e784113846c70930f84b95aa776180a73c1f1	9168	openadapt/
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
 851e5430de9ef0d44ad3528aba09bc2499e5ad3dbd9b519d5613113d542733be	6149	openadapt/away-lib.ps1	what every part of the kit needs to know about away mode (used by away.ps1, watch.ps1, notify.ps1,
-8627d2178da7f1db139f5daf59cd8a1d345d0043711c6252fa3a7096210051bf	39906	openadapt/away.ps1	away mode: while you're away from the computer it keeps watch, and anything it can't settle on its own
+a6b1f2d0210e3b1209ad661f154d1a13c5730e1f16228d28157d22674e0b9793	39928	openadapt/away.ps1	away mode: while you're away from the computer it keeps watch, and anything it can't settle on its own
 ad089754820cb646a055abd28577ece5158de28d1efe208046d063934d3100ab	6389	openadapt/bench-models.ps1	when you pull a new model (or a model updates), test it against the current planner and switch
 d44215d2c20c1990ee6cb0b4dde53c934a6aac5703780cde9011adea204431e1	15256	openadapt/cascade.ps1	the planner ladder: a tiny router first, bigger models only when code checks say the answer isn't good enough.
 27f11281d63ba744f9cf247b23a80eeff26a3e995e31c0b2f015d7d41b399779	23318	openadapt/compare-models.ps1	send the same requests through each installed model, score the plans.
@@ -34,8 +34,8 @@ f22f98936bf8b2c24713d6625730c1d7e9e9e345f216a0da2a8e450844ccea61	6196	openadapt/
 30dfe3ad7fede8b0850b6e0482b3082834b27f035b4deb820a8f19ad31bd4448	1575	openadapt/demo/skifree_sim.py	a pretend slope for testing skifree.py's steering (used by test_demo.py; no game needed).
 5e96e328f8acd5ddd10c5076bb555efb0b2c4f18625581002401e20d1c67329f	3387	openadapt/demo/test_demo.py	checks the game players without a screen: python -I test_demo.py
 9582d3cd6b285030491f6fa5074c042c15a3fbe1cf26ea0362cdc895840b5458	8500	openadapt/demo/winplay.py	seeing and pressing keys in a Windows program, for the demo. Windows only; no admin needed.
-ffe5d8503cb8505f81a7719668f6ba73094a8f34bc5153c175009b2327521a41	66036	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
-539e5b4c6eec136625f3db430a33a5f601de3d1f58b76a09f289c10461bf11a7	71829	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
+0482205022d32733879ede01e93732cf4bc221253fb652ed7ec553034c04e70b	66674	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
+778cb3c26769c078f203a7cd3705355bdd67e465ec67d3bb79d8bbbcd274d52e	72829	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
 0b6eaa30c147576bd4d6fcf63f5017cac28651bcece1f7ddcbad39c575772839	74668	openadapt/hands.ps1	see and control Windows with nothing but what Windows already has. No downloads, nothing to install.
 f0eea7da774b51e84c873958ef4932abff9cd81619865db51f315b7ce623c4c2	1641	openadapt/journeys/03-practice-run/journey.json	ready-made task: Practice: fill in the sample billing form (risk: reversible)
 0a59484f342a0a36a2c6cb6fa3d21d78858eceb43f84e24c8643fa41a6413a66	1486	openadapt/journeys/03-practice-run/macro.json	the recorded steps of the practice task (filling in the sample form)
@@ -68,13 +68,13 @@ d4fad45c2260e6bd5c20104db1273ccd4b910e677d05313c84d3400208ccf372	3395	openadapt/
 4437aa1958a2f62b9a187c8a998af7bfefa93b4c543119bf022f9af9864d2af7	6685	openadapt/llm.ps1	one way to call a local model, shared by the planner and every skill.
 016e3aca2c120ab3d4e89cb1371d05fe0537bb3441a95dbcc85f24658af0be85	13083	openadapt/logins.ps1	saved sign-ins the agent may fill in, kept in Windows Credential Manager (encrypted for your Windows account).
 a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/notify.example.urls	Where Open Cruise Control sends notices. Copy to notify.urls (this file holds tokens: keep it private).
-9a30afc8d912355912f22c5af107d73fdb32a9e9247e9ab7cfb56e01dc3b91d4	6373	openadapt/notify.ps1	tell the person something, wherever they asked to be told. Used by watch.ps1.
+100c8ad19357b9547b122aef3c617d683006c964603364a08f644c12e567dca0	6466	openadapt/notify.ps1	tell the person something, wherever they asked to be told. Used by watch.ps1.
 24284602cb321ea9ede03404d5011119f5bba26e71e84a8facc313b432926aeb	11652	openadapt/planner.ps1	the model planner, shared by ask.ps1 and compare-models.ps1
 c4a1c53e73602fa9e45dffc73ace6c02846a0c3bee8edf07c4274e13cd2d7702	17356	openadapt/platform.ps1	the only place that knows which system the kit is on. Everything else asks here.
 448eb78edefbb42eeb2bd1f936f3e549b98f8ec126003937e1c46150867c0a60	809	openadapt/policy.example.json	example IT policy: copy to policy.json to limit what the kit may do (see IT-ADMIN.txt)
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-82d1217708f80ae7b65cb37dc1e9563d6881c756dfd493bbe4b62c507d748635	68258	openadapt/README.md	Open Cruise Control: the engine room
+4bd767c22515a77acf7d39cb0aea862191c771a0a3ac318414703fc6b81014d9	69384	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -169,8 +169,10 @@ adb9fb67384c93cbfaa83339a542b022fb391867ec8cd81e71c6bf4213a54736	13001	tools/goo
 638407d173d542b8b2077b28f3476eb98a28d2403e5a8d2ab3442fd5fb160692	249	tools/network-survey.bat	What is on this network, read-only (no admin, no logins, no changes). Only on networks you own or may survey.
 d7922a9f6bb950869a818d2221bea4e12c728add1ce2aac8139381c4fb87e89a	10635	tools/network-survey.ps1	what is on this network, read-only. No admin, no logins, no changes, nothing left listening.
 20e8a2641ebec3e1121d79d2e8aa490fc865011321c2a0a7389b92b0d6be8922	348	tools/occ-test.bat	run everyday test requests through OCC's agent and record the results (tools\occ-test\results).
+72fda4c613dd18cd0187c4975ffaccf48a2ec2c0882b996dcaa00f881a99e6dc	6235	tools/occ-test/fresh-install-test.ps1	installs a fresh OCC from GitHub into a test folder, starts its page against a stand-in Telegram
+bd5f82d15064d0d7733dd5cebe5064d70847920f49548ff9e42359237bd2affa	2922	tools/occ-test/mock_telegram.py	a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect.
 0f9bdd0529969155a9a25c103c5b46d269f554972e432a910f3c44ef9c2646c3	6784	tools/occ-test/occ_test.py	runs a set of everyday requests through OCC's agent, one after another, and records what happened.
-babe72ed6860a1d20306d5277cd2c1a634877c29182ae0edc70374f68884b0fa	1850	tools/occ-test/README.txt	OCC test bench - everyday requests run through the agent, with nobody answering
+ade879be16eefac09fd3c2e5fecda495796378055eaea8aa314dbacea39ef233	2501	tools/occ-test/README.txt	OCC test bench - everyday requests run through the agent, with nobody answering
 c03a2584acd9abb328affdb8f6073a2d63b6d3bbe88e131875d5e549281ff5ab	3451	tools/ocr-image.ps1	read the text in picture files (PNG, JPG, TIFF, BMP) with Windows' own OCR engine. Read-only,
 1c43f6670c4d9eab303fd607880de1b61219ffb7dd8bf46ed2be578c0d968cef	2203	tools/office-com.ps1	save a document as PDF with Microsoft Office, when Office is installed (best fidelity). Used by
 476b5fc57e12f05946cceda03f886831ed127ea3d755d8d2786d2f8ac7204859	818	tools/office.ps1	run office.py (PDF, Word, Excel, PowerPoint and more) on the kit's own Python. Same arguments:
@@ -191,4 +193,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 038fa5b040307ecac5f77d14537e86a0e144defc36a5d3d14dad996423283ff0	326	tools/verify-kit.bat	check every file of the kit against MANIFEST.txt (SHA-256). Read-only, no admin, no network.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-49bf249a11ee13b581fe56af75882f0a335af1d5c89947430ad05549c51342e8	6	VERSION	the version of this release (what the updater compares)
+ed9435c3e8bf6771aa360667b6ce0be473ba490ff55af5bef9035ba2849644cf	6	VERSION	the version of this release (what the updater compares)
