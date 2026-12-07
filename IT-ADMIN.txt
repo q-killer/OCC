@@ -211,10 +211,11 @@ What a scanner or EDR may notice, and why it is there
                             "updates": false in policy.json switches checking and updating off entirely.
   Field Nation assistant    Optional Chrome extension (tools/fn-assist/chrome), loaded by the person with "Load
                             unpacked"; nothing installs it. Permissions: storage, alarms, scripting; hosts
-                            app.fieldnation.com and api.telegram.org only. It reads the person's own work-order lists
-                            with their existing login every 17 minutes (06:00-20:00) and sends matches to their own
-                            Telegram bot. It sends nothing to Field Nation ("dry" mode), listens on no port, and is
-                            switched off at chrome://extensions.
+                            app.fieldnation.com and api.telegram.org only. It reads the person's own work-order lists,
+                            and the work orders and messages assigned to them, with their existing login every 17
+                            minutes (06:00-20:00) and sends matches and reminders to their own Telegram bot. It sends
+                            nothing to Field Nation ("dry" mode), listens on no port, and is switched off at
+                            chrome://extensions.
   Listening ports           Only Ollama, bound to 127.0.0.1:11434 (this PC only; the installer sets OLLAMA_HOST so).
                             Nothing listens on the network.
   Agent commands            Each PowerShell command the agent runs is written to a readable stepNN.ps1 in the run's

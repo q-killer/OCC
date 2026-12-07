@@ -75,17 +75,21 @@ function Stop-Install([string]$why) {
 # It is a file in the temp folder; this script rewrites progress.js next to it and the page reads it again every second.
 $ShowStages = [ordered]@{ check = 'Checking this PC'; kit = 'The kit'; programs = 'Ollama + Node.js'; python = 'Python'; models = 'Models'; icons = 'Icons' }
 $script:Show = $null
+# The same progress also goes to <kit>\openadapt\logs\installing.json once the kit is in place, so Open Cruise
+# Control's own page (opened early, for Telegram) can show it and leaves Ollama, Python and the models to this script.
+$script:InstallState = $null
 function Start-Show {
+    $script:Show = @{ Dir = $null; Stages = [ordered]@{}; Detail = ''; T = 0 }
+    foreach ($k in $ShowStages.Keys) { $script:Show.Stages[$k] = [ordered]@{ id = $k; title = $ShowStages[$k]; state = '' } }
     if ($NoShow -or -not ($IsWin -or $env:OCC_SHOW_TEST)) { return }
     try {
         $d = Join-Path ([IO.Path]::GetTempPath()) 'occ-install-show'
         New-Item -ItemType Directory -Force $d | Out-Null
         [IO.File]::WriteAllText((Join-Path $d 'index.html'), (Get-ShowHtml), (New-Object Text.UTF8Encoding($false)))
-        $script:Show = @{ Dir = $d; Stages = [ordered]@{}; Detail = ''; T = 0 }
-        foreach ($k in $ShowStages.Keys) { $script:Show.Stages[$k] = [ordered]@{ id = $k; title = $ShowStages[$k]; state = '' } }
+        $script:Show.Dir = $d
         Write-Show
         if (-not $env:OCC_SHOW_TEST) { Start-Process (Join-Path $d 'index.html') }
-    } catch { $script:Show = $null }
+    } catch { $script:Show.Dir = $null }
 }
 function Set-Show([string]$Id, [string]$State, $Pct = $null, [string]$Title = '', [string]$Detail = $null, [string]$Result = '') {
     if (-not $script:Show) { return }
@@ -99,11 +103,22 @@ function Set-Show([string]$Id, [string]$State, $Pct = $null, [string]$Title = ''
 }
 function Write-Show([switch]$Finished, [string]$Failed = '') {
     if (-not $script:Show) { return }
-    try {
-        $script:Show.T++
-        $o = [ordered]@{ t = $script:Show.T; dir = $Dir; detail = $script:Show.Detail; finished = [bool]$Finished; failed = $Failed; stages = @($script:Show.Stages.Values) }
-        [IO.File]::WriteAllText((Join-Path $script:Show.Dir 'progress.js'), "window.OCCP = $(ConvertTo-Json $o -Depth 5 -Compress);", (New-Object Text.UTF8Encoding($false)))
-    } catch { }
+    $script:Show.T++
+    $o = [ordered]@{ t = $script:Show.T; dir = $Dir; detail = $script:Show.Detail; finished = [bool]$Finished; failed = $Failed; stages = @($script:Show.Stages.Values) }
+    $json = ConvertTo-Json $o -Depth 5 -Compress
+    $u8 = New-Object Text.UTF8Encoding($false)
+    if ($script:Show.Dir) { try { [IO.File]::WriteAllText((Join-Path $script:Show.Dir 'progress.js'), "window.OCCP = $json;", $u8) } catch { } }
+    if ($script:InstallState) {
+        $o.pid = $PID
+        try { [IO.File]::WriteAllText($script:InstallState, (ConvertTo-Json $o -Depth 5 -Compress), $u8) } catch { }
+    }
+}
+# Open Cruise Control's page for this kit, if it is already open (one copy is enough).
+function Test-DoorOpen {
+    if (-not $IsWin) { return $false }
+    $me = [regex]::Escape((Join-Path $Dir 'openadapt\frontdoor.ps1'))
+    try { [bool]@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -match $me }).Count }
+    catch { $false }
 }
 
 function Get-ShowHtml {
@@ -640,6 +655,23 @@ if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force -ErrorAction Silent
 Unblock-KitFiles $Dir                                     # downloaded files carry Windows' "from the internet" mark
 New-Item -ItemType Directory -Force (Join-Path $Dir 'models/ollama') | Out-Null    # the front door points Ollama here
 
+# Open Cruise Control's page now, not after the downloads: you can connect Telegram (and look around) while Ollama,
+# Python and the models come down. It reads this script's progress and leaves those to it until it is done.
+$script:EarlyDoor = $false
+New-Item -ItemType Directory -Force (Join-Path $Dir 'openadapt/logs') | Out-Null
+$script:InstallState = Join-Path $Dir 'openadapt/logs/installing.json'
+Write-Show
+if (-not $NoStart -and $IsWin) {
+    if (Test-DoorOpen) { $script:EarlyDoor = $true; Say '   Open Cruise Control is already open: it shows this install as it goes.' }
+    else {
+        try {
+            Start-Process (Join-Path $Dir 'Open-Cruise-Control.bat') -WorkingDirectory $Dir -WindowStyle Minimized
+            $script:EarlyDoor = $true
+            Say '   Opened Open Cruise Control: connect Telegram there while the rest downloads.' 'Green'
+        } catch { Say "   (couldn't open Open Cruise Control yet: $($_.Exception.Message); it opens when this finishes)" 'Yellow' }
+    }
+}
+
 # A program the organization blocks from running out of your profile (AppLocker, Smart App Control) shows up here,
 # not at download time.
 function Test-Runs([string]$exe, [string]$arg) {
@@ -827,10 +859,21 @@ try {
     Add-Content (Join-Path $Dir 'logs/install.log') (Get-Content $script:TmpLog -Raw); Remove-Item $script:TmpLog -Force
 } catch { }
 $bad = @($Steps | Where-Object { $_.Result -match '^(FAILED|BLOCKED)' })
-Write-Show -Finished -Failed $(if ($bad) { "$($bad.Count) step(s) didn't finish: $(($bad | ForEach-Object { $_.Step }) -join ', ')." } else { '' })
+$failedNote = if ($bad) { "$($bad.Count) step(s) didn't finish: $(($bad | ForEach-Object { $_.Step }) -join ', ')." } else { '' }
+Write-Show -Finished -Failed $failedNote
 if (-not $NoStart -and $IsWin) {
-    Say "`nOpening Open Cruise Control: the setup wizard takes it from here." 'Green'
-    Start-Process (Join-Path $Dir 'Open-Cruise-Control.bat') -WorkingDirectory $Dir -WindowStyle Minimized
+    if ($script:EarlyDoor -and (Test-DoorOpen)) { Say "`nDone. Open Cruise Control is already open: its setup page has the rest." 'Green' }
+    else {
+        Say "`nOpening Open Cruise Control: the setup wizard takes it from here." 'Green'
+        Start-Process (Join-Path $Dir 'Open-Cruise-Control.bat') -WorkingDirectory $Dir -WindowStyle Minimized
+    }
 }
+# If Telegram (or another notice) was connected while this ran, say it's finished there too.
+try {
+    if (Test-Path (Join-Path $Dir 'openadapt/notify.urls')) {
+        . (Join-Path $Dir 'openadapt/notify.ps1')
+        $null = Send-Notice -Title 'Open Cruise Control is installed' -Body $(if ($bad) { "$failedNote Run the installer again to retry them." } else { 'Everything downloaded. It is ready on this PC.' })
+    }
+} catch { }
 if ($bad) { Say "`n$($bad.Count) step(s) didn't finish; run this again to retry them (finished parts are skipped)." 'Yellow'; exit 2 }
 exit 0

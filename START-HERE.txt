@@ -21,8 +21,9 @@ Install it on a PC (no USB stick, no administrator)
      which the line above sets aside for that one window.
   It updates the kit already on the PC (the folder your icon opens, or X:\OCC on any drive; it asks if there are
   several), else installs into %LOCALAPPDATA%\OCC (-Dir <folder> to choose): Ollama, a small Python and models that fit the PC (about 2 GB plus
-  1-20 GB of models; 15-60 minutes), adds a desktop icon and opens the setup wizard. While it works, a page in your
-  browser shows what the kit can do and how far along it is (just a file; close it any time). Run it again to update
+  1-20 GB of models; 15-60 minutes) and adds a desktop icon. The setup wizard opens as soon as the kit's files are in
+  place, before the downloads, so you can connect Telegram while it works (your phone hears when it's done). A page in
+  your browser also shows what the kit can do and how far along it is (just a file; close it any time). Run it again to update
   or to retry a step; your settings, tasks and models are kept. A patch zip in Downloads updates an installed kit.
   -CheckOnly says whether the PC allows it without changing anything. -From <link> fetches the zip from a link
   (GitHub, Dropbox, Google Drive, OneDrive/SharePoint). Log: %LOCALAPPDATA%\OCC\logs\install.log
@@ -127,8 +128,10 @@ Checking the agent
 
 Field Nation assistant (optional, Chrome)
   A Chrome extension that watches your Field Nation work orders and sends the ones worth taking to your phone on
-  Telegram, with the counter-offer it would make. Load it from tools\fn-assist\chrome (chrome://extensions >
-  Developer mode > Load unpacked); its README.txt has the rules and the Telegram pairing.
+  Telegram, with the counter-offer it would make. It also looks after the work you already have: holds to
+  acknowledge, buyer messages, confirmations, late starts, parts returns and closeouts, with one summary a day. It
+  never presses Confirm, Send or Submit itself. Load it from tools\fn-assist\chrome (chrome://extensions >
+  Developer mode > Load unpacked; after an update press its reload arrow); its README.txt has the rules and pairing.
 
 Preparing a stick (once, technical - the wizard does the rest)
   1. Format the stick exFAT, so Windows, Mac and Linux can all read and write it.
