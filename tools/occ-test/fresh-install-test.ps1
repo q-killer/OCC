@@ -1,8 +1,8 @@
-# Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1   (results in Documents\occ-tests)
+# Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>]   (results in Documents\occ-tests)
 # fresh-install-test.ps1 - installs a fresh OCC from GitHub into a test folder, starts its page against a stand-in Telegram
 # (127.0.0.1 only) and plays the phone: when the page shows a code, it "taps Start". Written by Claude.
 # Leaves the page running 25 minutes so the wizard can be clicked through, then stops everything it started.
-param([string]$Out = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'occ-tests'), [string]$Zip = 'https://codeload.github.com/q-killer/OCC/zip/refs/heads/main', [int]$TgPort = 18766)
+param([string]$Out = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'occ-tests'), [string]$From = 'https://codeload.github.com/q-killer/OCC/zip/refs/heads/main', [int]$TgPort = 18766)
 $ErrorActionPreference = 'Stop'
 $Base = $Out; New-Item -ItemType Directory -Force $Base | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
@@ -16,7 +16,7 @@ try {
     $ProgressPreference = 'SilentlyContinue'
     Say 'downloading the kit from GitHub (main) ...'
     $zip = Join-Path $root 'occ-main.zip'
-    if (Test-Path $Zip) { Copy-Item $Zip $zip } else { Invoke-WebRequest $Zip -OutFile $zip -UseBasicParsing }
+    if ($From -notmatch '^https?://') { Copy-Item $From $zip } else { Invoke-WebRequest $From -OutFile $zip -UseBasicParsing }   # (PowerShell names ignore case: not $Zip)
     Say "zip $([math]::Round((Get-Item $zip).Length/1KB)) KB"
     $kit = Join-Path $root 'OCC'
     Say 'running install-occ.ps1 (no models, no Ollama/Node download, no shortcut, no start) ...'

@@ -22,10 +22,20 @@ screenshots, the scripts it ran, and model-fail-*.json for any reply a model got
 The ready-made tasks are exported first (Export-AgentTasks in openadapt\trust.ps1), so the agent sees the same task
 list it has on the page. Test 6 opens a Notepad window of its own; your own Notepad windows are not touched.
 
+Installer and page at the same time
+-----------------------------------
+  powershell -ExecutionPolicy Bypass -File tools\occ-test\install-race-test.ps1 -From <kit zip>
+Installs the zip into Documents\occ-tests\race-<time> (no programs or models), then plays an installer that is still
+downloading and starts that copy's page against a stand-in Telegram. Through the page's own API it checks: the page
+shows the install's step and percent, refuses its own install buttons and updates meanwhile, starts no Ollama of its
+own, and connects Telegram mid-install; then the "installer" ends and the page must notice. Leaves the page up for a
+few minutes in each state so it can be looked at (the address is in Documents\occ-tests\race-url.txt). Results:
+Documents\occ-tests\install-race-test-result.txt.
+
 Fresh install + Telegram connect
 --------------------------------
   powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1
-Downloads the kit from GitHub (or -Zip <file>), installs it into Documents\occ-tests\fresh-<time> (no models, no
+Downloads the kit from GitHub (or -From <zip file>), installs it into Documents\occ-tests\fresh-<time> (no models, no
 Ollama/Node download, no icon), starts that copy's page with a stand-in Telegram (mock_telegram.py, 127.0.0.1 only) and
 plays the phone: when the page shows a code it sends "/start <code>". Open the page address from
 fresh-install-test-result.txt to click through Setup. The stand-in bot token is
