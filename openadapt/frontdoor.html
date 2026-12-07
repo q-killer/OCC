@@ -195,7 +195,7 @@ function tgConnect(box, useSaved, onDone) {
         <small>BotFather answers with a <b>token</b> like <code>123456789:AAH4k...</code>. Easiest way to copy it to this PC: <a href="https://web.telegram.org" target="_blank" rel="noopener">web.telegram.org</a>.</small></div></div>
       <b>2. Paste the token</b><div class="row"><input type="text" class="tgTok" placeholder="123456789:AAH..." autocomplete="off" spellcheck="false"><button class="go small tgNext">Next</button></div>
       <div class="tgMsg"></div></div>`);
-    const go = () => start(box.querySelector('.tgTok').value.trim());
+    const go = () => { const v = box.querySelector('.tgTok').value, m = v.match(/(?<![\w:])(\d{6,15}:[A-Za-z0-9_-]{30,60})(?![\w-])/) || v.match(/(?<!\d)(\d{6,15}:[A-Za-z0-9_-]{35})/); start(m ? m[1] : v.trim()); };   // standalone, else BotFather's 35 glued to the next word
     box.querySelector('.tgNext').onclick = go;
     box.querySelector('.tgTok').onkeydown = e => { if (e.key === 'Enter') go(); };
   }
@@ -206,13 +206,16 @@ function tgConnect(box, useSaved, onDone) {
       <div class="qrrow"><div class="qr">${qr(r.link, 180)}</div><div>
         <small>It opens your bot <b>${esc(r.bot)}</b> in Telegram with a one-time code. Tap <b>Start</b> at the bottom of the chat and you're done.</small>
         <small>On this PC instead: <a href="${esc(r.link)}" target="_blank" rel="noopener">open the link</a>. The code works for 20 minutes.</small>
+        <small>Tapped Start and nothing happens? Send the bot this code as a message: <code>${esc(r.code)}</code></small>
         <div class="tgMsg"><span class="spin"></span>Waiting for you to tap Start...</div></div></div></div>`);
     const t0 = Date.now();
     const poll = async () => {
       if (!document.body.contains(box)) return;
       const c = await api('/api/telegram/check', {});
       if (c.done) { draw(note(c)); if (onDone) setTimeout(onDone, 2500); return; }
-      if (!c.ok) { say(c); return; }
+      if (!c.ok) { say(c); if (c.fatal || /ran out|Nothing is waiting/.test(c.message || '')) return; }   // else: a hiccup, keep trying
+      else if (c.seen) say(c);
+      else if (Date.now() - t0 > 60000) say({ ok: true, message: `Still waiting. In the chat with ${r.bot}, tap START (or RESTART) at the bottom, or send the code ${r.code}.` });
       if (Date.now() - t0 < 20 * 60000) setTimeout(poll, 2500); else say({ ok: false, message: 'Stopped waiting. Press the button again for a new code.' });
     };
     setTimeout(poll, 2500);

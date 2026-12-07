@@ -25,7 +25,8 @@ function Send-TelegramDirect([string]$Url, [string]$Title, [string]$Body) {
     $text = if ($Title) { "$Title`n$Body" } else { $Body }
     if ($text.Length -gt 3900) { $text = $text.Substring(0, 3900) + '...' }           # Telegram's limit is 4096
     $payload = @{ chat_id = $chat; text = $text; disable_web_page_preview = $true } | ConvertTo-Json -Compress
-    $r = Invoke-RestMethod "https://api.telegram.org/bot$token/sendMessage" -Method Post -ContentType 'application/json; charset=utf-8' `
+    $api = if ($env:OCC_TELEGRAM_API) { $env:OCC_TELEGRAM_API.TrimEnd('/') } else { 'https://api.telegram.org' }
+    $r = Invoke-RestMethod "$api/bot$token/sendMessage" -Method Post -ContentType 'application/json; charset=utf-8' `
                            -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -TimeoutSec 20
     if (-not $r.ok) { throw "Telegram said: $($r.description)" }
 }

@@ -350,7 +350,7 @@ function Receive-Phone([int]$Wait) {
         # Pairing: once, with the code shown on the page; after that only that Telegram account is listened to.
         if (-not $tg.user_id) {
             $pc = Read-Json 'pair.json' $null
-            if ($text -match '^/(?:pair|start)\s+([A-Za-z0-9]{6,16})$' -and $pc -and $Matches[1] -eq [string]$pc.code -and (Get-Date) -lt (ConvertTo-AwayTime $pc.expires)) {
+            if (([string]$text).Trim() -match '^(?:/(?:pair|start)\s+)?([A-Za-z0-9]{6,16})$' -and $pc -and $Matches[1] -eq [string]$pc.code -and (Get-Date) -lt (ConvertTo-AwayTime $pc.expires)) {
                 $tg.user_id = [long]$from.id; $tg.username = [string]$from.username; Save-Json 'tg.json' $tg; Remove-Item (Join-Path $D 'pair.json') -ErrorAction SilentlyContinue
                 Write-AwayJournal 'paired' "Telegram paired with @$($from.username) ($($from.id))" @{ user = $from.id }
                 Say "Paired. I'll only listen to you (@$($from.username)) from now on."

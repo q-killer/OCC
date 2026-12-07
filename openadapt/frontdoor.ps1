@@ -300,12 +300,14 @@ function Get-ShortcutPath {
 function Test-KitShortcut {
     $f = Get-ShortcutPath
     if (-not $f) { return [ordered]@{ can = $false; ok = $false; detail = 'On a Mac, drag Open-Cruise-Control.command into the Dock.' } }
-    $ok = $false
+    $ok = $false; $target = ''
     if (Test-Path $f) {
-        $ok = if ($Plat.IsWindows) { (New-Object -ComObject WScript.Shell).CreateShortcut($f).TargetPath -eq (Join-Path $KitRoot 'Open-Cruise-Control.bat') }
-              else { (Get-Content $f -Raw) -match [regex]::Escape($KitRoot) }
+        if ($Plat.IsWindows) { $target = (New-Object -ComObject WScript.Shell).CreateShortcut($f).TargetPath; $ok = $target -eq (Join-Path $KitRoot 'Open-Cruise-Control.bat') }
+        else { $ok = (Get-Content $f -Raw) -match [regex]::Escape($KitRoot) }
     }
-    [ordered]@{ can = $true; ok = [bool]$ok; detail = $(if ($ok) { "On your desktop / app menu: $f" } elseif (Test-Path $f) { 'There is a shortcut, but it points at an old location (the stick has a new drive letter?). Make it again.' } else { 'Adds an Open Cruise Control icon, so you can start it without opening this folder.' }) }
+    $other = if ($target -and (Test-Path $target)) { "The icon opens another copy ($(Split-Path $target -Parent)). Add it to open this one ($KitRoot) instead." }
+             else { 'There is an icon, but it points at a folder that is gone (moved, or a USB stick with a new drive letter). Add it again.' }
+    [ordered]@{ can = $true; ok = [bool]$ok; detail = $(if ($ok) { "On your desktop / app menu: $f" } elseif (Test-Path $f) { $other } else { 'Adds an Open Cruise Control icon, so you can start it without opening this folder.' }) }
 }
 function New-KitShortcut {
     $f = Get-ShortcutPath
@@ -686,6 +688,8 @@ function Invoke-Api($req) {
             $allow = (Get-KitPolicy).notify_allow
             if ($null -ne $allow -and $allow -notcontains 'tgram') { return [ordered]@{ ok = $false; message = "Your organization only allows notices by: $($allow -join ', ')" } }
             $token = ([string]$in.token).Trim()
+            # People paste BotFather's whole message (often squashed onto one line): pick the token out of it.
+            if ($token -match '(?<![\w:])(\d{6,15}:[A-Za-z0-9_-]{30,60})(?![\w-])' -or $token -match '(?<!\d)(\d{6,15}:[A-Za-z0-9_-]{35})') { $token = $Matches[1] }
             if (-not $token) { $cfg = Get-TgConfig; if ($cfg) { $token = $cfg.Token } }
             if ($token -notmatch '^\d{5,15}:[A-Za-z0-9_-]{30,60}$') { return [ordered]@{ ok = $false; message = 'That isn''t a bot token. BotFather sends one like 123456789:AAH4k... (numbers, a colon, then about 35 letters). Paste all of it.' } }
             try { $me = Invoke-TgWith $token 'getMe' @{} 15 } catch { return [ordered]@{ ok = $false; message = $_.Exception.Message } }
@@ -719,9 +723,14 @@ function Invoke-Api($req) {
                 Remove-Item $f -Force; return [ordered]@{ ok = $true; done = $true; message = "Connected: @$($tg.username) gets notices and answers away mode." }
             }
             try { $ups = @(Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $(if ($cfg -and $cfg.Token -eq $p.token) { [long]$tg.offset } else { 0 }); timeout = 0; allowed_updates = @('message') }) 15) }
-            catch { return [ordered]@{ ok = $false; done = $false; message = $_.Exception.Message } }
-            $hit = $ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' -and ([string]$_.message.text).Trim() -match "^/(start|pair)\s+$([regex]::Escape($p.code))$" } | Select-Object -Last 1
-            if (-not $hit) { return [ordered]@{ ok = $true; done = $false; message = 'Waiting for you to tap Start in Telegram...' } }
+            catch { $m = $_.Exception.Message; return [ordered]@{ ok = $false; done = $false; fatal = [bool]($m -match 'know that bot token'); message = $m } }
+            # "/start <code>" from the link, "/pair <code>", or just the code typed into the chat (when Start did nothing)
+            $hit = $ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' -and ([string]$_.message.text) -match "(^|[\s/])$([regex]::Escape($p.code))(\s|$)" } | Select-Object -Last 1
+            if (-not $hit) {
+                $seen = @($ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' }).Count
+                return [ordered]@{ ok = $true; done = $false; seen = $seen; code = $p.code; bot = "@$($p.bot)"
+                                   message = $(if ($seen) { "The bot got a message, but not the code. Send it this: $($p.code)" } else { 'Waiting for you to tap Start in Telegram...' }) }
+            }
             $from = $hit.message.from
             Set-TgConfig $p.token ([string]$hit.message.chat.id)
             $last = [long](($ups | Measure-Object -Property update_id -Maximum).Maximum) + 1

@@ -644,6 +644,18 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.9.2: Telegram connect that survives real life
+Tested on a fresh copy from GitHub, with a stand-in Telegram on 127.0.0.1 (tools\occ-test\fresh-install-test.ps1):
+install in 37 s, Setup shown, token, QR, Start, paired, hello sent, notice line saved, away mode knows the phone.
+- **Pasting BotFather's whole message works**: the token is picked out of it, also when the paste is squashed onto
+  one line ("...HTTP API:123456789:AAH...Keep your token"). It used to say "That isn't a bot token".
+- **Just sending the code works**: if tapping Start does nothing (an old chat with the bot, some Telegram apps), the
+  page shows the code to send as a message; the page and away mode both accept it. After a minute of waiting the page
+  says what to do; if the bot got a message without the code, it says so.
+- A hiccup while waiting (network, Telegram busy) no longer stops the page from listening; only a wrong token does.
+- Notices use the same Telegram address as the connect step (OCC_TELEGRAM_API, for tests).
+- Desktop icon in Setup: says when the icon opens another copy (and which), instead of guessing at a USB stick.
+
 ## v7.9.1: a price has to belong to its product
 - The price check now also catches a real price put next to the wrong product: the words around a price in what it
   writes (links left out) must share at least two real words with a line it read that has that price. On today's real
