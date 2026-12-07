@@ -582,13 +582,17 @@ async function openSetup() {
   const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {}, nt = W.steps.find(s => s.id === 'notify') || {};
   const scr = W.addons.find(x => x.id === 'agent');
   const others = W.addons.filter(x => x.id !== 'agent');
-  $('sBody').innerHTML = `<h2>SETUP</h2><p class="hint">What this computer has, and one click for anything missing. Each button opens a window you can watch; nothing needs an administrator.</p>
-    ${chk(sys.ollama, 'Model engine (Ollama)', sys.ollama ? 'Running, on this computer only.' : 'Not running.', sys.ollama ? '' : '<button class="go small" data-run="model">Start it</button>')}
-    ${chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>. ${/vl/.test(a.model) ? 'It can see the screen.' : 'For screen work, the add-on below adds one that can see the screen.'}` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
-    ${chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
-    ${scr ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
-    ${chk(nt.ok, 'Notices on your phone (optional)', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>
-      <details><summary class="hint">Email or another service instead</summary><div class="row"><input type="text" id="nUrl" placeholder="mailto://user:app-password@gmail.com  or  tgram://<bot token>/<chat id>"><button class="small" id="nSave">Save + test</button></div></details>`)}
+  const inst = W.installing;            // the installer is still downloading: Telegram now, the rest when it's done
+  const wait = (t) => `<div class="chk"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>The installer is setting this up.</small></div></div>`;
+  const phone = chk(nt.ok, inst ? 'Notices on your phone: connect them now, while it downloads' : 'Notices on your phone (optional)', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>
+      <details><summary class="hint">Email or another service instead</summary><div class="row"><input type="text" id="nUrl" placeholder="mailto://user:app-password@gmail.com  or  tgram://<bot token>/<chat id>"><button class="small" id="nSave">Save + test</button></div></details>`);
+  $('sBody').innerHTML = `<h2>SETUP</h2>${inst ? `<div class="note" id="sInst"><span class="spin"></span>${instLine(inst)}</div>` : ''}<p class="hint">What this computer has, and one click for anything missing. Each button opens a window you can watch; nothing needs an administrator.</p>
+    ${inst ? phone : ''}
+    ${inst ? wait('Model engine and models') : chk(sys.ollama, 'Model engine (Ollama)', sys.ollama ? 'Running, on this computer only.' : 'Not running.', sys.ollama ? '' : '<button class="go small" data-run="model">Start it</button>')}
+    ${inst ? '' : chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>. ${/vl/.test(a.model) ? 'It can see the screen.' : 'For screen work, the add-on below adds one that can see the screen.'}` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
+    ${inst ? wait('Python engine') : chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
+    ${scr && !inst ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
+    ${inst ? '' : phone}
     ${chk(W.shortcut.ok, 'Desktop icon', esc(W.shortcut.detail), W.shortcut.can && !W.shortcut.ok ? '<button class="small" id="scBtn">Add it</button>' : '')}
     <h2 style="font-size:.8rem;margin-top:1.1rem">UPDATES</h2>
     <div id="sUpd" class="hint"><span class="spin"></span>Checking...</div>
@@ -599,7 +603,7 @@ async function openSetup() {
       <option value="never">nothing: full control, every step still logged (your risk)</option></select>
     <label>Model for the agent (blank = best installed)</label><input type="text" id="apModel" placeholder="e.g. qwen3-vl:8b">
     <button class="small" id="apSave">Save</button>
-    <details style="margin-top:1rem"><summary>Other add-ons (${others.length})</summary>${others.map(x => chk(x.ok, x.title, esc(x.detail) + (x.ok ? '' : ' · ' + esc(x.size)), x.ok ? '' : `<button class="small" data-run="${esc(x.id)}">Add it</button>`)).join('')}</details>
+    <details style="margin-top:1rem" ${inst ? 'class="hidden"' : ''}><summary>Other add-ons (${others.length})</summary>${others.map(x => chk(x.ok, x.title, esc(x.detail) + (x.ok ? '' : ' · ' + esc(x.size)), x.ok ? '' : `<button class="small" data-run="${esc(x.id)}">Add it</button>`)).join('')}</details>
     <div id="sMsgBox"></div>
     <button class="quiet" id="sRecheck">Check again</button><button class="go" id="sClose">Close</button>`;
   $('apMode').value = a.approve || 'cant_undo';
@@ -616,11 +620,28 @@ async function openSetup() {
     $('sUpdChk').onclick = async () => { $('sUpd').innerHTML = '<span class="spin"></span>Checking...'; await api('/api/update/status', { force: true }); setTimeout(async () => drawUpd(await api('/api/update/status')), 6000); };
     $('sUpdAuto').onchange = async e => msg(await api('/api/update/settings', { auto: e.target.checked }));
   };
-  api('/api/update/status').then(drawUpd);
+  if (inst) $('sUpd').textContent = 'Checked once the installer has finished.'; else api('/api/update/status').then(drawUpd);
   if ($('scBtn')) $('scBtn').onclick = async () => { msg(await api('/api/shortcut', {})); };
   $('apSave').onclick = async () => { msg(await api('/api/agent/settings', { approve: $('apMode').value, model: $('apModel').value.trim() })); status(); };
   $('sRecheck').onclick = openSetup;
-  $('sClose').onclick = async () => { show('setup', false); await api('/api/onboarding/done', {}); status(); };
+  $('sClose').onclick = async () => { clearTimeout(instTimer); show('setup', false); if (!inst) await api('/api/onboarding/done', {}); status(); };
+  clearTimeout(instTimer);
+  if (inst) instTimer = setTimeout(watchInstall, 3000);
+}
+// While the installer runs: its progress line updates here; when it finishes, the checklist is worked out again
+// (unless a Telegram pairing is half done in it: then it says so and leaves the redraw to "Check again").
+let instTimer = null;
+function instLine(i) {
+  return `Still installing: <b>${esc(i.step || 'finishing')}</b>${i.pct != null ? ` ${i.pct}%` : ''}${i.detail ? ` · ${esc(i.detail)}` : ''}${(i.left || []).length > 1 ? `<br><small>Still to come: ${esc(i.left.slice(1).join(', '))}</small>` : ''}`;
+}
+async function watchInstall() {
+  if ($('setup').classList.contains('hidden')) return;
+  const W = await api('/api/setup');
+  const box = $('sInst');
+  if (W && W.installing) { if (box) box.innerHTML = `<span class="spin"></span>${instLine(W.installing)}`; instTimer = setTimeout(watchInstall, 3000); return; }
+  const pairing = $('tgBox') && $('tgBox').querySelector('.tgc');     // token or QR step still on screen
+  if (pairing) { if (box) box.innerHTML = '<b style="color:var(--ok)">The installer has finished.</b> Press <b>Check again</b> when Telegram is done.'; return; }
+  openSetup(); checkUpdate();
 }
 $('setupBtn').onclick = openSetup;
 
@@ -715,11 +736,11 @@ setInterval(() => { if (!document.hidden) { loadInbox(); loadWatch(); if (!awOpe
 setInterval(() => { if (!document.hidden && !(RUN && RUN.alive)) loadRuns(); }, 15000);
 (async () => {
   const s = await status();
-  checkUpdate();
   loadTasks(); loadRuns(); loadInbox(); loadWatch(); loadAway();
   const W = await api('/api/setup');
+  if (!W.installing) checkUpdate();          // no update prompt while the installer is still at work
   const missing = !(s && s.ollama && s.agent && s.agent.model) || !(W.steps.find(x => x.id === 'engine') || {}).ok;
-  if (!W.done || missing) openSetup();
+  if (!W.done || missing || W.installing) openSetup();
   const rs = await api('/api/agent/runs');
   if (Array.isArray(rs) && rs[0] && rs[0].outcome === 'running') openRun(rs[0].id);
   else $('text').focus();

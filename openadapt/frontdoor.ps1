@@ -22,22 +22,38 @@ New-Item -ItemType Directory -Force $UiLog | Out-Null
 $JLog = Join-Path $Log 'journeys.jsonl'
 $OllamaUrl = if ($env:OLLAMA_HOST -match '^https?://') { $env:OLLAMA_HOST } else { 'http://127.0.0.1:11434' }
 
+# ---- the installer may still be running -----------------------------------------------------------------
+# install-occ.ps1 opens this page as soon as the kit's files are in place, so Telegram can be connected while it
+# downloads Ollama, Python and the models. It writes logs\installing.json as it goes; while that says "not finished"
+# and its process is alive, nothing here starts or installs those itself (no second copy racing the installer).
+function Get-KitInstalling {
+    $f = Join-Path $Here 'logs/installing.json'
+    if (-not (Test-Path $f)) { return $null }
+    try { $st = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+    if ($st.finished -or -not $st.pid -or -not (Get-Process -Id ([int]$st.pid) -ErrorAction SilentlyContinue)) { return $null }
+    $now = @($st.stages | Where-Object { $_.state -eq 'run' } | Select-Object -First 1)
+    $left = @($st.stages | Where-Object { -not $_.state -or $_.state -eq 'run' } | ForEach-Object { $_.title })
+    [ordered]@{ step = $(if ($now) { [string]$now[0].title } else { '' }); pct = $(if ($now -and $null -ne $now[0].pct) { [int]$now[0].pct } else { $null })
+                detail = [string]$st.detail; left = $left }
+}
+
 # ---- Ollama: use the running one, or start the kit's copy (on 127.0.0.1 only) ----------------
 function Test-Ollama { try { Invoke-RestMethod "$OllamaUrl/api/tags" -TimeoutSec 3 | Out-Null; $true } catch { $false } }
 $ollamaProc = $null
-if (-not (Test-Ollama)) {
+function Start-KitOllama {
+    if ((Test-Ollama) -or ($script:ollamaProc -and -not $script:ollamaProc.HasExited) -or (Get-KitInstalling)) { return }
     $exe = Find-KitExe 'ollama'
-    if ($exe) {
-        $env:OLLAMA_HOST = '127.0.0.1:11434'
-        $kitModels = Join-Path $script:KitRoot 'models/ollama'
-        if (-not $env:OLLAMA_MODELS -and (Test-Path $kitModels)) { $env:OLLAMA_MODELS = $kitModels }
-        if (-not $env:OLLAMA_CONTEXT_LENGTH) { $env:OLLAMA_CONTEXT_LENGTH = '32768' }
-        $sp = @{ FilePath = $exe; ArgumentList = 'serve'; PassThru = $true }
-        if ($Plat.IsWindows) { $sp.WindowStyle = 'Hidden' } else { $sp.RedirectStandardOutput = (Join-Path $UiLog 'ollama.out'); $sp.RedirectStandardError = (Join-Path $UiLog 'ollama.err') }
-        $ollamaProc = Start-Process @sp
-        for ($i = 0; $i -lt 40 -and -not (Test-Ollama); $i++) { Start-Sleep -Milliseconds 250 }
-    }
+    if (-not $exe) { return }
+    $env:OLLAMA_HOST = '127.0.0.1:11434'
+    $kitModels = Join-Path $script:KitRoot 'models/ollama'
+    if (-not $env:OLLAMA_MODELS -and (Test-Path $kitModels)) { $env:OLLAMA_MODELS = $kitModels }
+    if (-not $env:OLLAMA_CONTEXT_LENGTH) { $env:OLLAMA_CONTEXT_LENGTH = '32768' }
+    $sp = @{ FilePath = $exe; ArgumentList = 'serve'; PassThru = $true }
+    if ($Plat.IsWindows) { $sp.WindowStyle = 'Hidden' } else { $sp.RedirectStandardOutput = (Join-Path $UiLog 'ollama.out'); $sp.RedirectStandardError = (Join-Path $UiLog 'ollama.err') }
+    $script:ollamaProc = Start-Process @sp
+    for ($i = 0; $i -lt 40 -and -not (Test-Ollama); $i++) { Start-Sleep -Milliseconds 250 }
 }
+Start-KitOllama              # skipped while the installer runs; started on the first look after it has finished
 
 # ---- journeys (same rules as ask.ps1) ------------------------------------------------------------
 function Get-Journeys { Get-KitJourneys $Here }
@@ -536,11 +552,12 @@ function Invoke-Api($req) {
     $in = if ($req.Body) { $req.Body | ConvertFrom-Json } else { $null }
     switch -Regex ($route) {
         '^/api/status$' {
+            Start-KitOllama
             $m = try { Select-Model -Role planner -Url $OllamaUrl } catch { '' }
             $pol = Get-KitPolicy
             return [ordered]@{ system = $Plat.Key; ramGB = (Get-RamGB); vramGB = (Get-VramGB); model = $m; ollama = (Test-Ollama)
                                managed = $pol.managed; policyMessage = $pol.message; unattended = $pol.unattended
-                               engine = [bool](Get-KitPython); startedOllama = [bool]$ollamaProc
+                               engine = [bool](Get-KitPython); startedOllama = [bool]$ollamaProc; installing = (Get-KitInstalling)
                                agent = [ordered]@{ screen = [bool]$Plat.IsWindows; model = (Get-AgentModel); approve = (Get-AgentSettings).approve } }
         }
         '^/api/tasks$' { return , @(Get-Journeys | ForEach-Object { Get-TaskView $_ $set }) }
@@ -633,6 +650,7 @@ function Invoke-Api($req) {
         '^/api/setup/run$' {   # the wizard's "set it up" buttons: a fixed list, each opens a window you can watch
             $act = $SetupActions[[string]$in.id]
             if (-not $act) { return [ordered]@{ ok = $false; message = 'Unknown setup step.' } }
+            if (Get-KitInstalling) { return [ordered]@{ ok = $false; message = 'The installer is still running and sets this up itself. Wait for it to finish (this page shows when).' } }
             if ($act.Windows -and -not $Plat.IsWindows) { return [ordered]@{ ok = $false; message = 'That one is for Windows.' } }
             $r = Start-Terminal $act.Cmd "setup-$($in.id)"
             return [ordered]@{ ok = ($r -eq 'opened'); message = $(if ($r -eq 'opened') { "A window opened for: $($act.Title). Come back and press Check again when it says it's done." } else { $r }) }
@@ -756,9 +774,11 @@ function Invoke-Api($req) {
             $nt = @(Get-NotifyTargets | Where-Object { $_ -ne 'console' })
             $wcfg = Join-Path $Here 'watch.json'
             $msgOn = if (Test-Path $wcfg) { [bool](@((Get-Content $wcfg -Raw | ConvertFrom-Json).sources | Where-Object { $_.enabled -ne $false -and $_.type -ne 'folder' })) } else { $false }
+            Start-KitOllama
             $up = Test-Ollama
             return [ordered]@{
                 done = (Test-Path (Join-Path $Log 'onboarding-done'))
+                installing = (Get-KitInstalling)
                 steps = @(
                     [ordered]@{ id = 'model'; ok = $up; title = 'Model engine running'; detail = $(if ($up) { "Using $(Select-Model -Role planner -Url $OllamaUrl), the best model that fits this computer." } else { 'Start Ollama, or copy the kit''s Ollama to this computer with setup-platform.ps1.' }) }
                     [ordered]@{ id = 'engine'; ok = [bool](Get-KitPython); title = 'Python engine installed'; detail = $(if (Get-KitPython) { 'The agent, notices and the add-ons run on it.' } else { 'Run the installer again, or setup-openadapt.ps1 (Windows) / setup-platform.ps1 -OpenAdapt (Mac/Linux).' }) }
@@ -777,6 +797,7 @@ function Invoke-Api($req) {
         '^/api/update/apply$' {
             $v = Get-UpdateView
             if ($v.disabled) { return [ordered]@{ ok = $false; message = $v.message } }
+            if (Get-KitInstalling) { return [ordered]@{ ok = $false; message = 'The installer is still running. Update once it has finished.' } }
             if (($runs.Values | Where-Object { -not $_.Proc.HasExited }) -or ($AgentRuns.Values | Where-Object { $_ -and -not $_.HasExited })) {
                 return [ordered]@{ ok = $false; message = 'A task is still running. Let it finish (or stop it), then update.' }
             }

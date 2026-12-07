@@ -644,6 +644,30 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.9.3: Telegram before the downloads, and Field Nation through and through
+- **The setup page opens before the downloads, not after.** The installer used to fetch Ollama, Python and every model
+  first and only then open the setup page, so Telegram couldn't be connected until it was all over. Now the page opens
+  as soon as the kit's files are in place, with Connect Telegram at the top and a live line saying what the installer
+  is doing ("Models (2 of 3) 42% · qwen3-vl:8b"). While it runs, the page leaves Ollama, Python and updates to the
+  installer (its own "Install it" buttons wait, so the two can't fetch the same thing at once); when it finishes the
+  page fills in the rest by itself, and a phone that was connected meanwhile gets "Open Cruise Control is installed".
+  The installer writes its progress to openadapt\logs\installing.json; a crashed installer doesn't block the page
+  (it checks the process is still alive). tools\occ-test\install-race-test.ps1 tests all of it with a stand-in
+  Telegram.
+- **Field Nation assistant 0.5: looks after the work you already have.** Besides screening new work, every check
+  now reads each assigned work order and its messages and lists what needs you: a hold to acknowledge, a buyer
+  message to answer (not "Thank you!"), your own question unanswered for 2 days, 15 minutes past the start and not
+  checked in, a window that ended without a visit, a job starting within 72 h that isn't confirmed, parts to send back
+  with no return shipment and tracking logged, empty closeout notes or open tasks after checkout, and a job checked
+  out over a day ago and not submitted (closeout notes starting "STATUS: In progress" mean you're going back). Your
+  phone hears about each item once; one summary a day (07:00) lists what needs you and today's and tomorrow's work.
+  The icon shows the list and a count. It still presses nothing in Field Nation: Confirm, Acknowledge, Send and
+  Submit stay yours. Checked against all nine of the owner's real assigned work orders (test_assigned.mjs).
+- Field Nation assistant: when it has to borrow a tab, it now opens your work list, not robots.txt (which Field Nation
+  now sends to its sign-in page, so the requests failed).
+- tools\occ-test\fresh-install-test.ps1 takes -From <zip file or link> (it was -Zip, which PowerShell confused with
+  its own $zip variable, so a local zip couldn't be tested).
+
 ## v7.9.2: Telegram connect that survives real life
 Tested on a fresh copy from GitHub, with a stand-in Telegram on 127.0.0.1 (tools\occ-test\fresh-install-test.ps1):
 install in 37 s, Setup shown, token, QR, Start, paired, hello sent, notice line saved, away mode knows the phone.
