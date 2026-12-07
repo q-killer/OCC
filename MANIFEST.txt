@@ -1,4 +1,4 @@
-OPEN CRUISE CONTROL v7.9 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.9.1 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
 Files: 189. Generated 2026-12-06.
@@ -16,7 +16,7 @@ eb1d9c6b8cec4bca77126ea2c3c9b86b6e47820a1254f8a1fcf9b49edd0cc8c6	61601	install-o
 da5678a4ee4be224e801316deacca94a89b3e6e1b2498fd5a03152e4ab4fc4ce	242	Open-Cruise-Control.bat	Open Cruise Control: double-click to open. Runs as you (no admin); only this computer can reach the page.
 a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise-Control.command	macOS: double-click this in Finder to open Open Cruise Control.
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
-acefa3123b6001af5921bbb98e0f99b61a68de79a98838b26987b0db53f745ae	99884	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+7a459b21c27a45fbacfcd853d827bb2910a2d4f54fa72a2318e7f360833cd802	101352	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 d1f0d910bc322d8879a08c8c640e784113846c70930f84b95aa776180a73c1f1	9168	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -74,7 +74,7 @@ c4a1c53e73602fa9e45dffc73ace6c02846a0c3bee8edf07c4274e13cd2d7702	17356	openadapt
 448eb78edefbb42eeb2bd1f936f3e549b98f8ec126003937e1c46150867c0a60	809	openadapt/policy.example.json	example IT policy: copy to policy.json to limit what the kit may do (see IT-ADMIN.txt)
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-f499da2455b550a70ae2fa1fdd399777ee7bdedf82d03490fc3f394ac31fc7d6	67475	openadapt/README.md	Open Cruise Control: the engine room
+82d1217708f80ae7b65cb37dc1e9563d6881c756dfd493bbe4b62c507d748635	68258	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -191,4 +191,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 038fa5b040307ecac5f77d14537e86a0e144defc36a5d3d14dad996423283ff0	326	tools/verify-kit.bat	check every file of the kit against MANIFEST.txt (SHA-256). Read-only, no admin, no network.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-b2924e5088c69d4794fcb698d6d20464d025a2d787f1ac0a8fabaae70d699ece	4	VERSION	the version of this release (what the updater compares)
+49bf249a11ee13b581fe56af75882f0a335af1d5c89947430ad05549c51342e8	6	VERSION	the version of this release (what the updater compares)
