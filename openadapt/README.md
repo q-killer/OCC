@@ -644,6 +644,15 @@ so lfm3 is now the pick on any PC that can't fit gemma4:12b. Picks go by the Sco
   or stopped for an OK only a person can give; the set takes about 6 minutes instead of 25. Still timid: after
   saving and closing its own Notepad tab, test 6 went on to ask before closing a Notepad window it didn't open.
 
+## v7.9.1: a price has to belong to its product
+- The price check now also catches a real price put next to the wrong product: the words around a price in what it
+  writes (links left out) must share at least two real words with a line it read that has that price. On today's real
+  mistakes (a $17.25 "silk pillowcase" that was a 12-piece gift set, a $13.15 "initial necklace" that was a spa set, a
+  $3.96 candle called a perfume) it caught all 4 and passed all 6 correct lines.
+- Tried and not adopted: Laya (Convai's 421M decision model for Ollama) as a second checker. On the same price
+  pairings it scored 6-7 of 11, passing the gift-set error, and its requests hung on email-length text in two runs.
+  Worth another look when it matures; plain checks stay first either way.
+
 ## v7.9: it looks things up, and won't make up prices
 Found by having OCC draft and send two emails (a promo for itself, and gift ideas with current prices):
 - **web-search** (openadapt\skills\web-search.ps1, journey 31): opens a Bing search, Bing Shopping results or any page
