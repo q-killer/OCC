@@ -21,3 +21,12 @@ screenshots, the scripts it ran, and model-fail-*.json for any reply a model got
 
 The ready-made tasks are exported first (Export-AgentTasks in openadapt\trust.ps1), so the agent sees the same task
 list it has on the page. Test 6 opens a Notepad window of its own; your own Notepad windows are not touched.
+
+Fresh install + Telegram connect
+--------------------------------
+  powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1
+Downloads the kit from GitHub (or -Zip <file>), installs it into Documents\occ-tests\fresh-<time> (no models, no
+Ollama/Node download, no icon), starts that copy's page with a stand-in Telegram (mock_telegram.py, 127.0.0.1 only) and
+plays the phone: when the page shows a code it sends "/start <code>". Open the page address from
+fresh-install-test-result.txt to click through Setup. The stand-in bot token is
+123456789:AAH4kTESTtokenTESTtokenTESTtokenXYZ. Everything it started stops after 25 minutes.
