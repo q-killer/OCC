@@ -7,7 +7,11 @@ const LABELS = {
   per_mile: '$ per mile after that', round_trip: 'Count miles round trip', road_factor: 'Road factor',
   busy_buffer_minutes: 'Gap kept around assigned work (min)', request_if_at_target: 'Posting already covers rate + dispatch: request as posted',
   auto: 'Automatic checks (false = only when you press Check now)', mode: 'Mode (dry = tell me only; live comes next)', poll_minutes: 'Check every (minutes)', active_hours: 'Active hours',
-  daily_counter_cap: 'Most counters per day'
+  daily_counter_cap: 'Most counters per day',
+  assigned_watch: 'Look after assigned work (holds, messages, confirms, closeouts)',
+  confirm_hours: 'Flag unconfirmed work this many hours ahead', late_minutes: 'Flag not checked in after (minutes)',
+  closeout_hours: 'Flag not submitted after checkout (hours)', reply_minutes: 'Tell me about buyer messages after (minutes)',
+  nudge_hours: 'Flag my unanswered questions after (hours)', digest_time: 'Daily summary at (HH:MM, inside active hours)'
 };
 
 function field(box, key, val) {
@@ -90,6 +94,7 @@ $('save').onclick = async () => {
     const rules = read($('rules')), settings = read($('settings'));
     if (!/^\d\d:\d\d-\d\d:\d\d$/.test(settings.active_hours)) throw new Error('Active hours look like 06:00-20:00');
     if (settings.poll_minutes < 5) throw new Error('Check at most every 5 minutes');
+    if (settings.digest_time !== undefined && !/^\d\d:\d\d$/.test(settings.digest_time)) throw new Error('Daily summary time looks like 07:00');
     await chrome.storage.local.set({ rules, settings });
     $('msg').innerHTML = '<span class="ok">Saved.</span>';
   } catch (e) { $('msg').innerHTML = `<span class="bad">${e.message}</span>`; }

@@ -2,13 +2,16 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="style.css">
 <style> body { width: 420px; } .item { border-left: 2px solid #234; padding: 3px 8px; margin: 6px 0; }
-  .request { border-color: #3f8; } .counter { border-color: var(--mg); } .skip { opacity: .55; } </style>
+  .request { border-color: #3f8; } .counter { border-color: var(--mg); } .skip { opacity: .55; } .now { border-color: #f58; } .today { border-color: #fc3; } .info { opacity: .6; } </style>
 <h1>OCC // FIELD NATION</h1>
 <div id="state" class="note"></div>
 <div id="status"></div>
 <button id="check">Check now</button>
 <button id="auto"></button>
 <button id="opts">Settings &amp; Telegram</button>
-<h2>LATEST</h2>
+<button id="summary">Send summary to phone</button>
+<h2>NEEDS YOU</h2>
+<div id="needs" class="note">Nothing checked yet.</div>
+<h2>NEW WORK</h2>
 <div id="list" class="note">Nothing checked yet.</div>
 <script src="popup.js" type="module"></script>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "OCC Field Nation Assistant",
-  "version": "0.4.1",
-  "description": "Open Cruise Control: watches your Field Nation work with your own login and judges it by your rules; alerts you on Telegram. Talks only to app.fieldnation.com and api.telegram.org.",
+  "version": "0.5.0",
+  "description": "OCC: screens new Field Nation work and looks after assigned work, alerts on Telegram. Talks only to Field Nation and Telegram.",
   "minimum_chrome_version": "111",
   "permissions": [
     "storage",
