@@ -1122,11 +1122,30 @@ class Agent:
         for m in self.PRICE.finditer(text or ''):
             v = norm(m)
             if v not in seen and m.group(0) not in out: out.append(m.group(0))
+        # a price it did read must also belong to the thing it is written next to: the words around the price on that
+        # line (links left out) have to share at least two real words with a line it read that has that price
+        lines_read = [l for t in self.seen + [self.a.task] for l in str(t).splitlines() if '$' in l]
+        for line in (text or '').splitlines():
+            bare = re.sub(r'https?://\S+|\(\s*\)', ' ', line)
+            for m in self.PRICE.finditer(bare):
+                v = norm(m)
+                if v not in seen or m.group(0) in out: continue
+                mine = self.words(bare)
+                if len(mine) < 2: continue                     # nothing to compare (a bare total, a short label)
+                best = max((len(mine & self.words(l)) for l in lines_read if any(norm(x) == v for x in self.PRICE.finditer(l))), default=0)
+                if best < min(2, len(mine)): out.append(f'{m.group(0)} (that price was for something else)')
         return out
+
+    STOP = set('the and for with from that this your you are was has have its out per pcs set new sale each item items gift gifts '
+               'ideas idea price prices store stores walmart amazon target etsy ebay costs cost only just more less women womens men '
+               'mens best great deal deals free shipping rated reviews review star stars'.split())
+
+    def words(self, s):
+        return {w for w in re.findall(r'[a-z][a-z0-9-]{2,}', s.lower()) if w not in self.STOP}
 
     def unread_note(self, bad, what):
         self.io.emit('fail', f'refused: prices it never read ({", ".join(bad[:6])})')
-        return (f'NOT accepted: this {what} has prices that are in nothing you read in this run: {", ".join(bad[:10])}. '
+        return (f'NOT accepted: this {what} has prices that are not what you read for that item: {", ".join(bad[:10])}. '
                 'Never make up a product or a price. Use only products and prices exactly as a page or search showed them '
                 '(search again if you need to), or leave that item out.')
 
