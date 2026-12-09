@@ -137,7 +137,7 @@
     <h2>WHAT DO YOU WANT DONE?</h2>
     <textarea id="text" placeholder="Say it in your own words, e.g. find what's using the most space on C:"></textarea>
     <div class="row" style="margin-top:.5rem"><span class="hint" id="askHint" style="flex:1">Ctrl+Enter to start. Every step shows below; anything that can't be undone waits for your OK.</span>
-      <button class="alt hidden" id="recBtn" title="Show it once: it watches what you do and turns it into a task">&#9679; Record a task</button><button class="go" id="goBtn">Go</button></div>
+      <button class="alt hidden" id="recBtn" title="Show it once: it watches what you do and turns it into a task">&#9679; Record a task</button><button class="alt hidden" id="adminBtn" title="Admin mode: does this one task as administrator, after Windows' own prompt. For installers, updaters and other programs that run as administrator.">As administrator</button><button class="go" id="goBtn">Go</button></div>
     <div id="askMsg"></div>
     <div class="chips" id="chips"></div>
   </div>
@@ -265,6 +265,7 @@ async function status() {
   try {
     ST = await api('/api/status');
     show('recBtn', !!(ST.agent && ST.agent.screen));
+    show('adminBtn', !!(ST.agent && ST.agent.admin));
     if (ST.managed) { $('managed').textContent = 'MANAGED'; $('managed').title = ST.policyMessage || ''; show('managed'); }
     const a = ST.agent || {};
     $('status').innerHTML = [
@@ -293,6 +294,13 @@ async function go(after) {
   openRun(r.run); loadRuns();
 }
 $('goBtn').onclick = () => go();
+$('adminBtn').onclick = async () => {
+  const text = $('text').value.trim();
+  if (!text) { $('askMsg').innerHTML = '<div class="note">Type what you want done first.</div>'; return; }
+  const r = await api('/api/agent/admin', { text });
+  $('askMsg').innerHTML = `<div class="note${r.ok ? '' : ' danger'}">${esc(r.message)}</div>`;
+  if (r.ok) $('text').value = '';
+};
 $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(); });
 
 // ---- one run: the live log ----
@@ -362,12 +370,12 @@ function renderState() {
   const end = ev.find(e => e.kind === 'end');
   const q = RUN.alive ? pendingQuestion() : null;
   let badge;
-  const fin = ev.find(e => ['done', 'gave_up', 'stopped'].includes(e.kind));
+  const fin = ev.find(e => ['done', 'gave_up', 'stopped', 'interrupted'].includes(e.kind));
   if (q) badge = ['WAITING FOR YOU', 'b-wait'];
-  else if (fin && end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
+  else if (fin && end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], interrupted: ['INTERRUPTED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
   else if (RUN.alive) badge = ['WORKING', 'b-run'];
   else if (RUN.crash) badge = ['CRASHED', 'b-bad'];
-  else if (end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
+  else if (end) badge = { done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], interrupted: ['INTERRUPTED', 'b-dim'] }[end.outcome] || ['NOT FINISHED', 'b-bad'];
   else badge = ['…', 'b-dim'];
   $('runBadge').textContent = badge[0]; $('runBadge').className = 'badge ' + badge[1];
   show('ctlRow', RUN.alive);
@@ -401,8 +409,9 @@ function renderState() {
   // the end: the answer, and what you can do next
   if (end && !RUN.alive) {
     const done = ev.find(e => e.kind === 'done');
+    const cut = ev.find(e => e.kind === 'interrupted');            // a Windows restart stopped it (status.ps1 marks these)
     const saved = ev.find(e => e.kind === 'saved');
-    $('endBox').innerHTML = `${done ? `<div class="note good"><div id="answer">${esc(done.text)}</div></div>` : ''}
+    $('endBox').innerHTML = `${done ? `<div class="note good"><div id="answer">${esc(done.text)}</div></div>` : ''}${cut ? `<div class="note">${esc(cut.text)}</div>` : ''}
       ${saved ? '' : end.can_save ? `<button class="go" id="saveBtn" ${RUN.saving ? 'disabled' : ''}>${RUN.saving ? '<span class="spin"></span>Saving…' : 'Save as a task'}</button>` : ''}
       <button class="quiet" id="againBtn">Run it again</button><button class="quiet" id="copyBtn">Copy the log</button>
       <div class="row"><input type="text" id="follow" placeholder="Not right, or more to do? Say what, and it carries on from here"><button id="followBtn">Go</button></div>`;
@@ -428,7 +437,7 @@ $('stopBtn').onclick = async () => {
 $('newBtn').onclick = () => { if (RUN && RUN.timer) clearTimeout(RUN.timer); RUN = null; show('runCard', false); $('text').focus(); resetStop(); };
 
 // ---- recent runs ----
-const OUT = { running: ['RUNNING', 'b-run'], done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], gave_up: ['NOT FINISHED', 'b-bad'], failed: ['FAILED', 'b-bad'], crashed: ['CRASHED', 'b-bad'], unknown: ['?', 'b-dim'] };
+const OUT = { running: ['RUNNING', 'b-run'], done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], interrupted: ['INTERRUPTED', 'b-dim'], gave_up: ['NOT FINISHED', 'b-bad'], failed: ['FAILED', 'b-bad'], crashed: ['CRASHED', 'b-bad'], unknown: ['?', 'b-dim'] };
 async function loadRuns() {
   const rs = await api('/api/agent/runs');
   if (!Array.isArray(rs) || !rs.length) { $('runs').textContent = 'none yet'; return; }

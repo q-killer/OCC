@@ -27,11 +27,20 @@ JOURNEYS = os.path.join(OA, 'journeys')
 # gemma4:12b first: in the Dec 2026 test runs qwen3-vl:8b ignored "think off" and spent its whole answer thinking on
 # most first steps (40-70 s lost each time), while gemma4:12b answered every step in 3-18 s and also reads the screen.
 PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b']
+# Buttons a wizard or a long list is pressed through many times on purpose: not "going round in circles".
+# A script that pops up a File Explorer window (explorer.exe, Start-Process explorer, start .): new
+# windows pile up. open_app with the folder's path reuses one (hands.ps1 Use-ExplorerWindow).
+OPENS_EXPLORER = re.compile(r'(?<![\w.-])explorer(\.exe)?["\']?\s+(/[a-z,=]+\s*)*["\']?([a-z]:\\|\.\\?\s*$|\.["\';]|\$|%|shell:|::)'
+                            r'|start-process\s+(-filepath\s+)?["\']?explorer\b|subprocess\.\w+\(\s*\[?\s*["\']explorer'
+                            r'|(^|[;&|\n]\s*)start\s+\.\s*($|[;&|\n])', re.I | re.M)
+STEP_THROUGH = re.compile(r'^\s*(next|back|previous|continue|ok|yes|no|cancel|close|skip|more|show more|load more|'
+                          r'page down|page up|scroll (up|down)|line (up|down)|[<>\u203a\u2039\u00bb\u00ab]+)\s*[>.\u2026]*\s*$', re.I)
 REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyper-v|parallels|\brdp\b|vnc|mstsc|wfica', re.I)
 RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|book|reserve|'
                    r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
                    r'post|share|approve|reject|accept|agree)\b', re.I)
 ONE_TIME = re.compile(r'one-time|verification code|security code|\b(2fa|mfa|otp|pin|cvv|cvc)\b|authenticat|card ?number|expiration|expiry', re.I)
+BROWSER_PM = re.compile(r'^\s*(browser|password manager|google password manager|chrome|edge)\s*$', re.I)   # sign_in via the browser's own manager
 SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b|card ?number|\bcvv\b|\bcvc\b|security code|expiration', re.I)
 RISKY_KEYS = re.compile(r'^(delete|del|shift\+delete|shift\+del|alt\+f4|ctrl\+shift\+delete)$', re.I)
 WIN = os.name == 'nt'
@@ -57,7 +66,7 @@ class IO:
     inbox.jsonl (written by the page) or from the keyboard. A file named 'stop' in the run folder stops the run."""
     COLORS = {'think': '\033[90m', 'act': '\033[96m', 'ok': '\033[92m', 'done': '\033[92m', 'fail': '\033[91m',
               'error': '\033[91m', 'gave_up': '\033[91m', 'stopped': '\033[91m', 'ask': '\033[93m', 'approve': '\033[93m',
-              'output': '\033[37m', 'say': '\033[95m', 'look': '\033[96m'}
+              'output': '\033[37m', 'say': '\033[95m', 'look': '\033[96m', 'note': '\033[93m'}
 
     def __init__(self, ui, run_dir):
         self.ui, self.dir = ui, run_dir
@@ -282,6 +291,9 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
   sign_in      text = a saved sign-in's name (SAVED SIGN-INS, when there are any); target = its user-name or password
                box; enter = press Enter after. The kit fills it in (you never see the password), and only on the site
                or program it was saved for. One-time codes and card details: ask_user.
+               On a sign-in page in Chrome or Edge with no saved sign-in for it: text = "browser", target = the
+               user-name box. The person picks their saved login in the browser's password manager and it fills the
+               boxes; then you click the Sign in button. Never type a password yourself.
   ask_user     text = one short question; choices = 2-5 likely answers, or [].
   remember     text = a fact worth keeping for next time (where something is, what the person prefers).
   done         text = the final answer for the person, with the real details you found.
@@ -431,17 +443,29 @@ def read_only(cmd):
 
 class StopWatch:
     def __init__(self):
-        self.stopped = False; self.quiet_until = 0
+        self.stopped = False; self.quiet_until = 0; self.why = ''
         if os.name == 'nt': threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
         import ctypes
         from ctypes import wintypes
-        u = ctypes.windll.user32; pt = wintypes.POINT()
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT), ('rcWork', wintypes.RECT), ('dwFlags', wintypes.DWORD)]
+        u = ctypes.windll.user32; pt = wintypes.POINT(); mi = MONITORINFO(); mi.cbSize = ctypes.sizeof(MONITORINFO)
+        u.MonitorFromPoint.restype = wintypes.HANDLE; u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
         while not self.stopped:
             if time.time() > self.quiet_until:
-                if u.GetAsyncKeyState(0x1B) & 0x8000: self.stopped = True          # Esc = emergency stop. Only Esc is ever read.
-                if u.GetCursorPos(ctypes.byref(pt)) and pt.x <= 2 and pt.y <= 2: self.stopped = True
+                if u.GetAsyncKeyState(0x1B) & 0x8000:                               # Esc = emergency stop. Only Esc is ever read.
+                    self.why = 'Esc was pressed'; self.stopped = True
+                # The mouse in the top-left corner of the screen it is on. Not "x <= 2 and y <= 2": with a second monitor
+                # left of or above the main one, all of its top edge has negative x and small y (stopped runs, 2026-12-08).
+                elif u.GetCursorPos(ctypes.byref(pt)):
+                    m = u.MonitorFromPoint(pt, 2)                                   # MONITOR_DEFAULTTONEAREST
+                    if m and u.GetMonitorInfoW(m, ctypes.byref(mi)):
+                        r = mi.rcMonitor
+                        if 0 <= pt.x - r.left <= 2 and 0 <= pt.y - r.top <= 2:
+                            self.why = 'the mouse went to the top-left corner of a screen'; self.stopped = True
             time.sleep(0.08)
 
 
@@ -451,7 +475,8 @@ class StopWatch:
 CANT_UNDO_PS = [
     (r'\bremove-\w+|\b(rm|del|erase|rd|rmdir|ri)\b(?!-)|\.delete\(|clear-recyclebin|clear-content|clear-disk|\bcleanmgr\b', 'it deletes something'),
     (r'format-volume|\bformat\s+[a-z]:|diskpart|initialize-disk|new-partition|set-disk|resize-partition|\bvssadmin\b|\bwbadmin\b', 'it changes disks or partitions'),
-    (r'\b(un)?install-\w+|\bwinget\s+(install|uninstall|upgrade|remove)|\bchoco\s+(install|uninstall|upgrade)|\bmsiexec\b|\.msi\b|remove-appxpackage|\bscoop\s+(install|uninstall)', 'it installs or uninstalls software'),
+    # Install-Module/-Package/...: a cmdlet, so not right after "-", "\", "/" or "." ("playnite-install-result.txt" is a file name)
+    (r'(?<![\w\-\\/.])(un)?install-\w+|\bwinget\s+(install|uninstall|upgrade|remove)|\bchoco\s+(install|uninstall|upgrade)|\bmsiexec\b|\.msi\b|remove-appxpackage|\bscoop\s+(install|uninstall)', 'it installs or uninstalls software'),
     (r'stop-computer|restart-computer|\bshutdown\b|\blogoff\b', 'it shuts down, restarts or signs out'),
     (r'send-mailmessage|invoke-(webrequest|restmethod)[^|;]*-method\s+(post|put|delete|patch)|\bcurl\b[^|;]*\s-(x|d|-data)\b', 'it sends something'),
     (r'set-executionpolicy|set-mppreference|add-mppreference|netsh\s+advfirewall|set-netfirewall|disable-netfirewall|new-netfirewallrule|'
@@ -506,8 +531,30 @@ def powershell_exe():
     return 'pwsh'
 
 
-def run_process(argv, io, cwd, timeout=900, label=''):
+# How long one shell or Python step may run. 15 minutes by default; long downloads or builds can set OCC_STEP_SECS
+# (for example 3600) before starting the agent.
+STEP_SECS = max(60, int(os.environ.get('OCC_STEP_SECS') or 900))
+
+
+def restart_pending():
+    """Why Windows is waiting to restart (Windows Update, servicing, files to replace), or '' if it isn't."""
+    if not WIN: return ''
+    import winreg
+    why = []
+    for sub, name in ((r'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired', 'Windows Update'),
+                      (r'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending', 'Windows servicing')):
+        try: winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, sub)); why.append(name)
+        except OSError: pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Session Manager') as k:
+            if winreg.QueryValueEx(k, 'PendingFileRenameOperations')[0]: why.append('files to replace at restart')
+    except OSError: pass
+    return ', '.join(why)
+
+
+def run_process(argv, io, cwd, timeout=None, label=''):
     """Run, stream the output into the log every second or so, stop on Stop. -> (exit code, full output)."""
+    timeout = timeout or STEP_SECS
     flags = 0x08000000 if WIN else 0                       # CREATE_NO_WINDOW: no console windows flashing up
     p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          creationflags=flags)
@@ -523,7 +570,7 @@ def run_process(argv, io, cwd, timeout=900, label=''):
             if WIN: subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, creationflags=flags)   # and what it started
             else: p.kill()
             th.join(2)
-            lines.append('(stopped by you)' if io.stopped() else f'(stopped: took longer than {timeout}s)')
+            lines.append('(stopped by you)' if io.stopped() else f'(stopped: took longer than {timeout}s; a longer step needs OCC_STEP_SECS set before the run)')
             break
         if len(lines) > sent and time.time() - last > 1.2:
             io.emit('output', '\n'.join(lines[sent:])[-4000:], live=True); sent = len(lines); last = time.time()
@@ -586,6 +633,7 @@ def run_task(task, params, io, work):
 class Agent:
     def __init__(self, a, model, io, run_dir):
         self.a, self.m, self.io, self.dir = a, model, io, run_dir
+        self.t_start = time.time()           # result files the request names must be written after this
         self.work = os.path.join(run_dir, 'work'); os.makedirs(self.work, exist_ok=True)
         self.log = []                      # what happened, for the prompt: {'n', 'do', 'result'}
         self.qa, self.steps, self.notes_added = [], [], []
@@ -601,6 +649,8 @@ class Agent:
         self.wrote = set()          # files this run created: rewriting them is not overwriting someone's file
         self.seen = []              # what the tools returned in this run
         self.pressed = set()        # (window, button) of send/pay/submit buttons already pressed: never twice
+        self.clicked = {}           # (window, control name) -> steps it was clicked at: catches going round in circles
+        self.nameless = {}          # window -> steps that clicked a control with no name there (a guess each time)
         self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
         if a.tasks:
             try:
@@ -695,6 +745,25 @@ class Agent:
         self.hands = h
         try: self.logins = (await asyncio.to_thread(h.call, 'logins', 30) or {}).get('logins') or []   # names and places, no passwords
         except Exception: self.logins = []
+        if WIN: await asyncio.to_thread(self.pointer_check); self.restart_check()
+
+    def restart_check(self):
+        """Windows waiting to restart (updates): say so at the start, since a restart stops this run (and nothing of
+        OCC runs again until someone signs in). Same keys as openadapt/status.ps1; reading them needs no admin."""
+        why = restart_pending()
+        if why: self.io.emit('note', f'Windows is waiting to restart ({why}). If it restarts now, this run stops and is marked '
+                                     'interrupted; it can be run again after signing in.')
+
+    def pointer_check(self):
+        # Mouse trails put ghost pointers in every screenshot; the model then reads the screen wrong. Turn them off.
+        try:
+            r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                                os.path.join(os.environ['OCC_KIT'], 'tools', 'pointer-check.ps1'), '-Fix', '-Json'],
+                               capture_output=True, text=True, timeout=30, creationflags=0x08000000)   # no console window
+            j = json.loads((r.stdout or '').strip().splitlines()[-1])
+            if j.get('changed'): self.io.emit('note', j.get('message', 'Mouse trails were turned off.'))
+        except Exception as e:
+            self.io.emit('note', f'Could not check mouse trails ({e}); if they are on, screen reading may misplace the pointer.')
 
     async def hcall(self, cmd, timeout=60, **args):
         await self.ensure_hands()
@@ -728,6 +797,9 @@ class Agent:
         hint = ''
         if REMOTE.search(f'{win.get("title", "")} {win.get("process", "")}') and not read:
             hint = '\n(this is a remote or virtual desktop: its insides are a picture. Use look with text "read" to get its text.)'
+        if win.get('admin'):
+            hint += ('\n(this window runs as administrator: Windows blocks OCC\'s clicks and keys in it. Don\'t keep trying. '
+                     'Tell the person: close it and start it normally, or run this task in admin mode (tools\\admin-task.bat).)')
         return (f'SCREEN NOW:\nfront window: "{win.get("title", "")}" ({win.get("process", "")})\n'
                 f'other open windows: {"; ".join(others[:25])[:900] or "(none)"}{hint}\n' +
                 ('\n'.join(rows) if rows else '(nothing listed: try look with text "read", or keys)'))
@@ -843,7 +915,7 @@ class Agent:
     async def run(self):
         io = self.io
         io.emit('start', self.a.task, model=self.m.name, vision=self.m.vision, approve=self.a.approve,
-                learned=bool(self.learned), tasks=len(self.tasks))
+                learned=bool(self.learned), tasks=len(self.tasks), admin=os.environ.get('OCC_ADMIN') == '1')
         if io.ui == 'console':
             print(f'\033[90m  Using {self.m.name}{" (can see the screen)" if self.m.vision else ""}, {len(self.tasks)} ready-made tasks. '
                   f'Esc or the mouse in the top-left corner stops it.\033[0m', flush=True)
@@ -862,7 +934,18 @@ class Agent:
             n += 1
             img = self.last_png if (self.m.vision and self.last_png and self.log and self.log[-1].get('screen') == self.look_n) else None
             try:
-                dec = self.m.json(self.system(), self.prompt(), DECIDE, image=img)
+                # The model can take minutes (a big screenshot, a slow PC): wait for it in a thread, so Stop works meanwhile.
+                # A daemon thread, so a stopped run exits at once instead of waiting out the model's answer.
+                box, sysm, prm = {}, self.system(), self.prompt()
+                def think():
+                    try: box['r'] = self.m.json(sysm, prm, DECIDE, image=img)
+                    except Exception as e: box['e'] = e
+                th = threading.Thread(target=think, daemon=True); th.start()
+                while th.is_alive():
+                    if io.stopped(): return self.finish('stopped', 'Stopped by you (while the model was thinking).')
+                    await asyncio.sleep(0.5)
+                if 'e' in box: raise box['e']
+                dec = box['r']
                 errors = 0
             except Exception as e:
                 errors += 1
@@ -957,6 +1040,16 @@ class Agent:
         if act == 'done':
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'answer')
+            missing = self.missing_reports()
+            if missing:
+                io.emit('fail', f'refused: the result file the request asked for is not there ({"; ".join(missing)})')
+                return (f'NOT accepted: {"; ".join(missing)}. Find out the real result (check it, count it, read it back), write '
+                        'that into the file, then finish. If it could not be done, write that and say so.')
+            claims = self.unbacked_claims(text)
+            if claims:
+                io.emit('fail', f'refused: it says it did what no step did ({"; ".join(claims)})')
+                return (f'NOT accepted: your answer says {"; ".join(claims)}, but no step in this run did that. '
+                        'Do it now and check the result, or say plainly that it was not done. Never report a step you did not take.')
             io.emit('done', text); return ('done', text)
         if act == 'give_up':
             return ('gave_up', text or 'It gave up without saying why.')
@@ -987,7 +1080,8 @@ class Agent:
         if act == 'type' and el and SECRET.search(f'{el["name"]} {el["group"]}') and getattr(self, 'logins', None) \
                 and not ONE_TIME.search(f'{el["name"]} {el["group"]}'):
             return ('NOT typed: this is a password box. Use sign_in with one of the saved sign-ins ('
-                    + ', '.join(l['name'] for l in self.logins) + f') and target {tgt}; if none is for this site, ask_user.')
+                    + ', '.join(l['name'] for l in self.logins) + f') and target {tgt}; on a web page with none for this site, '
+                    'sign_in with text "browser" (the browser\'s password manager); otherwise ask_user.')
         if act == 'sign_in':
             return await self.sign_in(n, text, el, tgt, dec)
         if act == 'type' and el and SECRET.search(f'{el["name"]} {el["group"]}'):
@@ -1014,6 +1108,10 @@ class Agent:
                         'count as the same change). Do something else, ask_user, or finish and say what is waiting for an OK.')
             if verdict == 'instead': self.qa.append({'q': f'about to {describe(dec, el, task)}', 'a': extra}); return f'NOT done; the person says instead: {extra}'
         if io.stopped(): return ('stopped', 'Stopped by you.')
+        if act in ('shell', 'python') and OPENS_EXPLORER.search(text):
+            io.emit('fail', 'refused: a script that opens a File Explorer window')
+            return ('NOT run: that opens a new File Explorer window each time (they pile up). To show the person a folder, '
+                    'use open_app with the folder\'s full path: it reuses a File Explorer window that is already open.')
 
         io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file') else '')
         if act in ('shell', 'python'):
@@ -1075,6 +1173,36 @@ class Agent:
                 return (f'NOT clicked: you already pressed "{el["name"][:40]}" in this window in this run. Pressing it again can do it twice '
                         '(a second email, a second order). Check what happened instead (look; for email, the Sent folder), then go on.')
             self.pressed.add(once)
+        # Going round in circles (seen 2026-12-07: Online > Check for Updates > OK, three times over) isn't caught by
+        # "the same step twice in a row". Count clicks per named control and window over the whole run.
+        circle = ''
+        if act in ('click', 'double_click', 'right_click') and el and not re.search(r'\w', el.get('name') or ''):
+            # No name, no label: what it does is a guess (ElegooSlicer: unnamed icons opened windows nobody wanted).
+            # With no picture of the screen the model can't even see it: refuse. With one, allow two guesses per window.
+            wk = getattr(self, 'front_title', ''); before = self.nameless.get(wk, [])
+            if not self.m.vision:
+                io.emit('fail', 'refused: a control with no name, and this model cannot see the screen')
+                return ('NOT clicked: that control has no name or label, and you can\'t see the screen, so what it does is a guess. '
+                        'Use a control with a name, the menu bar (key alt), a keyboard shortcut, or ask_user.')
+            if len(before) >= 2:
+                io.emit('fail', f'refused: a third unnamed control in this window (steps {", ".join(map(str, before))})')
+                return (f'NOT clicked: you already clicked {len(before)} controls with no name in this window (steps '
+                        f'{", ".join(map(str, before))}). Guessing again can open or change things nobody asked for. Use a '
+                        'control with a name, the menu bar (key alt), a keyboard shortcut, look at the screen again, or ask_user.')
+            self.nameless[wk] = before + [n]
+        if act in ('click', 'double_click') and el and el.get('name') and not STEP_THROUGH.match(el['name']):
+            ck = (getattr(self, 'front_title', ''), el['name'].strip().lower())
+            before = self.clicked.get(ck, [])
+            if len(before) >= 4:
+                io.emit('fail', f'refused: "{el["name"][:40]}" clicked {len(before)} times already')
+                return (f'NOT clicked: you have clicked "{el["name"][:40]}" in this window {len(before)} times this run (steps '
+                        f'{", ".join(map(str, before))}). Its result is in your log. That part is done or isn\'t working: go on with '
+                        'the next part of the request, finish with what you found, or ask_user.')
+            if len(before) >= 2:
+                circle = (f'Note: this is click number {len(before) + 1} on "{el["name"][:40]}" in this window this run (steps '
+                          f'{", ".join(map(str, before))}). If that part of the request is already done (see what it led to in '
+                          'your log), don\'t do it again: go on with the next part, or finish.\n')
+            self.clicked[ck] = before + [n]
         try:
             if act in ('click', 'double_click', 'right_click'):
                 await self.hcall('click', x=el['x'], y=el['y'], button='right' if act == 'right_click' else 'left', clicks=2 if act == 'double_click' else 1)
@@ -1108,7 +1236,53 @@ class Agent:
         if act == 'switch_to' and self.front_title not in getattr(self, 'own_titles', set()):
             seen = ('Note: this window was already open before this run (it is the person\'s). Unless the request is about '
                     'this very window, only read it: don\'t type in it, save it or close it.\n' + seen)
-        return 'done.\n' + seen
+        return 'done.\n' + circle + seen
+
+    # What a finished answer may claim, and the trace a step must have left for it. Seen on 2026-12-07: "Shortcuts
+    # created ... Verified that the application opens" after a run that made no shortcut and started nothing.
+    CLAIMS = [
+        ('made a shortcut', r'\bshortcuts?\b.{0,40}\b(created|made|added|placed)\b|\b(created|made|added|placed)\b.{0,40}\bshortcuts?\b',
+         r'createshortcut|\.lnk\b'),
+        ('started the program', r'\b(opens|opened|launch(?:es|ed)?|started|starts)\b.{0,40}\b(successfully|fine|correctly|without (?:an )?errors?)\b'
+                                r'|\bverified (?:that )?(?:it|the (?:app|application|program|software))\b.{0,20}\b(opens|runs|starts|launches)\b',
+         r'start-process|invoke-item|"open_app"|\bstart\s+["\'a-z]|subprocess\.(?:popen|run)|os\.startfile|&\s*\\?["\'][^"\']+\.exe'),
+        ('sent it', r'\b(email|message|reply|it)\b.{0,20}\b(was|has been|is)\s+sent\b|\bI\s+(?:have\s+)?sent\b|\bsent (?:the|your|an?) (?:email|message|reply)\b',
+         r'"(?:click|double_click|key|use_task)"[^}]*(send|submit|post|reply)|send-mailmessage|smtp|sendmessage'),
+        ('deleted something', r'\b(deleted|removed|erased)\b', r'remove-item|\bdel\b|\brm\b|rmdir|os\.remove|shutil\.rmtree|unlink|"(?:click|key)"[^}]*(delete|remove|trash)'),
+        ('moved files', r'\b(moved|relocated)\b', r'move-item|robocopy|\bmove\b|shutil\.move|os\.rename|rename-item'),
+        ('downloaded something', r'\b(downloaded|fetched)\b',
+         r'invoke-webrequest|invoke-restmethod|fetch\.ps1|curl|wget|urllib|requests\.|start-bitstransfer|"(?:click|key)"[^}]*download'),
+    ]
+    # "... write/save ... to C:\\x\\result.txt" in the request: that file must really be written in this run, with more than a plan
+    REPORT = re.compile(r'\b(?:write|save|put|record)\b[^.\n]{0,120}?\b(?:to|in|into|as)\s+["\']?'
+                        r'((?:[A-Za-z]:\\|/|~[/\\])[^"\'\n]+?\.(?:txt|csv|json|md|html?|xlsx|docx|pdf|log))\b', re.I)   # C:\..., /..., ~/...
+    PLAN_ONLY = re.compile(r'^\s*(?:i need to|i will|i\'ll|first,? i|next,? i|let me|i am going to)\b', re.I)
+
+    def missing_reports(self):
+        """Result files the request asked for that this run did not write, or wrote only its own plan into."""
+        out = []
+        for m in self.REPORT.finditer(self.a.task or ''):
+            path = os.path.expanduser(os.path.expandvars(m.group(1).strip()))
+            try:
+                st = os.stat(path)
+                if st.st_mtime < self.t_start - 2: out.append(f'{path} was not written in this run'); continue
+                with open(path, encoding='utf-8-sig', errors='replace') as f: body = f.read(4000)
+                if not body.strip() or self.PLAN_ONLY.search(body): out.append(f'{path} holds only a plan, not the result')
+            except FileNotFoundError: out.append(f'{path} does not exist')
+            except OSError as e: out.append(f'{path} could not be read ({e.strerror})')
+        return out
+    NEGATED = re.compile(r"\b(not|never|n't|unable|couldn|failed|could not|did not|no|nothing|none|neither|nor)\b", re.I)   # not "without": "installed without errors" is still a claim
+
+    def unbacked_claims(self, text):
+        """Things the final answer says were done that no step of this run did. Sentences that say something was NOT
+        done are left alone."""
+        trace = ' '.join(json.dumps(st, ensure_ascii=False) for st in self.steps).lower()
+        out = []
+        for sentence in re.split(r'(?<=[.!?])\s+|\n+', text or ''):
+            if not sentence.strip() or self.NEGATED.search(sentence): continue
+            for what, claim, proof in self.CLAIMS:
+                if what not in out and re.search(claim, sentence, re.I) and not re.search(proof, trace, re.I): out.append(what)
+        return out
 
     PRICE = re.compile(r'\$\s?(\d{1,3}(?:,\d{3})*|\d+)(\.\d{1,2})?')
 
@@ -1157,6 +1331,8 @@ class Agent:
         if ONE_TIME.search(label):
             ans = io.ask('ask', f'This box wants a code or card details ("{el["name"][:50]}"). Please type it yourself, then answer "done".', ['done'])
             return 'the person typed it themselves' if ans is not None else ('gave_up', 'A code is needed and nobody answered.')
+        if BROWSER_PM.match(name):
+            return await self.sign_in_browser(el)
         login = next((l for l in getattr(self, 'logins', None) or [] if l['name'].lower() == name.strip().lower()), None)
         if not login:
             return (f'there is no saved sign-in called "{name}". Saved: ' + (', '.join(l['name'] for l in self.logins) if getattr(self, 'logins', None) else 'none')
@@ -1180,7 +1356,36 @@ class Agent:
         await self.settle()
         return f'filled in the {field}.\n' + await self.look()
 
+    async def sign_in_browser(self, el):
+        """Sign in with the browser's own password manager (Google Password Manager in Chrome, Edge's in Edge). The
+        person picks the saved login in the browser's list, which is their OK inside the password manager itself; the
+        browser fills the boxes. Nothing here reads, sees, copies or types the password."""
+        io = self.io
+        try: site = await self.hcall('browser_site', 20)
+        except Exception as e: return f'NOT done: could not tell which page is in front ({e}).'
+        if not site.get('browser'):
+            return (f'NOT done: the window in front is {site.get("app") or "not a browser"}, and only a browser\'s password manager can '
+                    'fill a sign-in this way. For a program, use a saved sign-in (tools\\logins.bat) or ask_user to sign in.')
+        host = site.get('host') or ''
+        if not site.get('secure'):
+            return f'NOT done: this page ({host or "address unreadable"}) is not a secure https page. Do not sign in here; ask_user.'
+        io.emit('act', f'open the browser\'s saved sign-ins for {host}', action='sign_in')
+        try: await self.hcall('click', 20, x=el['x'], y=el['y'])
+        except Exception as e: return f'NOT done: could not click the user-name box ({e}).'
+        ans = io.ask('ask', f'Sign-in page for {host}: please choose your saved login in the browser\'s list (approve Windows Hello if it '
+                            'asks) so the browser fills it in. OCC never sees the password. Answer "done" when the boxes are filled.', ['done', 'no'])
+        if ans is None: return ('gave_up', f'Signing in to {host} needs you to choose the saved login in the browser, and nobody answered.')
+        if not re.match(r'\s*(done|yes|y|ok|filled)\b', ans, re.I): return f'NOT signed in: the person answered "{ans}". Do not try another way.'
+        self.steps.append({'action': 'sign_in', 'name': 'browser', 'site': host, 'target': f'{el["ctrl"]} "{el["name"][:60]}"'})
+        io.emit('ok', f'the browser filled the sign-in for {host}')
+        await self.settle()
+        return (f'The browser\'s password manager filled the sign-in for {host}. Now click the page\'s Sign in / Log in button. '
+                'Do not type into the password box.\n' + await self.look())
+
     def finish(self, outcome, text):
+        if outcome == 'stopped':                                   # say what stopped it, so a stop nobody meant is easy to find
+            why = getattr(self.io.watch, 'why', '') or ('a stop file' if os.path.exists(os.path.join(self.io.dir, 'stop')) else '')
+            if why and why not in text: text = f'{text.rstrip(".")} ({why}).'
         self.outcome, self.answer = outcome, text
         kind = {'done': 'done', 'stopped': 'stopped'}.get(outcome, 'gave_up')
         if outcome != 'done': self.io.emit(kind, text)
@@ -1354,6 +1559,8 @@ def draft_macro(d, url, wanted=''):
 async def run_agent(a):
     run_dir = a.run_dir or os.path.join(LOGS, datetime.datetime.now().strftime('%Y%m%d-%H%M%S-') +
                                         re.sub(r'[^a-z0-9]+', '-', a.task.lower())[:40].strip('-'))
+    # Full path: script steps run from their own folder, so a relative --run-dir made "step01.ps1 does not exist" (2026-12-08).
+    run_dir = os.path.abspath(run_dir)
     os.makedirs(run_dir, exist_ok=True)
     rq = os.path.join(run_dir, 'request.txt')
     if not os.path.exists(rq):
@@ -1457,6 +1664,11 @@ def main():
     if a.task_file:
         with open(a.task_file, encoding='utf-8-sig') as f: a.task = f.read().strip()
     if not a.task.strip(): raise SystemExit('Say what you want done (--task).')
+    if os.environ.get('OCC_ADMIN') == '1':
+        # Admin mode (admin-task.ps1): someone is at the PC and said yes to Windows' admin prompt for this one task.
+        # Steps that can't be undone (sending, paying, passwords, deleting) still wait for their OK, whatever settings say.
+        if a.unattended: raise SystemExit('Admin mode needs someone at the PC: it is never run unattended.')
+        if a.approve == 'never': a.approve = 'cant_undo'
     try: sys.exit(asyncio.run(run_agent(a)))
     except KeyboardInterrupt: print('\n  Stopped (Ctrl+C).'); sys.exit(2)
 

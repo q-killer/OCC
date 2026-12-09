@@ -4,6 +4,7 @@ What it is
   A portable assistant that runs a local language model (Ollama), does what a person asks on their PC, and repeats
   tasks they recorded by doing them once. Everything runs as the signed-in user. No installer, no service, no admin
   rights, and no screen-control software: it uses Windows' own UI Automation, SendInput, screenshots and OCR.
+  The one exception is admin mode (below): a single task the user starts, after Windows' own elevation prompt.
 
 What it touches
   Installing without a stick: install-occ.ps1, run as the user in an ordinary PowerShell window. It writes only to
@@ -54,6 +55,57 @@ What it touches
   Web search:         openadapt/skills/web-search.ps1 opens a bing.com search or shopping URL (or a page the agent
                       names) in the default browser and reads it through UI Automation; it closes only the tab it
                       opened, and only if that tab is still in front. No requests outside the browser.
+  Admin mode:         openadapt/admin-task.ps1 (tools/admin-task.bat, the page's "As administrator" button). Windows
+                      keeps normal programs from clicking or typing in elevated ones (UIPI), so installers, updaters
+                      and apps started by an installer are out of the agent's reach. Admin mode runs ONE agent task
+                      elevated: Start-Process -Verb RunAs, so Windows' own UAC prompt decides (a standard user needs
+                      an administrator's credentials). The task is confirmed again in the elevated console, and its
+                      approvals are typed there (non-elevated programs can't inject input into it, so the page and
+                      other programs can't approve for the user). can't-undo steps always ask in admin mode, even with
+                      agent.approve "never"; never unattended, scheduled or from away mode; the elevated process ends
+                      with the task. Logs: openadapt/logs/agent/<time>-admin-<task>/. Off: policy.json "admin": false.
+                      Elevated code runs from the kit folder, so admin mode is as trustworthy as that folder: on shared
+                      PCs keep the kit where only its user can write, or switch admin mode off.
+  Window tidy:        tools/tidy-windows.ps1 closes duplicate File Explorer windows and keeps at most 5 (Shell.Application,
+                      no admin; touches nothing else). The agent reuses an open File Explorer window to show a folder.
+  Torrent shaping:    tools/qbt-qos.ps1 measures the line (speed.cloudflare.com, ~30 s) and caps qBittorrent at 70% of
+                      upload and 80% of download, overhead counted, LAN unlimited, connection counts trimmed. It edits
+                      %APPDATA%\qBittorrent\qBittorrent.ini (no admin; keeps a .before-qos copy), closing and
+                      restarting qBittorrent around the edit. -Show, -Off, -UpKiB/-DownKiB. Log: logs/qbt-qos.txt.
+  Tray icon:          tools/occ-tray.ps1 (hidden PowerShell, one per user, no admin, no listener, no input hooks).
+                      Every minute it reads process names (is the page / agent running), asks Ollama on 127.0.0.1
+                      whether it is up, and reads two registry keys (and PendingFileRenameOperations) that say Windows
+                      is waiting to restart (openadapt/status.ps1). It sends at most one notice per pending restart
+                      and one after a restart (through notify.urls, if set up), and marks agent runs a restart cut
+                      short as "interrupted" in their own log folders. Nothing of OCC runs before a user signs in.
+                      Watchdog: if Ollama was running and stops, it starts the kit's Ollama again (127.0.0.1 only, at
+                      most every 10 minutes); once a day it reads the free space of the models' drive (warns < 10 GB).
+  Terminal mode:      openadapt/console.ps1 (tools/occ-terminal.bat, or the tray's "Open in a terminal") runs the agent
+                      in a console without the page or a browser; approvals are typed in that console, and runs are
+                      logged like the page's. Admin mode and the terminal share openadapt/agent-run.ps1.
+  Mouse trails:       tools/pointer-check.ps1 turns Windows' pointer trails off (SystemParametersInfo, per user, no
+                      admin) at install and at each agent run, because they put ghost pointers in screenshots; the
+                      old length is kept in logs/pointer-trails-before.txt and -Restore puts it back.
+  Playnite import:    tools/playnite/playnite-import.ps1 adds the PC's games (found from Desktop and Start-menu
+                      shortcuts) to Playnite with box art from GOG's public API (api.gog.com, catalog.gog.com, images
+                      from GOG's CDN), through a Playnite script extension (PowerShell, OccLibraryImport/) because app
+                      control can block Playnite's library plugin DLLs. Writes only Playnite's Extensions and
+                      ExtensionsData folders; no account, no admin. Log: logs/playnite-import.txt.
+  Android app:        android/ is OCC for Android phones (sideloaded APK, nothing from a store). It uses Android's
+                      accessibility service to read the screen and tap (switched on by the person in Settings), runs
+                      Gemma 4 E2B (Apache-2.0) on the phone with Google's LiteRT-LM, and needs the network only to
+                      download that model once (huggingface.co). No server, no root, nothing sent off the phone;
+                      approvals arrive as notifications. Built on Windows without admin by tools/android/
+                      setup-android-build.ps1 (Temurin JDK from api.adoptium.net, Gradle from services.gradle.org,
+                      Android SDK from dl.google.com; -AcceptLicenses = the person accepts the Android SDK License)
+                      and build-apk.ps1 (libraries from dl.google.com/maven.google.com and repo1.maven.org), all into
+                      one folder (default %LOCALAPPDATA%\OCC-android).
+  Marketplace:        openadapt/skills/marketplace.ps1 (journey 33) builds a Facebook Marketplace search link and opens it
+                      in the user's default browser, signed in as them. No scraper, no proxy, no API key, no login
+                      handled by the kit (Meta offers no Marketplace API). The agent reads results from the screen.
+  Google Trends:      openadapt/skills/trends.py (journey 32) asks trends.google.com over HTTPS from the kit Python,
+                      using trendspy (MIT, added to the kit Python with pip on first use, no admin). No browser,
+                      no account, no cookies kept, nothing listening. Results are saved under openadapt/logs/trends.
   Flight search:      openadapt/skills/flight-search.ps1 opens a skiplagged.com search URL in the default browser
                       (Start-Process) and reads the results through Windows UI Automation, as a screen reader
                       would. No scraping requests, no account, no stored cookies. It never fills forms or books;
@@ -154,6 +206,9 @@ Control it with a policy file (openadapt/policy.example.json shows every key)
     notify_allow            which notice services may be used (e.g. only internal email)
     sources_allow           which message sources the watcher may read
     max_runs_per_hour       cap on unattended runs
+    updates false           no update checks or updates
+    logins false            no saved sign-ins (logins.ps1)
+    admin false             no admin mode (admin-task.ps1)
   The page shows MANAGED and your message when a policy is in effect.
 
 Audit
@@ -167,7 +222,7 @@ Check it yourself (5 minutes)
      hashes and lists anything changed, missing, or added since the release. The release zip's own SHA-256 is
      published next to it.
   2. Every script starts with a plain-language header: what it does, what it reads and writes, what it sends where,
-     and whether it needs admin (none does). Patterns scanners react to are explained where they are used.
+     and whether it needs admin (only admin-task.ps1, after Windows' prompt). Patterns scanners react to are explained where they are used.
   3. tools\audit-signatures.ps1 lists signature status; scan the folder with your own antivirus as usual.
 
 What a scanner or EDR may notice, and why it is there
@@ -188,13 +243,17 @@ What a scanner or EDR may notice, and why it is there
                             stay in the run's folder on the PC.
   Hidden PowerShell windows Background helpers (the page's agent, Click Steady's tray icon, schedules) run without a
                             console; each is listed in the page and the logs.
-  Starts at sign-in         Only what the person turns on: Click Steady (Startup-folder shortcut) and the kit's own
-                            schedules (per-user scheduled tasks in the \OCC\ task folder, plus "Fieldkit model
+  Starts at sign-in         The OCC tray icon (installed with the kit unless -NoShortcut; Startup-folder shortcut "Open
+                            Cruise Control (tray)", menu "Start at sign-in" or tools/occ-tray.bat uninstall turns it
+                            off). Otherwise only what the person turns on: Click Steady (Startup-folder shortcut)
+                            and the kit's own schedules (per-user scheduled tasks in the \OCC\ task folder, plus "Fieldkit model
                             benchmark" if the owner runs bench-models.ps1 -Install). Each has an off/uninstall switch.
   Downloads                 Only from named hosts, saved to files, checksums verified where the publisher gives them:
                             ollama.com, python.org, nodejs.org, pypi.org/files.pythonhosted.org and bootstrap.pypa.io, github.com and
                             api.github.com (releases), download.sysinternals.com (Sigcheck), get.scoop.sh,
-                            standards-oui.ieee.org (MAC makers), ski.ihoc.net (the demo's SkiFree), and the game-fix
+                            standards-oui.ieee.org (MAC makers), ski.ihoc.net (the demo's SkiFree), speed.cloudflare.com
+                            (qbt-qos line test), api.gog.com/catalog.gog.com (Playnite art), the Android build hosts
+                            listed under "Android app" (only when someone builds the app), and the game-fix
                             sources in game-mods.ps1; and whatever address the person asks tools/fetch.ps1 to download
                             (shown first, checksum-checked). The start page loads its fonts from fonts.googleapis.com /
                             fonts.gstatic.com. Nothing downloaded is run from memory.

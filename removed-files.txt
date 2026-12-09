@@ -15,3 +15,6 @@ tools/fn-assist/rules.py
 tools/fn-assist/test_rules.py
 # v7.5: a one-off helper from testing (tools\occ-test.bat 3 5 runs chosen tests)
 tools/occ-test-rerun.bat
+# v5.8 and the image task (retired then, listed from v7.10 so older installs drop them too)
+openadapt/capability-bench.ps1
+openadapt/skills/image-gen.ps1

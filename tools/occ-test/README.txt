@@ -1,4 +1,14 @@
 OCC test bench - everyday requests run through the agent, with nobody answering
+
+Release check (run before every release)
+----------------------------------------
+  tools\umbrella-test.bat     [-Android -AndroidDir Q:\OCC-android] [-Bench] [-NoScreen]
+Every PowerShell file parses, every Python file compiles, guards_test.py (the agent's honesty and safety rules, no
+model needed) passes, the kit matches MANIFEST.txt, then tools\test-all.ps1 -Quick and the read-only tools. Result:
+logs\umbrella-test.txt; exit code = number of failures. -Static runs only what needs no install, model or screen
+(GitHub runs that on every push: .github\workflows\release-check.yml). guards_test.py alone: openadapt\python\python.exe
+tools\occ-test\guards_test.py.
+
 ================================================================================
   tools\occ-test.bat          run all eight tests        tools\occ-test.bat 3 5    run tests 3 and 5 only
 

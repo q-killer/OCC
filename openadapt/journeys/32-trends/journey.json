@@ -1,0 +1,74 @@
+{
+  "id": "trends",
+  "title": "Google Trends",
+  "blurb": "What's trending in a place, or where a term is searched most.",
+  "description": "Google Trends both ways, as data: mode now lists trending searches in a country, state or metro (geo like US, US-IN, or a name like Indiana) with Google's volume estimate; mode where ranks the states, metros or cities where a term (or up to 5, comma-separated) is searched most; mode related gives top and rising searches that go with a term; mode over-time gives interest over time; mode place finds a place's code. Numbers are Google's relative interest (0-100), not search counts. Plain HTTPS, no browser, no account.",
+  "keywords": [
+    "google trends",
+    "trend",
+    "trending",
+    "trends",
+    "popular",
+    "searches",
+    "search interest",
+    "keyword",
+    "keywords",
+    "rising",
+    "what people search",
+    "where",
+    "region",
+    "city",
+    "state",
+    "metro"
+  ],
+  "risk": "read",
+  "summary": [
+    "Ask Google Trends from the kit Python (trendspy, plain HTTPS)",
+    "Print the ranked list: trending terms for a place, or places for a term",
+    "Save the full result under logs\\trends"
+  ],
+  "params": [
+    {
+      "name": "mode",
+      "description": "now (trending in a place), where (where a term is hot), related (searches that go with a term), over-time, or place (find a place code).",
+      "required": true,
+      "pattern": "^(now|where|related|over-time|place)$"
+    },
+    {
+      "name": "term",
+      "description": "The search term, up to 5 comma-separated for where/over-time; a place name for mode place; blank for now.",
+      "required": false,
+      "pattern": "^.{0,200}$"
+    },
+    {
+      "name": "geo",
+      "description": "Where: US, US-IN, US-IL-602, or a name like Indiana or Chicago. Blank = whole world (now: US).",
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "name": "by",
+      "description": "For where: state, metro, city or country. Blank = state inside a country, country worldwide.",
+      "required": false,
+      "pattern": "^(state|metro|city|country)?$"
+    },
+    {
+      "name": "when",
+      "description": "Time range: 1h 4h 1d 7d 30d 90d 12m 5y all. Blank = 12m (over-time: 5y).",
+      "required": false,
+      "pattern": "^(1h|4h|1d|7d|30d|90d|12m|1y|5y|all)?$"
+    }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\trends.ps1",
+      "args": {
+        "Mode": "{param:mode}",
+        "Term": "{param:term}",
+        "Geo": "{param:geo}",
+        "By": "{param:by}",
+        "When": "{param:when}"
+      }
+    }
+  ]
+}

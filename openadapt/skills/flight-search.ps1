@@ -67,7 +67,7 @@ function Get-PageText {
 }
 
 # ---- turn the page's text into flights --------------------------------------------------------------------------
-# Each result reads (in page order): [Skiplagging • Save $N] [Cheapest] 5:14 PM, MDW, [Flight stop ATL ...], 12:24 AM,
+# Each result reads (in page order): [Skiplagging (dot) Save $N] [Cheapest] 5:14 PM, MDW, [Flight stop ATL ...], 12:24 AM,
 # [+1], EWR, [final city if hidden-city], [Price history], Nonstop|1 Stop, 6h 10 min, [$was] $price, then the button
 # "Select flight from MDW at 5:14 PM to EWR at 12:24 AM[. Skiplagging: you get off at EWR; the ticket continues to FLL.]
 # Frontier Airlines $129" (older pages: just "Select"), then the airline.

@@ -1,0 +1,27 @@
+# The static half of OCC's release check (tools/occ-test/umbrella-test.ps1 -Static) on every push and pull request,
+# on GitHub's own Windows machine: every PowerShell file parses and is ASCII or UTF-8 with a BOM, every Python file
+# compiles, the agent's guard tests and the restart test pass, and the files match MANIFEST.txt. Nothing here runs on
+# anyone's PC or network, and it needs no secrets. The full check (screen, model, Android build) is run on a real PC
+# before a release: tools\umbrella-test.bat.
+name: release check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Release check (static half)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\occ-test\umbrella-test.ps1 -Static
+      - name: Show the report
+        if: always()
+        shell: powershell
+        run: if (Test-Path logs\umbrella-test.txt) { Get-Content logs\umbrella-test.txt }

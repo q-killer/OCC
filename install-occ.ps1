@@ -25,7 +25,8 @@
 
   Options:
       -Dir <folder>   -From <zip or link>   -Sha256 <hash of the zip>   -Models a,b   -NoModels   -NoPrograms
-      -NoEngine   -NoShortcut   -NoStart   -NoShow (no slideshow)   -CheckOnly (only says whether this PC allows it; changes nothing)
+      -NoEngine   -NoShortcut (no desktop icon, no tray icon)   -NoStart   -NoShow (no slideshow)
+      -CheckOnly (only says whether this PC allows it; changes nothing)
   A log of every run is kept in <Dir>\logs\install.log.
 #>
 [CmdletBinding()]
@@ -846,6 +847,24 @@ else {
         }
         Done 'icons' 'desktop and Start menu'; Set-Show icons ok
     } catch { Done 'icons' "FAILED: $($_.Exception.Message)"; Set-Show icons bad }
+}
+
+# ---- Mouse trails: ghost pointers in screenshots make screen reading misplace things. Off, and say so. -----------
+$pc = Join-Path $Dir 'tools\pointer-check.ps1'
+if ($IsWin -and (Test-Path $pc)) {
+    try {
+        $j = & powershell -NoProfile -ExecutionPolicy Bypass -File $pc -Fix -Json | Select-Object -Last 1 | ConvertFrom-Json
+        if ($j.changed) { Done 'mouse trails' "were on; turned off (screenshots showed ghost pointers). tools\pointer-check.ps1 -Restore puts them back" }
+        else { Done 'mouse trails' 'off (good for screen reading)' }
+    } catch { Done 'mouse trails' "skipped (could not check: $($_.Exception.Message)); if they are on, turn them off in Mouse settings" }
+}
+
+# ---- Tray icon: starts at sign-in, shows what OCC is doing, opens the page or a terminal, says when Windows is about
+# to restart and when OCC is back after one (tools\occ-tray.ps1; per user, a Startup shortcut, no admin). -NoShortcut skips it.
+$tray = Join-Path $Dir 'tools\occ-tray.ps1'
+if ($IsWin -and -not $NoShortcut -and (Test-Path $tray)) {
+    try { & powershell -NoProfile -ExecutionPolicy Bypass -File $tray -Mode install | Out-Null; Done 'tray icon' 'in the notification area, and at every sign-in (tools\occ-tray.bat uninstall removes it)' }
+    catch { Done 'tray icon' "skipped ($($_.Exception.Message)); tools\occ-tray.bat sets it up" }
 }
 
 # ---- Summary -------------------------------------------------------------------------------------------

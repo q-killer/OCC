@@ -236,13 +236,14 @@ function Get-KitSchedules {
 #   teach_allow_domains  (v6 browser teaching; not used since v7.1. To switch recording off, leave "record" out of tasks_allow)
 #   sources_allow        message sources the watcher may use: ["ms365", "outlook", "folder"]
 #   message              text shown on the page, e.g. "Managed by Contoso IT - questions: helpdesk@contoso.com"
+#   admin                false = admin mode (admin-task.ps1: one task run as administrator after Windows' prompt) is off
 function Get-KitPolicy {
     if ($null -ne $script:FkPolicy) { return $script:FkPolicy }
     $p = Get-KitPlatform
     $machine = if ($p.IsWindows) { Join-Path $env:ProgramData 'OCC/policy.json' } elseif ($p.OS -eq 'macos') { '/Library/Application Support/OCC/policy.json' } else { '/etc/occ/policy.json' }
     $files = @($machine, (Join-Path $script:OaRoot 'policy.json')) | Where-Object { $_ -and (Test-Path $_) }
     $pol = [ordered]@{ managed = $false; sources = @(); unattended = $true; max_runs_per_hour = $null; tasks_allow = $null; tasks_block = @()
-                       notify_allow = $null; teach_allow_domains = $null; sources_allow = $null; updates = $true; message = '' }
+                       notify_allow = $null; teach_allow_domains = $null; sources_allow = $null; updates = $true; admin = $true; message = '' }
     foreach ($f in $files) {
         try { $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Warning "Ignoring unreadable policy file $f"; continue }
         $pol.managed = $true; $pol.sources += $f
@@ -253,6 +254,7 @@ function Get-KitPolicy {
         }
         if ($j.tasks_block) { $pol.tasks_block += @($j.tasks_block) }
         if ($j.PSObject.Properties['updates'] -and -not $j.updates) { $pol.updates = $false }      # no update checks or updates
+        if ($j.PSObject.Properties['admin'] -and -not $j.admin) { $pol.admin = $false }            # no admin mode
         if ($j.message) { $pol.message = (@($pol.message, [string]$j.message) | Where-Object { $_ }) -join ' ' }
     }
     $script:FkPolicy = [pscustomobject]$pol

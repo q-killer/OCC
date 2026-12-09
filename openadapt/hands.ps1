@@ -14,6 +14,8 @@
   Every step waits for its target (up to the step's "wait" seconds) instead of fixed pauses. A target found by a
   later method is "healed": the step is updated with what found it, so the next run starts from the fix.
   Windows PowerShell 5.1 is required for OCR (Microsoft only exposes it to Windows PowerShell, not PowerShell 7).
+  Windows blocks clicks and keys from a normal program into one running as administrator (UIPI): such windows are
+  marked admin = true, so the agent says so instead of clicking at them. Run under admin-task.ps1, nothing is blocked.
 #>
 [CmdletBinding()]
 param([switch]$Serve, [switch]$Record, [string]$Out, [string]$RunMacro, [string]$Params, [int]$From = 1,
@@ -56,6 +58,25 @@ public static class OccNative {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr v);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int cls, out int info, int len, out int ret);
+
+    // Is that process running as administrator? Windows won't let a normal program send it clicks or keys (UIPI).
+    // From a normal process an elevated one's token can't be opened at all, which is the answer too.
+    public static bool IsElevated(int pid) {
+        IntPtr p = OpenProcess(0x1000, false, pid);              // PROCESS_QUERY_LIMITED_INFORMATION
+        if (p == IntPtr.Zero) return false;                      // gone, or a protected system process: not our concern
+        try {
+            IntPtr t;
+            if (!OpenProcessToken(p, 0x8, out t)) return Marshal.GetLastWin32Error() == 5;   // TOKEN_QUERY; 5 = access denied
+            try { int e, r; return GetTokenInformation(t, 20, out e, 4, out r) && e != 0; }   // TokenElevation
+            finally { CloseHandle(t); }
+        } finally { CloseHandle(p); }
+    }
+    public static bool SelfElevated() { return IsElevated(System.Diagnostics.Process.GetCurrentProcess().Id); }
 
     public static void DpiAware() {
         // Physical pixels everywhere, so UI Automation, the mouse and screenshots agree on every scaling setting.
@@ -298,6 +319,7 @@ public static class OccNative {
 }
 '@
 [OccNative]::DpiAware()
+$script:SelfAdmin = [OccNative]::SelfElevated()        # admin mode (admin-task.ps1): nothing is out of reach
 
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
@@ -342,7 +364,28 @@ function Get-Info($el, [switch]$Cached) {
 function Get-Center($info) { @([int]($info.x + $info.w / 2), [int]($info.y + $info.h / 2)) }
 function Get-WindowInfo($win) {
     $c = $win.Current
-    [ordered]@{ title = [string]$c.Name; process = (Get-ProcName $c.ProcessId); handle = [int64]$c.NativeWindowHandle }
+    $i = [ordered]@{ title = [string]$c.Name; process = (Get-ProcName $c.ProcessId); handle = [int64]$c.NativeWindowHandle }
+    # Runs as administrator while we don't: Windows blocks our clicks and keys there (admin mode lifts that).
+    if (-not $script:SelfAdmin -and [OccNative]::IsElevated([int]$c.ProcessId)) { $i.admin = $true }
+    $i
+}
+# A File Explorer window to reuse, front-most first: the one already showing $Path, else the front-most one, moved
+# to $Path. $null when none is open (then a new one is started as usual).
+function Use-ExplorerWindow([string]$Path) {
+    $order = @{}; $i = 0
+    foreach ($w in Get-TopWindows) { try { $order[[int64]$w.Current.NativeWindowHandle] = $i++ } catch { } }
+    $sh = New-Object -ComObject Shell.Application
+    $ex = @(@($sh.Windows()) | Where-Object { try { [string]$_.FullName -match '\\explorer\.exe$' } catch { $false } } |
+            Sort-Object { $h = [int64]$_.HWND; if ($order.ContainsKey($h)) { $order[$h] } else { 9999 } })
+    if (-not $ex.Count) { return $null }
+    $w = $ex[0]; $how = 'brought the open File Explorer window forward'
+    if ($Path) {
+        $same = $ex | Where-Object { try { ([string]$_.Document.Folder.Self.Path).TrimEnd('\') -ieq $Path.TrimEnd('\') } catch { $false } } | Select-Object -First 1
+        if ($same) { $w = $same; $how = 'already open in File Explorer' }
+        else { $w.Navigate2($Path); $how = 'shown in the File Explorer window that was open' }
+    }
+    $null = [OccNative]::Front([IntPtr][int64]$w.HWND)
+    @{ how = $how }
 }
 function Get-TopWindows {
     @($AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
@@ -688,6 +731,15 @@ function Invoke-Command1($req) {
             if (-not (Test-LoginsAllowed)) { return @{ logins = @(); off = $true } }
             return @{ logins = @(Get-OccLogins | ForEach-Object { @{ name = $_.name; user = $_.user; where = @($_.where); ask = $_.ask } }) }
         }
+        'browser_site' {
+            # Is the window in front a browser, and on which site? For sign-ins the browser's own password manager fills.
+            $fg = $AE::FromHandle([OccNative]::GetForegroundWindow())
+            $proc = try { (Get-Process -Id $fg.Current.ProcessId -ErrorAction Stop).ProcessName.ToLower() } catch { '' }
+            if ($Browsers -notcontains $proc) { return @{ browser = $false; app = $proc; title = [string]$fg.Current.Name } }
+            $url = (Get-BrowserUrl $fg).Trim()
+            $h = ($url -replace '^[a-z]+://', '' -replace '[/?#].*$', '' -replace ':\d+$', '').ToLower()
+            return @{ browser = $true; app = $proc; host = $h; secure = [bool]($h -and $url -notmatch '^http://') }
+        }
         'type_login' {
             # Fill one field of a saved sign-in into the box at x,y. The value never leaves this process.
             if (-not (Test-LoginsAllowed)) { throw 'Filling in sign-ins is switched off by policy ("logins": false).' }
@@ -744,6 +796,11 @@ function Invoke-Command1($req) {
         }
         'open' {
             $name = [string]$a.name
+            # Folders and File Explorer: use a window that's already open instead of piling up new ones.
+            if ($name -match '^\s*(file explorer|explorer(\.exe)?|this pc)\s*$') { $r = Use-ExplorerWindow ''; if ($r) { return $r } }
+            elseif ($name -notmatch '^[a-z]+://' -and (Test-Path -LiteralPath $name -PathType Container)) {
+                $r = Use-ExplorerWindow (Resolve-Path -LiteralPath $name).ProviderPath; if ($r) { return $r }
+            }
             if ($name -match '^[a-z]+://' -or (Test-Path $name)) { Start-Process $name; return @{ how = 'started' } }
             $app = Get-StartApps | Where-Object { $_.Name -eq $name } | Select-Object -First 1
             if (-not $app) { $app = Get-StartApps | Where-Object { $_.Name -like "*$name*" } | Sort-Object { $_.Name.Length } | Select-Object -First 1 }
@@ -1011,7 +1068,7 @@ function Invoke-SelfTest {
     $clip = try { Get-Clipboard -Raw } catch { $null }
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $W = @{ title = 'OCC Self-Test' }
-    $script:form = $null; $script:w = $null
+    $script:form = $null; $script:w = $null; $script:ocrHit = $null
     function Open-Form {
         $ff = Join-Path $tmp 'form.ps1'; [IO.File]::WriteAllText($ff, $TestForm)
         $script:form = Start-Process $ps -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ff`"" -PassThru
@@ -1044,10 +1101,11 @@ function Invoke-SelfTest {
         Check 'Read text off the screen (Windows OCR)' {
             $l = @(Read-Screen (Get-WinRect $script:w)); $hit = $l | Where-Object { $_.name -match 'reads this' } | Select-Object -First 1
             if (-not $hit) { throw "$($l.Count) lines read, none with 'reads this': $((($l | Select-Object -First 5).name) -join ' | ')" }
+            $script:ocrHit = $hit   # the next check uses this line; reading again could miss it (OCR differs run to run)
             "'$($hit.name)' at $($hit.x),$($hit.y)"
         }
         Check 'Find by picture' {
-            $l = @(Read-Screen (Get-WinRect $script:w)) | Where-Object { $_.name -match 'reads this' } | Select-Object -First 1
+            $l = $script:ocrHit
             if (-not $l) { throw 'needs the OCR check to pass first' }
             $crop = Join-Path $tmp 'crop.png'
             $bm = [OccNative]::Grab($l.x - 4, $l.y - 4, $l.w + 8, $l.h + 8); $bm.Save($crop); $bm.Dispose()

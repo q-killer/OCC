@@ -29,8 +29,9 @@ try {
     Say "install exit $($p.ExitCode); last lines:"
     Get-Content $ilog -Tail 25 | ForEach-Object { Add-Content $out "    $_" }
     Say "VERSION: $(Get-Content (Join-Path $kit 'VERSION') -ErrorAction SilentlyContinue)"
-    $vk = Join-Path $kit 'tools\verify-kit.ps1'
-    if (Test-Path $vk) { $v = & powershell -NoProfile -ExecutionPolicy Bypass -File $vk 2>&1 | Select-Object -Last 4; $v | ForEach-Object { Add-Content $out "    verify: $_" } }
+    $vk = Join-Path $kit 'tools\manifest.ps1'                  # what tools\verify-kit.bat runs: every file against MANIFEST.txt
+    if (Test-Path $vk) { $v = & powershell -NoProfile -ExecutionPolicy Bypass -File $vk -Verify 2>&1 | Select-Object -Last 4; $v | ForEach-Object { Add-Content $out "    verify: $_" } }
+    else { Say 'verify: tools\manifest.ps1 missing from the install' }
     Say "python engine: $(Test-Path (Join-Path $kit 'openadapt\python\python.exe'))"
 
     # stand-in Telegram

@@ -100,10 +100,67 @@ Looking things up
   "What do vanilla perfumes cost right now?" OCC searches Bing or Bing Shopping in your browser, reads the results
   and closes the tab. It only passes on prices it read (with the store); a price it never saw is refused.
 
+Facebook Marketplace
+  "Find a used MIG welder under $300 listed this week": OCC opens the Marketplace search in your own browser (signed
+  in as you) with those filters and reads you the listings. Also tools\marketplace.bat. It never messages a seller or
+  buys anything without your OK. Small towns have no Marketplace city name: it uses your Marketplace location.
+
+Google Trends
+  "What's trending in Indiana?", "Where is air fryer searched most, by city?", "What goes with toast tongs?" OCC asks
+  Google Trends directly (no browser) and lists the results; also tools\trends.bat. The numbers are Google's relative
+  interest (0-100), not search counts. If Google says "too many requests", wait a few minutes. Results:
+  openadapt\logs\trends.
+
 Sign-ins
   tools\logins.bat saves a sign-in (name, where it may be used: intuit.com or app:TurboTax, user, password) in
   Windows Credential Manager. The agent fills it in when that site or program asks, without seeing the password,
-  and nowhere else. One-time codes stay with you.
+  and nowhere else. One-time codes stay with you. On a website whose password is saved in your browser instead,
+  OCC clicks the user name box and asks you to pick your saved login from the browser's list.
+
+Too many File Explorer windows?
+  OCC reuses an open File Explorer window when it shows you a folder. To clear a pile-up, double-click
+  tools\tidy-windows.bat: it closes duplicates and keeps the 5 you looked at last (nothing is lost).
+
+Internet crawls while qBittorrent runs?
+  Double-click tools\qbt-qos.bat. It measures your connection, then caps qBittorrent below it, so browsing and
+  other downloads keep moving. Run it again after a plan change; tools\qbt-qos.bat -Off removes the caps.
+
+Playnite with no games?
+  Windows can block Playnite's library plugins. Double-click tools\playnite-import.bat: it finds your games from their
+  shortcuts, adds them with box art from GOG's catalog, and restarts Playnite. Safe to run again.
+
+OCC on your Android phone
+  See android\README.md. In short: build it once with tools\android\setup-android-build.ps1 -AcceptLicenses and
+  tools\android\build-apk.ps1 (no admin), copy android\OCC.apk to the phone and open it, tap Model (one 2.6 GB
+  download), switch on Open Cruise Control under Settings > Accessibility, then type a task and tap Run.
+
+The tray icon
+  Open Cruise Control has an icon next to the clock (it starts when you sign in). Right-click it: what OCC is doing,
+  Open OCC (the page; a double-click does it too), Open in a terminal (no browser needed), Stop the running task,
+  Start at sign-in. Not there? Double-click tools\occ-tray.bat.
+
+No browser? Use the terminal
+  tools\occ-terminal.bat (or the tray's "Open in a terminal"): type what you want done; it asks there before anything
+  it can't undo. "tasks" picks a ready-made task. An empty line quits.
+
+When Windows restarts for updates
+  Nothing of OCC can run until you sign in again, and a sign-in or "change your password" screen is always yours to
+  answer (OCC never handles passwords). So OCC tells you (on the tray, and on your phone if notices are set up):
+  "Windows restart coming" before, and "OCC is back after a restart" once you've signed in. A restart warning with no
+  "back" message means the PC is waiting at the sign-in screen. Work the restart cut short shows as INTERRUPTED on the
+  page, with "Run it again". Tip: Windows Update's active hours (Settings > Windows Update > Advanced options) keep
+  restarts out of your working day; changing them may need an administrator.
+
+Mouse trails
+  OCC turns Windows' pointer trails off when it installs and when a run starts: they put ghost pointers in its
+  screenshots. To get them back: powershell -File tools\pointer-check.ps1 -Restore (or Mouse settings).
+
+Admin mode (programs that run as administrator)
+  Windows keeps ordinary programs out of ones running as administrator: installers, updaters, a program an installer
+  just started. If OCC says a window "runs as administrator", either close that program and start it normally, or use
+  admin mode: type the request on the page and press "As administrator" (or double-click tools\admin-task.bat).
+  Windows asks whether to allow it; a separate administrator window shows the task, asks you to confirm, and asks
+  before anything that can't be undone. It ends with the task.
 
 Flights
   "Find flights from Chicago to New York on January 15" opens skiplagged.com in your own browser, reads the results

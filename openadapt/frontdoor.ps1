@@ -7,6 +7,8 @@
     - every request must carry a one-time token made at start-up (other programs on this PC can't drive it)
     - only Host 127.0.0.1:<port> / localhost:<port> is accepted (blocks web pages that try DNS tricks)
     - stops when you press Quit, close this window, or after -IdleMinutes with no activity
+    - never runs anything as administrator itself: "As administrator" hands the task to admin-task.ps1, where Windows
+      asks and the person confirms and answers in an administrator window this page can't type into
 #>
 param([int]$IdleMinutes = 120, [switch]$NoBrowser, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
@@ -558,7 +560,7 @@ function Invoke-Api($req) {
             return [ordered]@{ system = $Plat.Key; ramGB = (Get-RamGB); vramGB = (Get-VramGB); model = $m; ollama = (Test-Ollama)
                                managed = $pol.managed; policyMessage = $pol.message; unattended = $pol.unattended
                                engine = [bool](Get-KitPython); startedOllama = [bool]$ollamaProc; installing = (Get-KitInstalling)
-                               agent = [ordered]@{ screen = [bool]$Plat.IsWindows; model = (Get-AgentModel); approve = (Get-AgentSettings).approve } }
+                               agent = [ordered]@{ screen = [bool]$Plat.IsWindows; admin = [bool]($Plat.IsWindows -and $pol.admin); model = (Get-AgentModel); approve = (Get-AgentSettings).approve } }
         }
         '^/api/tasks$' { return , @(Get-Journeys | ForEach-Object { Get-TaskView $_ $set }) }
         '^/api/plan$' {
@@ -842,6 +844,19 @@ function Invoke-Api($req) {
             }
             try { $id = Start-Agent $text ([string]$in.learned) ([string]$in.after) ([string]$in.macro) $in.values } catch { return [ordered]@{ ok = $false; message = $_.Exception.Message } }
             return [ordered]@{ ok = $true; run = $id }
+        }
+        '^/api/agent/admin$' {
+            # Admin mode: admin-task.ps1 opens its own window, Windows asks for admin, and the person confirms and answers
+            # there (this page can't answer an administrator's questions, on purpose: nothing else on the PC could either).
+            $text = ([string]$in.text).Trim()
+            if (-not $text) { return [ordered]@{ ok = $false; message = 'Type what you want done.' } }
+            if (-not $Plat.IsWindows) { return [ordered]@{ ok = $false; message = 'Admin mode is for Windows.' } }
+            if (-not (Get-KitPolicy).admin) { return [ordered]@{ ok = $false; message = 'Your organization has switched off admin mode (policy.json).' } }
+            if (-not (Test-Ollama)) { return [ordered]@{ ok = $false; message = 'The model engine isn''t running. Setup > Model engine > Start.' } }
+            $tf = Join-Path $Log ('admin-request-' + [guid]::NewGuid().ToString('n').Substring(0, 8) + '.txt')
+            [IO.File]::WriteAllText($tf, $text, (New-Object Text.UTF8Encoding($false)))
+            Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'admin-task.ps1')`" -TaskFile `"$tf`""
+            return [ordered]@{ ok = $true; message = 'A new window opened: choose Yes on Windows'' admin prompt, then confirm the task and answer its questions in the administrator window.' }
         }
         '^/api/agent/events$' {
             $q = @{}; ($req.Path -split '\?', 2)[1] -split '&' | Where-Object { $_ -match '=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $q[$k] = [Uri]::UnescapeDataString($v) }

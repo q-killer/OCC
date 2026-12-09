@@ -1,0 +1,3 @@
+# Keep every file byte for byte as committed, on every system: MANIFEST.txt checks SHA-256 hashes, and Git for
+# Windows would otherwise turn line endings into CRLF on checkout (the hashes would no longer match).
+* -text

@@ -1,0 +1,6 @@
+Id: OCC_LibraryImport
+Name: OCC Library Import
+Author: Open Cruise Control
+Version: 1.0
+Module: OccLibraryImport.psm1
+Type: Script

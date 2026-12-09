@@ -1,0 +1,49 @@
+{
+  "id": "marketplace",
+  "title": "Facebook Marketplace search",
+  "blurb": "Search Facebook Marketplace in your own browser, with price, date and distance filters.",
+  "description": "Opens a Facebook Marketplace search in the person's own browser (signed in as them), with filters: price range, listed in the last 1/7/30 days, sort (newest, price_low, price_high, distance), condition, radius in miles, and an optional city slug (chicago, nyc ...; blank = their Marketplace location). After it opens, read the results from the screen (look with text read). Only pass on prices and listings you read there. Never message sellers or buy without the person's OK.",
+  "keywords": [
+    "facebook marketplace",
+    "marketplace",
+    "facebook",
+    "used",
+    "for sale",
+    "craigslist",
+    "secondhand",
+    "listing",
+    "listings",
+    "buy used",
+    "near me",
+    "local deals"
+  ],
+  "risk": "read",
+  "summary": [
+    "Build the Marketplace search link with your filters",
+    "Open it in your browser (signed in as you)",
+    "Read the listings from the screen"
+  ],
+  "params": [
+    { "name": "query", "description": "What to search for.", "required": true, "pattern": "^.{1,120}$" },
+    { "name": "city", "description": "Marketplace city slug (chicago, nyc, la ...) or the number from a Marketplace link. Blank = the person's Marketplace location.", "required": false, "pattern": "^[A-Za-z0-9]{0,40}$" },
+    { "name": "min_price", "description": "Lowest price in dollars, or 0.", "required": false, "pattern": "^[0-9]{0,7}$" },
+    { "name": "max_price", "description": "Highest price in dollars, or 0 for no limit.", "required": false, "pattern": "^[0-9]{0,7}$" },
+    { "name": "miles", "description": "Search radius in miles, or 0 for Facebook's default (40).", "required": false, "pattern": "^[0-9]{0,3}$" },
+    { "name": "days", "description": "Listed in the last 1, 7 or 30 days; blank = any time.", "required": false, "pattern": "^(1|7|30)?$" },
+    { "name": "sort", "description": "best, newest, price_low, price_high or distance; blank = best.", "required": false, "pattern": "^(best|newest|price_low|price_high|distance)?$" }
+  ],
+  "commands": [
+    {
+      "ps": "skills\\marketplace.ps1",
+      "args": {
+        "Query": "{param:query}",
+        "City": "{param:city}",
+        "MinPrice": "{param:min_price}",
+        "MaxPrice": "{param:max_price}",
+        "Miles": "{param:miles}",
+        "Days": "{param:days}",
+        "Sort": "{param:sort}"
+      }
+    }
+  ]
+}

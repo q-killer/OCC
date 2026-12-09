@@ -5,7 +5,8 @@
     ... -Out D:\Work                                                                 into a folder (or -Out D:\Work\name.zip)
     ... -Sha256 <hash>                                                               must match, else the file is removed
     ... -Extract [-To <folder>] [-Force]                                             unpack zip, tar(.gz/.xz/.bz2), 7z, rar
-  How: Windows' own curl.exe (resumes a broken download, retries, follows redirects), else Invoke-WebRequest.
+  How: Windows' own curl.exe (resumes a broken download, retries, follows redirects, gives up on a stall under 1 KB/s
+  for 60 s and starts once more from scratch), else Invoke-WebRequest.
   The checksum is the one you give, or one published next to the file (<url>.sha256 / .sha256sum) if there is one.
   The file gets Windows' "downloaded from the internet" mark (Zone.Identifier), as a browser download would, so
   SmartScreen and Office still treat it as internet content. Unpacking refuses paths that climb out of the target
@@ -27,6 +28,7 @@ $LogFile = Join-Path $Kit 'logs\fetch.txt'; New-Item -ItemType Directory -Force 
 function Say([string]$m) { Write-Host $m; Add-Content $LogFile "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))  $m" }
 $IsWin = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
 if ($Url -notmatch '^https?://') { throw "Not a web address: $Url" }
+if ($Sha256 -and $Sha256.Trim() -notmatch '^[0-9a-fA-F]{64}$') { throw "-Sha256 must be the 64-character SHA-256 of the file, not '$Sha256'. Leave it out to use a published checksum, if any." }
 if ($Url -match '^http://') { Write-Warning 'Plain http: the download can be altered on the way. Prefer https, and check a checksum.' }
 
 # ---- where it goes ----------------------------------------------------------------------------------------------
@@ -42,10 +44,10 @@ if ((Test-Path -LiteralPath $file) -and -not $Force) { throw "$file already exis
 Say "Downloading $Url"
 $curl = if ($IsWin) { Join-Path $env:SystemRoot 'System32\curl.exe' } else { (Get-Command curl -ErrorAction SilentlyContinue).Source }
 if ($curl -and (Test-Path $curl)) {
-    & $curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --continue-at - --silent --show-error --output $part $Url
-    if ($LASTEXITCODE -eq 33) {                                   # the server can't resume: start the partial file over
-        Remove-Item -LiteralPath $part -Force
-        & $curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --silent --show-error --output $part $Url
+    & $curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --speed-limit 1024 --speed-time 60 --continue-at - --silent --show-error --output $part $Url
+    if ($LASTEXITCODE -in 22, 28, 33) {                           # can't resume (range refused, or stalled under 1 KB/s for 60 s): start over
+        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+        & $curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --speed-limit 1024 --speed-time 60 --silent --show-error --output $part $Url
     }
     if ($LASTEXITCODE -ne 0) { throw "Download failed (curl exit $LASTEXITCODE). A partial file stays as $part; run again to resume." }
 } else {

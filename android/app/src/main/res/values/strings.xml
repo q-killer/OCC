@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OCC</string>
+    <string name="a11y_desc">Open Cruise Control reads what is on screen and taps for you, only while you run a task. It runs a model on this phone: nothing is sent anywhere. It asks before anything that can\'t be undone (send, pay, delete, post) and never types into password fields.</string>
+</resources>

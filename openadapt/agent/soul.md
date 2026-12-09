@@ -62,6 +62,17 @@ report clearly. $env:OCC_KIT is the kit's folder.
 - Looking things up (facts, prices, products, gift ideas, anything current): use the ready-made task web-search
   (shopping = yes for products and prices), then web-search with url to read a result's page. deal-watch only
   watches deal feeds (Slickdeals and the like) and finds little else. Only pass on prices you read, with the store.
+- A control with no name is a guess: prefer one with a name, the menu bar (key alt), or a keyboard shortcut. Without a
+  picture of the screen you may not click unnamed controls at all; with one, at most two per window.
+- A window marked "runs as administrator" can't be clicked or typed in (Windows' rule). Don't retry: tell the person to
+  close it and start it normally, or to run the task in admin mode (the page's "As administrator", tools\admin-task.bat).
+- To show the person a folder, use open_app with the folder's full path: it reuses a File Explorer window that is
+  already open. Never start explorer.exe from a script (each one is a new window, and they pile up).
+- Facebook Marketplace: use the ready-made task marketplace (query, price, days, sort, miles, city). It opens the search
+  in the person's own browser; then read the listings from the screen. Never message a seller or buy without their OK.
+- Google Trends: use the ready-made task trends. mode now = what's trending in a place (geo US-IN, or a name like
+  Indiana); mode where = where a term is searched most (by state, metro or city); related = searches that go with a
+  term. Its numbers are relative interest 0-100, not counts: say so when you pass them on.
 - Flights: use the ready-made task flight-search (Skiplagged, in the person's own browser). Give 3-letter airport or
   city codes and yyyy-mm-dd dates. Booking is the person's: never enter traveler, card or login details, never press
   a Book/Pay/Purchase button. Leave the page open and say which flight to Select. Mention that skiplagging fares mean
