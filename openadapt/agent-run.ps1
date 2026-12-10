@@ -18,7 +18,7 @@ function New-AgentRun([string]$Task, [string]$Kind = 'console') {
     $dir
 }
 
-function Invoke-AgentConsole([string]$RunDir, [switch]$Admin) {
+function Invoke-AgentConsole([string]$RunDir, [switch]$Admin, [switch]$Voice) {
     $py = Get-KitPython
     if (-not $py) { throw 'The kit''s Python isn''t installed: run openadapt\setup-openadapt.ps1 first.' }
     $settings = try { (Get-Content (Join-Path $PSScriptRoot 'settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).agent } catch { $null }
@@ -28,6 +28,7 @@ function Invoke-AgentConsole([string]$RunDir, [switch]$Admin) {
     if ($settings.model) { $a += '--model', [string]$settings.model }
     if ($settings.max_steps) { $a += '--max-steps', [string][int]$settings.max_steps }
     if ($settings.context) { $a += '--ctx', [string][int]$settings.context }
+    if ($Voice -or $settings.voice) { $a += '--voice' }   # read questions and answers aloud, listen for answers (voice.ps1)
     $env:OCC_ADMIN = $(if ($Admin) { '1' } else { '' }); $env:OCC_AGENT_INTERACTIVE = '1'; $env:FK_SCHEDULED = ''
     # Its own process in this console (not "& $py" inside a function, which would swallow its output as the function's
     # result): it prints here and reads the approvals typed here.

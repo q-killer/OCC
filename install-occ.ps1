@@ -21,7 +21,7 @@
       models that fit this PC (1 to 20 GB), from ollama.com
   Seeing and using the screen needs nothing extra: it uses what Windows already has (openadapt\hands.ps1).
   While it works, a page in your browser shows what the kit does and how far along the install is (a file on this
-  PC, read by the browser; no server). Then it adds a desktop and Start menu icon and opens the setup wizard.
+  PC, read by the browser; no server). Then it adds a desktop and Start menu icon and opens the page (Settings shows what's set up).
 
   Options:
       -Dir <folder>   -From <zip or link>   -Sha256 <hash of the zip>   -Models a,b   -NoModels   -NoPrograms
@@ -883,7 +883,7 @@ Write-Show -Finished -Failed $failedNote
 if (-not $NoStart -and $IsWin) {
     if ($script:EarlyDoor -and (Test-DoorOpen)) { Say "`nDone. Open Cruise Control is already open: its setup page has the rest." 'Green' }
     else {
-        Say "`nOpening Open Cruise Control: the setup wizard takes it from here." 'Green'
+        Say "`nOpening Open Cruise Control: a bar at the top shows anything left to set up." 'Green'
         Start-Process (Join-Path $Dir 'Open-Cruise-Control.bat') -WorkingDirectory $Dir -WindowStyle Minimized
     }
 }

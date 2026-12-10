@@ -738,7 +738,7 @@ function Invoke-Command1($req) {
             if ($Browsers -notcontains $proc) { return @{ browser = $false; app = $proc; title = [string]$fg.Current.Name } }
             $url = (Get-BrowserUrl $fg).Trim()
             $h = ($url -replace '^[a-z]+://', '' -replace '[/?#].*$', '' -replace ':\d+$', '').ToLower()
-            return @{ browser = $true; app = $proc; host = $h; secure = [bool]($h -and $url -notmatch '^http://') }
+            return @{ browser = $true; app = $proc; host = $h; url = $url; secure = [bool]($h -and $url -notmatch '^http://') }
         }
         'type_login' {
             # Fill one field of a saved sign-in into the box at x,y. The value never leaves this process.

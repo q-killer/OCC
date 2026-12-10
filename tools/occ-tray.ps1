@@ -94,7 +94,7 @@ $icon.Icon = if (Test-Path $ico) { New-Object System.Drawing.Icon $ico } else { 
 $icon.Text = 'Open Cruise Control'; $icon.Visible = $true
 
 function Open-Page { Start-Process (Join-Path $Kit 'Open-Cruise-Control.bat') -WindowStyle Minimized }
-function Open-Terminal { Start-Process $PsExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Oa 'console.ps1')`"" -WorkingDirectory $Oa }
+function Open-Terminal([switch]$Voice) { Start-Process $PsExe -ArgumentList ("-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Oa 'console.ps1')`"" + $(if ($Voice) { ' -Voice' } else { '' })) -WorkingDirectory $Oa }
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $miHead = $menu.Items.Add('Open Cruise Control'); $miHead.Enabled = $false
@@ -105,6 +105,7 @@ $miRestart = $menu.Items.Add('...'); $miRestart.Enabled = $false
 $null = $menu.Items.Add('-')
 $miOpen = $menu.Items.Add('Open OCC'); $miOpen.Font = New-Object System.Drawing.Font($miOpen.Font, [System.Drawing.FontStyle]::Bold)
 $miTerm = $menu.Items.Add('Open in a terminal (no browser)')
+$miTalk = $menu.Items.Add('Talk to OCC (terminal with voice)')
 $miStop = $menu.Items.Add('Stop the running task')
 $null = $menu.Items.Add('-')
 $miAuto = $menu.Items.Add('Start at sign-in'); $miAuto.CheckOnClick = $false
@@ -162,6 +163,7 @@ function Show-Balloon([string]$text) { if ($text) { $icon.ShowBalloonTip(15000, 
 $miOpen.add_Click({ Open-Page })
 $icon.add_DoubleClick({ Open-Page })
 $miTerm.add_Click({ Open-Terminal })
+$miTalk.add_Click({ Open-Terminal -Voice })
 $miStop.add_Click({ foreach ($r in $script:runs) { New-Item -ItemType File -Force (Join-Path $r.Dir 'stop') | Out-Null; Log "stop asked: $($r.Task)" }; Show-Balloon 'Asked the running task to stop.' })
 $miAuto.add_Click({ if (Test-Path $Lnk) { Remove-Item $Lnk -Force; Log 'Start at sign-in: off' } else { Install-Shortcut }; Update-Status })
 $miExit.add_Click({ [System.Windows.Forms.Application]::ExitThread() })

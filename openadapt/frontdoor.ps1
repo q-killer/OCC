@@ -286,6 +286,7 @@ Write-Host "Starting the model engine (`$exe). Keep this window open while you u
     cad        = @{ Title = 'part design (CadQuery)'; Cmd = (& $ps1 'tools/cad/setup-cad.ps1') }
     sigcheck   = @{ Title = 'Microsoft Sigcheck'; Cmd = (& $ps1 'setup-platform.ps1' '-Only sigcheck'); Windows = $true }
     agent      = @{ Title = 'a model that can see the screen'; Cmd = (& $ps1 'tools/agent/setup-agent.ps1'); Windows = $true }
+    whisper    = @{ Title = 'better listening (Whisper)'; Cmd = (& $ps1 'tools/voice/setup-whisper.ps1'); Windows = $true }
 }
 function Test-KitPyPackage([string]$Name) {
     $py = Get-KitPython; if (-not $py) { return $false }
@@ -306,6 +307,8 @@ function Get-AddonStatus {
         $vm = Get-AgentModel
         [ordered]@{ id = 'agent'; title = 'A model that sees the screen'; ok = [bool]($vm -match 'vl|gemma|llava|vision'); size = '2-6 GB model'
                     detail = $(if ($vm) { "The agent uses $vm. " } else { '' }) + 'Seeing, clicking and typing are built into Windows (nothing to install); a model that can look at pictures makes the agent much better at screens, Citrix included.' }
+        [ordered]@{ id = 'whisper'; title = 'Better listening (Whisper)'; ok = (Test-Path (Join-Path $KitRoot 'tools/voice/whisper/whisper.json')); size = '150 MB'
+                    detail = 'whisper.cpp and an English model, offline: understands spoken requests much better than the Windows recognizer.' }
         [ordered]@{ id = 'sigcheck'; title = 'Signature checks'; ok = [bool](Find-KitExe 'sigcheck64'); size = '2 MB'
                     detail = "Microsoft's Sigcheck, for listing what on the stick is signed (for IT)." }
     }
@@ -891,17 +894,28 @@ function Invoke-Api($req) {
         }
         '^/api/agent/runs$' { return , @(Get-AgentRunList) }
         '^/api/agent/settings$' {
-            # Only these three keys; everything else in settings.json is kept as it is.
+            # Only the keys given change; everything else in settings.json (and in its agent block) stays as it is.
             $f = Join-Path $Here 'settings.json'
             $all = if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{} }
             $cur = Get-AgentSettings
-            $new = [ordered]@{ model = $cur.model; approve = $cur.approve; max_steps = $cur.max_steps; context = $cur.context }
+            $new = [ordered]@{}
+            if ($all.agent) { $all.agent.PSObject.Properties | ForEach-Object { $new[$_.Name] = $_.Value } }   # voice, voice_engine, ...
+            $new.model = $cur.model; $new.approve = $cur.approve; $new.max_steps = $cur.max_steps; $new.context = $cur.context
             if ($null -ne $in.model) { $m = ([string]$in.model).Trim(); if ($m -and $m -notmatch '^[\w.:/-]{1,80}$') { return [ordered]@{ ok = $false; message = 'That isn''t a model name.' } }; $new.model = $m }
             if ($in.approve) { if ($in.approve -notin 'cant_undo', 'changes', 'never') { return [ordered]@{ ok = $false; message = 'Unknown approval mode.' } }; $new.approve = [string]$in.approve }
             if ($in.max_steps) { $new.max_steps = [math]::Max(5, [math]::Min(200, [int]$in.max_steps)) }
+            if ($null -ne $in.voice) { $new.voice = [bool]$in.voice }
+            if ($in.voice_engine) { if ($in.voice_engine -notin 'windows', 'whisper') { return [ordered]@{ ok = $false; message = 'Unknown voice engine.' } }; $new.voice_engine = [string]$in.voice_engine }
             $all | Add-Member -NotePropertyName agent -NotePropertyValue ([pscustomobject]$new) -Force
             [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
             return [ordered]@{ ok = $true; message = 'Saved. The next request uses it.' }
+        }
+        '^/api/voice$' {   # what the Voice module shows: speaking, listening, Whisper, the current choices
+            $v = try { & { . (Join-Path $Here 'voice.ps1'); Test-OccVoice } } catch { $null }
+            $a = (Get-Settings).agent
+            if (-not $v) { return [ordered]@{ ok = $false; message = 'Voice needs Windows (System.Speech).' } }
+            return [ordered]@{ ok = $true; speak = $v.speak; voices = $v.voices; listen = $v.listen; microphone = $v.microphone
+                               whisper = $v.whisper; whisper_model = $v.whisper_model; engine = $v.engine; on = [bool]$a.voice }
         }
         '^/api/agent/image$' {
             $dir = Get-AgentRunDir ([string]$in.run)

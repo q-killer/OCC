@@ -25,9 +25,9 @@ function check(name, w, action, expect = {}) {
 }
 const S = '2026-12-10 15:30:00';
 check('fixed $690 est 8 h, 19 mi covers $520 + $68', W(1, 'fixed', [1, 690], [0, 0], 8, S), 'request');
-check('hourly $65 x 2 h, 8 mi', W(2, 'hourly', [2, 65], [0, 0], 0, S), 'counter', { keep_pay: true, dispatch: 55 });
+check('hourly $65 x 2 h, 8 mi: at $65/h, request as posted', W(2, 'hourly', [2, 65], [0, 0], 0, S), 'request');
 check('hourly $75 x 6 h covers $390 + $55', W(3, 'hourly', [6, 75], [0, 0], 4, S), 'request');
-check('blended $95/1.5 h + 2 h @ $65', W(4, 'blended', [1.5, 95], [2, 65], 0, S), 'counter', { first_amount: 130, max_hours: 3.5 });
+check('blended $95/1.5 h + 2 h @ $65', W(4, 'blended', [1.5, 95], [2, 65], 0, S), 'counter', { first_amount: 228, first_hours: 3.5, total_min: 283 });   // never under the $225 posted
 check('blended $85/2 h + 1 h @ $40 = $41.67/h', W(5, 'blended', [2, 85], [1, 40], 0, S), 'skip');
 check('27 driving miles is past 22', W(6, 'fixed', [1, 900], [0, 0], 4, S), 'skip');
 check('device 2 x $85 est 4 h = $42.50/h', W(2, 'device', [2, 85], [0, 0], 4, S), 'skip');

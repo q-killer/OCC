@@ -1,7 +1,7 @@
 OPEN CRUISE CONTROL
 
 Start it
-  Windows:  double-click  Open-Cruise-Control.bat   (the setup wizard can put an icon on your desktop)
+  Windows:  double-click  Open-Cruise-Control.bat   (Settings can put an icon on your desktop)
   Mac:      double-click  Open-Cruise-Control.command   (first time: if macOS says it can't check it, right-click > Open)
   Linux:    double-click  Open-Cruise-Control.sh, or in a terminal:  sh Open-Cruise-Control.sh
 
@@ -21,8 +21,8 @@ Install it on a PC (no USB stick, no administrator)
      which the line above sets aside for that one window.
   It updates the kit already on the PC (the folder your icon opens, or X:\OCC on any drive; it asks if there are
   several), else installs into %LOCALAPPDATA%\OCC (-Dir <folder> to choose): Ollama, a small Python and models that fit the PC (about 2 GB plus
-  1-20 GB of models; 15-60 minutes) and adds a desktop icon. The setup wizard opens as soon as the kit's files are in
-  place, before the downloads, so you can connect Telegram while it works (your phone hears when it's done). A page in
+  1-20 GB of models; 15-60 minutes) and adds a desktop icon. The page opens as soon as the kit's files are in
+  place, before the downloads; a bar shows the progress, and you can connect Telegram meanwhile (Modules > Phone). A page in
   your browser also shows what the kit can do and how far along it is (just a file; close it any time). Run it again to update
   or to retry a step; your settings, tasks and models are kept. A patch zip in Downloads updates an installed kit.
   -CheckOnly says whether the PC allows it without changing anything. -From <link> fetches the zip from a link

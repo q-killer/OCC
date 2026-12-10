@@ -123,7 +123,7 @@ What it touches
                       "tasks_block": ["record"]; recorded tasks: "macro-*".  Spreadsheets:       "Review a spreadsheet" reads .xlsx/.xlsm/.csv (openpyxl) and never changes the file; it writes a
                       review page and a highlighted copy under openadapt/logs/sheets. Links (Google Sheets,
                       SharePoint/OneDrive) are downloaded only if anyone with the link can open them.
-  Setup wizard:       its "set it up" buttons open a visible window running one of the kit's own setup scripts (a fixed
+  Settings, Add-ons:  their "set it up" buttons open a visible window running one of the kit's own setup scripts (a fixed
                       list; nothing else can be started from the page). "Add the icon" writes one per-user shortcut
                       (Desktop\Open Cruise Control.lnk on Windows, ~/.local/share/applications on Linux).
   Game demo:          "Show off: play Minesweeper, Solitaire and SkiFree" sends mouse and keyboard input, but only

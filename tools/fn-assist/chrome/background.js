@@ -25,7 +25,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (settings.poll_minutes === 5) settings.poll_minutes = 17;          // v0.2 default -> 17 minutes
   const rules = { ...DEFAULTS, ...(s.rules || {}) };
   for (const [k, v] of Object.entries(SETTINGS)) if (!(k in settings)) settings[k] = v;     // new settings on update
-  for (const k of ['travel_min', 'travel_free_miles', 'travel_per_mile', 'travel_round_trip']) delete rules[k];
+  for (const k of ['travel_min', 'travel_free_miles', 'travel_per_mile', 'travel_round_trip', 'request_if_at_target']) delete rules[k];
   await set({ rules, settings });
   await schedule();
 });

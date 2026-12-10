@@ -41,6 +41,20 @@ RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|b
                    r'post|share|approve|reject|accept|agree)\b', re.I)
 ONE_TIME = re.compile(r'one-time|verification code|security code|\b(2fa|mfa|otp|pin|cvv|cvc)\b|authenticat|card ?number|expiration|expiry', re.I)
 BROWSER_PM = re.compile(r'^\s*(browser|password manager|google password manager|chrome|edge)\s*$', re.I)   # sign_in via the browser's own manager
+# "Sign in with Google" and friends, and programs that sign in through the browser (Git Credential Manager, VS Code).
+SSO_BUTTON = re.compile(r'^\s*(sign ?in|log ?in|sign ?up|continue|connect)\s+(with|using|via|through)\s+(your |a |the )?'
+                        r'(google|microsoft|apple|github|facebook|browser|web browser)\b', re.I)
+SSO_HOSTS = {'google': {'accounts.google.com'},
+             'microsoft': {'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'account.live.com'},
+             'apple': {'appleid.apple.com', 'idmsa.apple.com', 'account.apple.com'},
+             'github': {'github.com'},
+             'facebook': {'www.facebook.com', 'facebook.com', 'm.facebook.com'}}
+SSO_PROVIDER = re.compile(r'^\s*(google|microsoft|apple|github|facebook|browser handoff|web browser|account)\s*$', re.I)
+CONSENT = re.compile(r'^\s*(allow|authori[sz]e( \S+)?|grant|accept|agree|continue|confirm|yes,? (continue|allow)|approve)\b', re.I)
+ACCESS_ASK = re.compile(r'\baccess\b|permission|wants to|would like to|see, edit|see and|manage your|read your|on your behalf|scopes?\b', re.I)
+BLOCKED = re.compile(r"sign(?:ed)? ?(?:in|out)|log(?:ged)? ?(?:in|out)|captcha|blocked|refus|error|denied|not available|"
+                     r"can't (?:reach|open|load)|cannot (?:reach|open|load)|offline|no (?:more )?results|nothing (?:more|else)", re.I)
+BROWSERS = {'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'iexplore', 'arc'}
 SECRET = re.compile(r'password|passcode|passphrase|\bpin\b|secret|one-time code|\b2fa\b|\bmfa\b|card ?number|\bcvv\b|\bcvc\b|security code|expiration', re.I)
 RISKY_KEYS = re.compile(r'^(delete|del|shift\+delete|shift\+del|alt\+f4|ctrl\+shift\+delete)$', re.I)
 WIN = os.name == 'nt'
@@ -68,8 +82,9 @@ class IO:
               'error': '\033[91m', 'gave_up': '\033[91m', 'stopped': '\033[91m', 'ask': '\033[93m', 'approve': '\033[93m',
               'output': '\033[37m', 'say': '\033[95m', 'look': '\033[96m', 'note': '\033[93m'}
 
-    def __init__(self, ui, run_dir):
+    def __init__(self, ui, run_dir, voice=False):
         self.ui, self.dir = ui, run_dir
+        self.voice = Voice() if voice and ui == 'console' and WIN else None
         self.n = 0; self.lock = threading.Lock()
         self.events = os.path.join(run_dir, 'events.jsonl')
         self.inbox = os.path.join(run_dir, 'inbox.jsonl'); self.inbox_pos = 0
@@ -100,6 +115,7 @@ class IO:
             body = str(text) if kind != 'output' else '\n'.join('      ' + l for l in str(text).splitlines()[-25:])
             if kw.get('secs') is not None: body += f'  ({kw["secs"]:.0f} s)'
             print(f'{c}  {rec["t"][11:]} {kind:<7} {body}\033[0m' if c else f'  {kind}: {body}', flush=True)
+            if self.voice and kind in ('ask', 'approve', 'done', 'gave_up', 'stopped'): self.voice.say(spoken(kind, text))
         return rec
 
     def _read_inbox(self):
@@ -134,8 +150,12 @@ class IO:
             bring_console_forward()
             for i, c in enumerate(choices, 1): print(f'\033[93m      {i}. {c}\033[0m')
             if kind == 'approve': print('\033[90m      Enter or y = do it   n = don\'t   a = always in this run   or type what to do instead\033[0m')
-            try: ans = input('    > ').strip()
-            except EOFError: return None
+            heard = self.voice.answer(kind, choices) if self.voice else None
+            if heard is not None:
+                print(f'\033[95m    (heard: {heard})\033[0m'); ans = heard
+            else:
+                try: ans = input('    > ').strip()
+                except EOFError: return None
         else:
             t0, ans = time.time(), None
             while ans is None:
@@ -147,6 +167,65 @@ class IO:
         if choices and ans.isdigit() and 1 <= int(ans) <= len(choices): ans = choices[int(ans) - 1]
         self.emit('answer', ans, id=qid)
         return ans
+
+
+class Voice:
+    """Speaking and listening through openadapt\\voice.ps1 (Windows' own System.Speech: offline, nothing downloaded).
+    Speech is queued so lines don't talk over each other, and it finishes before listening starts, so it never hears
+    itself. Answers to questions with choices only count as one of those exact phrases, heard with confidence; a
+    yes to something that can't be undone has to be the whole "yes do it". Anything unclear goes to the keyboard."""
+    def __init__(self):
+        self.q = queue.Queue()
+        self.ps = os.path.join(OA, 'voice.ps1')
+        threading.Thread(target=self._speaker, daemon=True).start()
+
+    def _run(self, args, text='', timeout=60):
+        env = dict(os.environ, OCC_VOICE_TEXT=text)
+        try:
+            r = subprocess.run([powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', self.ps] + args,
+                               capture_output=True, text=True, timeout=timeout, env=env, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            return r.stdout
+        except Exception:
+            return ''
+
+    def _speaker(self):
+        while True:
+            t = self.q.get()
+            try: self._run(['-Mode', 'say'], t, timeout=120)
+            finally: self.q.task_done()
+
+    def say(self, text):
+        if text: self.q.put(text)
+
+    def answer(self, kind, choices, secs=8):
+        self.q.join()                                              # let it finish talking first
+        if kind == 'approve': phrases = {'yes do it': 'Yes, do it', 'no': 'No', 'always in this run': 'Always, in this run'}
+        else: phrases = {k: c for c in choices for k in [phrase_key(c)] if k}
+        args = ['-Mode', 'listen', '-Seconds', str(secs)]
+        if phrases: args += ['-Choices', '|'.join(phrases)]
+        print('\033[95m      (listening... if it doesn\'t catch it, type the answer)\033[0m', flush=True)
+        try: got = json.loads((self._run(args, timeout=secs * 3 + 15) or '{}').strip().splitlines()[-1])
+        except Exception: return None
+        text, conf = str(got.get('text') or '').strip(), float(got.get('confidence') or 0)
+        if not text: return None
+        if phrases:
+            key = phrase_key(text)
+            return phrases[key] if key in phrases and conf >= 0.8 else None
+        return text if conf >= 0.6 else None
+
+
+def phrase_key(s): return ' '.join(re.sub(r'[^\w ]', ' ', str(s)).lower().split())
+
+
+def spoken(kind, text):
+    """What to read out: the question or the answer, without paths, links and long output."""
+    t = re.sub(r'https?://\S+', 'a link', str(text))
+    t = re.sub(r'[A-Za-z]:\\\S+', 'a file', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    lead = {'approve': 'May I ', 'gave_up': 'I could not finish. ', 'stopped': 'Stopped. '}.get(kind, '')
+    if kind == 'approve': t = t[0].lower() + t[1:] if t else t; t = lead + t.rstrip('.?') + '?'
+    else: t = lead + t
+    return t[:400]
 
 
 def bring_console_forward():
@@ -255,7 +334,7 @@ class NoModel:
     def json(self, *a, **k): raise RuntimeError(self.why)
 
 
-ACTION_NAMES = ['shell', 'python', 'write_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
+ACTION_NAMES = ['shell', 'python', 'write_file', 'append_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
                 'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'ask_user', 'remember', 'done', 'give_up']
 # What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
 # thoughts, after everything that matters (parse_reply then still uses it), never in the middle of a command.
@@ -277,6 +356,8 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
   shell        text = PowerShell to run on this PC (Windows PowerShell 5.1). Output comes back to you.
   python       text = a Python 3.12 script to run (saved to a work folder; print what you need to see).
   write_file   path = where (relative = the run's work folder), text = the whole content.
+  append_file  path = a file, text = lines to add at its end (the rest stays as it is). For results gathered one at a
+               time, add each when you have it instead of rewriting the file from memory.
   use_task     task = a ready-made task's id (list below), params = [{name, value}] for its settings. Recorded
                tasks replay exactly; if one stops at a step, you get the screen and finish that part yourself.
   look         see the front window now: a numbered list of its buttons, fields and text (and a picture with the
@@ -294,6 +375,10 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
                On a sign-in page in Chrome or Edge with no saved sign-in for it: text = "browser", target = the
                user-name box. The person picks their saved login in the browser's password manager and it fills the
                boxes; then you click the Sign in button. Never type a password yourself.
+               "Sign in with Google" (Microsoft, Apple, GitHub, Facebook) or, in a program, "Sign in with your
+               browser": text = "google" (etc., or "web browser"), target = that button. The person says yes, the
+               kit checks the page that opens is really that provider's, then you pick the account; Allow on a
+               permissions page is asked again. Prefer this to a password when the page offers it.
   ask_user     text = one short question; choices = 2-5 likely answers, or [].
   remember     text = a fact worth keeping for next time (where something is, what the person prefers).
   done         text = the final answer for the person, with the real details you found.
@@ -622,6 +707,35 @@ def run_python(code, io, work, step):
     return run_process([sys.executable, '-X', 'utf8', f], io, work)
 
 
+JUNK = re.compile(r'^[\W_]*$')        # "), {" and the like: what a small model sometimes emits for an empty value
+
+def clean_params(task, given):
+    """A task's settings from the model, checked against the task's own patterns before running it (seen 2026-12-09:
+    "), {" for max_price ended a Marketplace search). Junk in an optional setting becomes blank; a bad required one, or
+    a value that doesn't fit, goes back to the model. Returns (params, '') or ({}, message)."""
+    spec = {p['name']: p for p in task.get('params') or []}
+    params, bad = {}, []
+    for x in given or []:
+        if not isinstance(x, dict) or not x.get('name'): continue
+        name, value = str(x['name']).strip(), str(x.get('value', '')).strip()
+        if spec and name not in spec: continue                  # a setting the task doesn't have
+        p = spec.get(name, {})
+        if JUNK.match(value): value = ''
+        pat = p.get('pattern') or ''
+        if value and pat:
+            try: fits = re.fullmatch(pat.strip('^$'), value) is not None
+            except re.error: fits = True
+            if not fits:
+                if p.get('required'): bad.append(f'{name} = "{value}" does not fit: {p.get("description", "")} (pattern {pat})')
+                else: value = ''
+        params[name] = value
+    for name, p in spec.items():
+        if p.get('required') and not p.get('default') and not params.get(name):
+            bad.append(f'{name} is needed: {p.get("description", "")}')
+    if bad: return {}, 'NOT run: ' + '; '.join(bad) + '. Leave optional settings out rather than guessing.'
+    return params, ''
+
+
 def run_task(task, params, io, work):
     vals = os.path.join(work, f'values-{task["id"]}.json')
     with open(vals, 'w', encoding='utf-8') as h: json.dump(params, h)
@@ -651,6 +765,7 @@ class Agent:
         self.pressed = set()        # (window, button) of send/pay/submit buttons already pressed: never twice
         self.clicked = {}           # (window, control name) -> steps it was clicked at: catches going round in circles
         self.nameless = {}          # window -> steps that clicked a control with no name there (a guess each time)
+        self.urls, self.opened, self.short_refused = [], set(), 0   # page addresses seen; links clicked; early finishes turned back
         self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
         if a.tasks:
             try:
@@ -781,11 +896,19 @@ class Agent:
             els.append({'x': int(e['x'] + e['w'] / 2), 'y': int(e['y'] + e['h'] / 2), 'ctrl': e.get('type', ''), 'name': e.get('name') or '',
                         'window': win.get('title', ''), 'group': '', 'meta': meta})
         self.els = els
+        if (win.get('process') or '').lower() in BROWSERS:
+            self.looked_up = True                              # reading a web page: prices and links must be ones it saw
+            try:
+                site = await self.hcall('browser_site', 20)
+                u = (site.get('url') or '').strip()
+                if u and u not in self.urls: self.urls.append(u)
+            except Exception: pass
         # How many menu items this window shows when no menu is dropped down (the fewest seen): more than that = a menu is open.
         title, menus = win.get('title', ''), sum(1 for e in els if e['ctrl'] == 'MenuItem')
         base = getattr(self, 'menu_base', {}); self.menu_base = base
         base[title] = min(base.get(title, menus), menus)
         self.menu_open, self.front_title = menus > base[title], title
+        self.front_app = win.get('process', '')
         if getattr(self, 'owning', False): self.own_titles = getattr(self, 'own_titles', set()) | {title}
         try:
             with open(os.path.join(self.dir, shot), 'rb') as f: self.last_png = f.read()
@@ -879,6 +1002,10 @@ class Agent:
             if changes and not (act == 'shell' and read_only(text)): return 'it may change something'
         if act == 'use_task' and task and (task.get('risk') == 'irreversible' or (changes and task.get('risk') != 'read')):
             return f'"{task.get("title", task["id"])}" ' + ('cannot be undone' if task.get('risk') == 'irreversible' else 'changes something')
+        if act == 'append_file':
+            p = self.path(path)
+            if os.path.exists(p) and not os.path.abspath(p).startswith(os.path.abspath(self.work)) \
+                    and os.path.abspath(p).lower() not in self.wrote: return f'it adds to {p}, which this run did not make'
         if act == 'write_file':
             p = self.path(path)
             if os.path.exists(p) and not os.path.abspath(p).startswith(os.path.abspath(self.work)) \
@@ -898,7 +1025,7 @@ class Agent:
 
     def touches_held(self, act, text, path=''):
         """A held path this step would reach ('' = none). Reading it is fine; only steps that can change things count."""
-        if not self.held or act not in ('shell', 'python', 'write_file', 'use_task', 'type'): return ''
+        if not self.held or act not in ('shell', 'python', 'write_file', 'append_file', 'use_task', 'type'): return ''
         if act == 'shell' and read_only(text): return ''
         hay = (text + ' ' + (self.path(path) if path else '')).lower().replace('/', '\\').replace('\\\\', '\\')
         hit = next((h for h in sorted(self.held) if h in hay), '')
@@ -1026,7 +1153,7 @@ class Agent:
 
     async def do(self, n, act, text, tgt, risk, dec):
         r = await self._do(n, act, text, tgt, risk, dec)
-        if isinstance(r, str) and r.startswith(('there is no', 'a click needs', 'write_file needs', 'unknown action')):
+        if isinstance(r, str) and r.startswith(('there is no', 'a click needs', 'write_file needs', 'append_file needs', 'unknown action')):
             self.io.emit('fail', r)                  # a step it got wrong shows in the log, not only in the model's notes
         return r
 
@@ -1040,6 +1167,14 @@ class Agent:
         if act == 'done':
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'answer')
+            links = self.unseen_links(text)
+            if links: return self.unseen_note(links, 'answer')
+            short = self.short_coverage(text)
+            if short:
+                io.emit('fail', f'refused: {short}')
+                return (f'NOT accepted yet: {short}. Scroll on through the results (scroll down, then look) and open the '
+                        'next ones that fit. If there really are no more that fit, finish and say so in the answer '
+                        '("no more matching results", and how far you looked).')
             missing = self.missing_reports()
             if missing:
                 io.emit('fail', f'refused: the result file the request asked for is not there ({"; ".join(missing)})')
@@ -1052,6 +1187,14 @@ class Agent:
                         'Do it now and check the result, or say plainly that it was not done. Never report a step you did not take.')
             io.emit('done', text); return ('done', text)
         if act == 'give_up':
+            # Seen 2026-12-09: it opened a Camry instead of a Prius and "gave up" meaning "go back". Short of what was
+            # asked and nothing actually in the way: turn it back (at most twice, with done's turn-backs).
+            short = '' if BLOCKED.search(text or '') else self.short_coverage(text)
+            if short:
+                io.emit('fail', f'refused to give up: {short}')
+                return (f'NOT giving up yet: {short}, and nothing is blocking you. A wrong page is not a reason to stop: '
+                        'press alt+left to go back to the results and go on with the next one that fits. Give up only if '
+                        'something is in the way (signed out, the site refuses, an error), and say what.')
             return ('gave_up', text or 'It gave up without saying why.')
         if act == 'ask_user':
             ans = io.ask('ask', text or 'What should I do next?', [c for c in dec.get('choices') or [] if c][:5])
@@ -1092,6 +1235,12 @@ class Agent:
             io.emit('fail', f'Not done: it changes {held}, which is waiting for an OK')
             return (f'NOT done: this changes {held}, and changing it is waiting for the person\'s OK. Do not change it '
                     'any other way (no script, command, or screen route). Finish the rest, then say what is waiting.')
+        if act in ('click', 'double_click') and el and SSO_BUTTON.match(el.get('name', '')):
+            return await self.sign_in_account(SSO_BUTTON.match(el['name']).group(4), el)
+        if act in ('click', 'double_click') and el and getattr(self, 'account', None) and CONSENT.match(el.get('name', '')):
+            gate = await self.consent_gate(el)
+            if gate is True: self.allowed.add(f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}')   # asked once, not twice
+            elif gate: return gate
         why = self.needs_ok(act, text, risk, el, task, dec.get('path') or '')
         if risk in ('changes_something', 'cannot_undo') and self.max_risk != 'cannot_undo': self.max_risk = risk
         if why:
@@ -1099,7 +1248,7 @@ class Agent:
             verdict, extra = self.approve(describe(dec, el, task), why, f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}')
             if verdict == 'no':
                 io.emit('fail', f'Not done: {extra}')
-                self.held |= held_paths(act, text, self.path(dec['path']) if act == 'write_file' and dec.get('path') else '')
+                self.held |= held_paths(act, text, self.path(dec['path']) if act in ('write_file', 'append_file') and dec.get('path') else '')
                 if extra == 'nobody answered':
                     self.unanswered += 1
                     if self.unanswered >= 2:
@@ -1113,7 +1262,7 @@ class Agent:
             return ('NOT run: that opens a new File Explorer window each time (they pile up). To show the person a folder, '
                     'use open_app with the folder\'s full path: it reuses a File Explorer window that is already open.')
 
-        io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file') else '')
+        io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file', 'append_file') else '')
         if act in ('shell', 'python'):
             fresh = [f for f in held_paths(act, text) if not os.path.exists(f)]
             if re.search(r'invoke-webrequest|invoke-restmethod|\biwr\b|\bcurl\b|urllib|requests\.get|http[s]?://', text, re.I): self.looked_up = True
@@ -1136,14 +1285,51 @@ class Agent:
                         + '. Put the complete content in text and the path in path.')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
+            links = self.unseen_links(text)
+            if links: return self.unseen_note(links, 'file')
             existed = os.path.exists(p)
             os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f: f.write(text)
             if not existed: self.wrote.add(os.path.abspath(p).lower())
             self.steps.append({'action': act, 'path': p}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
             return f'wrote {p}'
+        if act == 'append_file':
+            p = self.path(dec.get('path') or '')
+            if not (dec.get('path') or '').strip(): return 'append_file needs a path'
+            if not text.strip(): return 'NOT added: text is empty. Put the lines to add in text.'
+            bad = self.unread_prices(text)
+            if bad: return self.unread_note(bad, 'file')
+            links = self.unseen_links(text)
+            if links: return self.unseen_note(links, 'file')
+            existed = os.path.exists(p)
+            if existed:
+                with open(p, encoding='utf-8-sig', errors='replace') as f: have = f.read().splitlines()
+                # the same result twice (seen 2026-12-09: one listing added twice, reopened four times)
+                had = {self.link_key(m.group(0)): i + 1 for i, l in enumerate(have) for m in self.URL.finditer(l)}
+                dup = [m.group(0) for m in self.URL.finditer(text) if self.link_key(m.group(0)) in had and '/' in self.link_key(m.group(0))]
+                if dup:
+                    io.emit('fail', f'refused: already in the file ({dup[0]})')
+                    return (f'NOT added: {dup[0]} is already in the file (line {had[self.link_key(dup[0])]}). You have checked that '
+                            'one; go on with the next result you have not opened yet.')
+                # a table with a header: every line fills every column (seen: a line one column short)
+                cols = have[0].count('|') if have else 0
+                short = [l for l in text.strip().splitlines() if cols >= 2 and l.count('|') != cols]
+                if short:
+                    io.emit('fail', 'refused: a line with the wrong number of columns')
+                    return (f'NOT added: the header has {cols + 1} columns ({have[0].strip()}), and this line has '
+                            f'{short[0].count("|") + 1}: {short[0][:120]}. Fill every column, in that order ("not stated" '
+                            'for what the page does not say).')
+            os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
+            with open(p, 'a', encoding='utf-8') as f:
+                if existed and os.path.getsize(p) and not open(p, 'rb').read()[-1:] in (b'\n',): f.write('\n')
+                f.write(text.rstrip('\n') + '\n')
+            if not existed: self.wrote.add(os.path.abspath(p).lower())
+            n_lines = sum(1 for _ in open(p, encoding='utf-8', errors='replace'))
+            self.steps.append({'action': act, 'path': p}); io.emit('ok', f'added {len(text.strip().splitlines())} line(s) to {p} (now {n_lines})')
+            return f'added to {p}; it has {n_lines} lines now'
         if act == 'use_task' and task.get('macro'):
-            params = {str(x.get('name', '')): str(x.get('value', '')) for x in dec.get('params') or [] if x.get('name')}
+            params, bad = clean_params(task, dec.get('params'))
+            if bad: return bad
             for p in task.get('params') or []:
                 params.setdefault(p['name'], p.get('default') or '')
             code, failed, err = await self.replay(task['macro'], params)
@@ -1154,7 +1340,8 @@ class Agent:
             return (f'the recorded task "{task.get("title")}" stopped at step {failed}: {err}\nIts steps:\n{macro_steps_text(m, failed, params)}\n'
                     'Look at the screen and do that step and the ones after it yourself.')
         if act == 'use_task':
-            params = {str(x.get('name', '')): str(x.get('value', '')) for x in dec.get('params') or [] if x.get('name')}
+            params, bad = clean_params(task, dec.get('params'))
+            if bad: return bad
             if re.search(r'web-search|deal|flight|price|site-check|page-watch', task.get('id', '')): self.looked_up = True
             code, out = run_task(task, params, io, self.work)
             if io.stopped(): return ('stopped', 'Stopped by you (the task was ended).')
@@ -1176,6 +1363,8 @@ class Agent:
         # Going round in circles (seen 2026-12-07: Online > Check for Updates > OK, three times over) isn't caught by
         # "the same step twice in a row". Count clicks per named control and window over the whole run.
         circle = ''
+        if act in ('click', 'double_click') and el and el.get('ctrl') == 'Hyperlink':
+            self.opened.add(re.sub(r'\s+', ' ', el['name'].strip().lower())[:80])
         if act in ('click', 'double_click', 'right_click') and el and not re.search(r'\w', el.get('name') or ''):
             # No name, no label: what it does is a guess (ElegooSlicer: unnamed icons opened windows nobody wanted).
             # With no picture of the screen the model can't even see it: refuse. With one, allow two guesses per window.
@@ -1314,6 +1503,53 @@ class Agent:
                'ideas idea price prices store stores walmart amazon target etsy ebay costs cost only just more less women womens men '
                'mens best great deal deals free shipping rated reviews review star stars'.split())
 
+    URL = re.compile(r'(?:https?://|www\.)[^\s|<>"\'\])]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|gov|edu)/[^\s|<>"\'\])]+', re.I)
+
+    @staticmethod
+    def link_key(u):
+        """A link reduced to host + path, so the same page compares equal with or without https://, www., a trailing
+        slash or tracking (?ref=...)."""
+        u = re.sub(r'^[a-z]+://', '', u.strip().rstrip('.,;:'), flags=re.I)
+        u = re.sub(r'^www\.', '', u, flags=re.I)
+        u = re.split(r'[?#]', u, 1)[0].rstrip('/')
+        host, _, path = u.partition('/')
+        return host.lower() + ('/' + path if path else '')
+
+    def unseen_links(self, text):
+        """Links in text that are not a page this run had open, nor in anything it read or the request. A link copied
+        wrong (a digit dropped) sends the person to the wrong page or none, so these are refused like unread prices."""
+        if not self.looked_up: return []
+        seen = {self.link_key(u) for u in self.urls}
+        seen |= {self.link_key(m.group(0)) for t in self.seen + [self.a.task] for m in self.URL.finditer(str(t))}
+        out = []
+        for m in self.URL.finditer(text or ''):
+            k = self.link_key(m.group(0))
+            if '/' not in k: continue                          # a bare site name, not a page
+            if k not in seen and m.group(0) not in out: out.append(m.group(0))
+        return out
+
+    def unseen_note(self, links, where):
+        self.io.emit('fail', f'refused: links it never had open ({", ".join(links[:3])})')
+        recent = '\n'.join('  ' + u for u in self.urls[-8:]) or '  (none yet)'
+        return (f'NOT accepted: this {where} has links that are not a page you had open: {", ".join(links[:5])}. '
+                f'Copy links exactly from the pages you opened. The page addresses you had open most recently:\n{recent}')
+
+    WANT = re.compile(r'\bup to (\d{1,3})\b|\b(?:check|open|look at|go through|compare|find|list)\s+(?:at least\s+)?(\d{1,3})\b', re.I)
+    EXHAUSTED = re.compile(r'no more|no other|only (?:found|saw|\d+|one|two|three|four|five|a few)|end of the (?:results|list)|'
+                           r'nothing else|there (?:are|were) only|that(?:\'s| is| was) all|all (?:of )?the (?:matching )?results', re.I)
+
+    def short_coverage(self, text):
+        """The request asks for up to N (listings, results, items) and this run opened far fewer, without saying there were
+        no more: it is quitting early (seen 2026-12-09: 1 Prius of "up to 15", after going round three listings). Turned
+        back at most twice."""
+        m = self.WANT.search(self.a.task or '')
+        if not m or self.short_refused >= 2 or self.EXHAUSTED.search(text or ''): return ''
+        want = int(m.group(1) or m.group(2))
+        got = len(self.opened)
+        if want < 3 or not self.looked_up or got >= want: return ''
+        self.short_refused += 1
+        return f'the request asks for up to {want}, and you opened {got} so far'
+
     def words(self, s):
         return {w for w in re.findall(r'[a-z][a-z0-9-]{2,}', s.lower()) if w not in self.STOP}
 
@@ -1331,6 +1567,11 @@ class Agent:
         if ONE_TIME.search(label):
             ans = io.ask('ask', f'This box wants a code or card details ("{el["name"][:50]}"). Please type it yourself, then answer "done".', ['done'])
             return 'the person typed it themselves' if ans is not None else ('gave_up', 'A code is needed and nobody answered.')
+        button = SSO_BUTTON.match(el.get('name', ''))
+        if button: return await self.sign_in_account(button.group(4), el)
+        saved = any(l['name'].lower() == name.strip().lower() for l in getattr(self, 'logins', None) or [])
+        if SSO_PROVIDER.match(name) and not saved and el.get('ctrl') not in ('Edit', 'ComboBox', 'Document'):
+            return await self.sign_in_account(name, el)
         if BROWSER_PM.match(name):
             return await self.sign_in_browser(el)
         login = next((l for l in getattr(self, 'logins', None) or [] if l['name'].lower() == name.strip().lower()), None)
@@ -1355,6 +1596,84 @@ class Agent:
         self.steps.append({'action': 'sign_in', 'name': login['name'], 'field': field, 'target': f'{el["ctrl"]} "{el["name"][:60]}"', 'enter': bool(dec.get('enter'))})
         await self.settle()
         return f'filled in the {field}.\n' + await self.look()
+
+    async def sign_in_account(self, provider, el):
+        """Sign in with an account the person already has: a "Sign in with Google" (Microsoft, Apple, GitHub, Facebook)
+        button on a web page, or "Sign in with your browser" in a program, which hands the sign-in to the web browser.
+        The person says yes first; the sign-in page that opens must belong to that provider (a look-alike page is
+        refused); the agent may then pick the account, and a permissions page (Allow, Continue) is asked again.
+        Passwords and codes never pass through here: the browser's password manager or the person fills them."""
+        io = self.io
+        prov = (provider or 'browser').strip().lower()
+        prov = 'browser' if prov in ('browser', 'web browser', 'browser handoff', 'account') else prov
+        try: site = await self.hcall('browser_site', 20)
+        except Exception as e: return f'NOT done: could not tell which window is in front ({e}).'
+        if site.get('browser'):
+            origin = site.get('host') or ''
+            if not site.get('secure'): return f'NOT done: this page ({origin or "address unreadable"}) is not a secure https page. Do not sign in here; ask_user.'
+        else:
+            origin = getattr(self, 'front_app', '') or site.get('app') or 'this program'
+        label = 'your web browser' if prov == 'browser' else f'your {prov.title()} account'
+        what = f'sign in to {origin} with {label} (clicks "{el["name"][:50]}")'
+        verdict, extra = self.approve(what, f'{origin} gets your name and email from {label}, and it signs you in',
+                                      f'account|{prov}|{origin}')
+        if verdict == 'no': io.emit('fail', f'Not done: {extra}'); return f'NOT signed in: {extra}. Do not try another way; ask_user or finish.'
+        if verdict == 'instead': return f'NOT done; the person says instead: {extra}'
+        if io.stopped(): return ('stopped', 'Stopped by you.')
+        io.emit('act', what, action='sign_in')
+        try: await self.hcall('click', 20, x=el['x'], y=el['y'])
+        except Exception as e: return f'NOT done: could not click "{el["name"][:40]}" ({e}).'
+        hosts = SSO_HOSTS.get(prov, set())
+        seen = ''
+        for _ in range(40):                                  # up to 20 s for the sign-in page to open
+            if io.stopped(): return ('stopped', 'Stopped by you.')
+            await asyncio.sleep(0.5)
+            try: now_site = await self.hcall('browser_site', 20)
+            except Exception: continue
+            if not now_site.get('browser') or not now_site.get('host'): continue
+            seen = now_site['host']
+            if seen in hosts or (prov == 'browser' and seen != origin): break   # else still on the page: it may redirect yet
+        self.steps.append({'action': 'sign_in', 'name': prov, 'site': origin, 'target': f'{el["ctrl"]} "{el["name"][:60]}"'})
+        if prov == 'browser':
+            if not seen:
+                return ('Clicked; no browser page came to the front. The program may be waiting for the browser: look, and if a '
+                        'browser window is open behind, switch_to it. If nothing opened, ask_user.\n' + await self.look())
+            if not now_site.get('secure'): self.account = None; return f'NOT continuing: the browser opened {seen}, which is not https. ask_user.'
+            hosts = {seen} | set().union(*SSO_HOSTS.values())
+        elif seen not in hosts:
+            if seen == origin or not seen:
+                return (f'Clicked; {prov.title()}\'s sign-in page did not come up (you may already be signed in, or it opened behind). '
+                        'Look at the screen to see which.\n' + await self.look())
+            self.account = None
+            io.emit('fail', f'refused: the sign-in page is {seen}, not {prov.title()}\'s')
+            return (f'NOT continuing: the page that opened is {seen}, which is not {prov.title()}\'s sign-in page '
+                    f'({", ".join(sorted(hosts))}). It could be a look-alike. Type nothing there; ask_user.')
+        self.account = {'provider': prov, 'origin': origin, 'hosts': hosts, 'until': time.time() + 600}
+        io.emit('ok', f'{seen} is open for signing in to {origin}')
+        await self.settle()
+        return (f'{seen} is open. If it lists accounts, click the person\'s account. If it asks for a password, use sign_in '
+                'with text "browser" (or a saved sign-in); never type one. Codes and "Verify it\'s you" prompts: ask_user. '
+                'Clicking Allow or Continue on a permissions page is shown to the person first.\n' + await self.look())
+
+    async def consent_gate(self, el):
+        """A click on Allow / Continue / Authorize on the provider's page during a sign-in this run started: the person
+        sees it first (a permissions page can give an app more than a sign-in). "Continue" and "Confirm" only count when
+        the page talks about access or permissions. '' = not a permissions click; True = the person said yes."""
+        acc = self.account
+        if time.time() > acc['until']: self.account = None; return ''
+        try: site = await self.hcall('browser_site', 20)
+        except Exception: return ''
+        host = site.get('host') or ''
+        if not site.get('browser') or host not in acc['hosts']: return ''
+        if re.match(r'\s*(continue|confirm)\b', el['name'], re.I) and not any(
+                ACCESS_ASK.search(e.get('name', '')) for e in getattr(self, 'els', None) or []): return ''
+        what = f'click "{el["name"][:40]}" on {host}: lets {acc["origin"]} use your {acc["provider"].title()} account as that page lists'
+        verdict, extra = self.approve(what, 'a permissions page can give an app or site access to your account, not just a sign-in',
+                                      f'consent|{acc["provider"]}|{acc["origin"]}')
+        if verdict == 'yes': return True
+        if verdict == 'instead': return f'NOT done; the person says instead: {extra}'
+        self.io.emit('fail', f'Not done: {extra}')
+        return f'NOT allowed: {extra}. Do not click it another way. Close the sign-in or ask_user.'
 
     async def sign_in_browser(self, el):
         """Sign in with the browser's own password manager (Google Password Manager in Chrome, Edge's in Edge). The
@@ -1411,6 +1730,7 @@ def describe(dec, el=None, task=None):
     if act == 'shell': return f'run: {short}'
     if act == 'python': return f'run a Python script ({len(text.splitlines())} lines)'
     if act == 'write_file': return f'write the file {dec.get("path")}'
+    if act == 'append_file': return f'add to the file {dec.get("path")}'
     if act == 'use_task':
         ps = ', '.join(f'{x.get("name")}={x.get("value")}' for x in dec.get('params') or [])
         return f'use the task "{(task or {}).get("title", dec.get("task"))}"' + (f' ({ps})' if ps else '')
@@ -1565,7 +1885,7 @@ async def run_agent(a):
     rq = os.path.join(run_dir, 'request.txt')
     if not os.path.exists(rq):
         with open(rq, 'w', encoding='utf-8') as f: f.write(a.task)          # the page lists runs by their request
-    io_ = IO(a.ui, run_dir)
+    io_ = IO(a.ui, run_dir, voice=a.voice)
     try:
         model = Model(a.ollama, a.model, a.ctx)
     except SystemExit as e:
@@ -1636,6 +1956,7 @@ def main():
     ap.add_argument('--task', default='')
     ap.add_argument('--task-file', default='', help='read the request from this file (the page uses this)')
     ap.add_argument('--ui', choices=['console', 'page'], default='console')
+    ap.add_argument('--voice', action='store_true', help='console: read questions and the answer aloud, and listen for answers (voice.ps1)')
     ap.add_argument('--run-dir', default='')
     ap.add_argument('--tasks', default='', help='ready-made tasks (JSON list written by the front door / figure-it-out.ps1)')
     ap.add_argument('--model', default='')

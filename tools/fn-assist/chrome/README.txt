@@ -1,4 +1,4 @@
-OCC Field Nation Assistant - Chrome extension (v0.5.0)
+OCC Field Nation Assistant - Chrome extension (v0.5.1)
 =====================================================
 Runs inside your own Chrome with the Field Nation login you already have. No second browser, no extra program,
 nothing listening on any network port. Talks only to app.fieldnation.com and api.telegram.org.
@@ -8,10 +8,11 @@ What it does
   Nation page makes when you open those lists - and judges each NEW work order by your rules:
     skip     past 22 driving miles, under $60/h effective (2 h minimum), clashes with assigned work (+-1 h),
              or pay it can't work out
-    request  the posting already covers $65/h for the hours plus your travel charge
-    counter  otherwise: blended $130 for the first 2 h then $65/h, plus a $55 dispatch fee (covers 25 round-trip miles,
-             then $1/mile), never asking less than the posting in any part. No trip ever pays
-             under $185 ($130 for the first 2 h + $55 dispatch)
+    request  the posting pays $65/h or more (2 h minimum): requested as posted, whether or not travel is paid
+    counter  only jobs under $65/h: blended, the job's hours (at least 2) at $65/h, then $65/h after (or the posted
+             extra rate if that is higher), plus a $55 dispatch fee (covers 25 round-trip miles, then $1/mile).
+             A counter never asks less than the posting, in total or per hour, and never under $185
+             ($130 for the first 2 h + $55 dispatch)
   Anything not skipped goes to your phone on Telegram with the job, drive time, the reason and a link.
 
   It also looks after the work you already have. For each assigned work order it reads the work order and its

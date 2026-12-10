@@ -18,58 +18,75 @@
           --head:'Orbitron', 'Bahnschrift', 'Segoe UI', system-ui, sans-serif; --r:14px }
   * { box-sizing:border-box }
   html,body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font:15px/1.5 var(--sans) }
-  body { background:radial-gradient(900px 500px at 8% -10%, rgba(0,240,255,.10), transparent 60%),
-                    radial-gradient(800px 500px at 100% 110%, rgba(255,43,214,.08), transparent 60%), var(--bg); background-attachment:fixed }
+  body { background:radial-gradient(900px 500px at 8% -10%, rgba(0,240,255,.08), transparent 60%),
+                    radial-gradient(800px 500px at 100% 110%, rgba(255,43,214,.06), transparent 60%), var(--bg); background-attachment:fixed }
   body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:50;
-                background:repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px) }
-  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.7rem 1.4rem;
-           background:rgba(5,6,11,.78); backdrop-filter:blur(14px); border-bottom:1px solid var(--line) }
-  .brand { display:flex; align-items:center; gap:.75rem } .brand svg { width:34px; height:34px }
-  h1 { margin:0; font:700 1.05rem var(--head); letter-spacing:.2em }
+                background:repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 3px) }
+  a { color:var(--cyan) }
+
+  /* ---- header: brand, three places to go, one status light ---- */
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:1.2rem; padding:.55rem 1.4rem;
+           background:rgba(5,6,11,.82); backdrop-filter:blur(14px); border-bottom:1px solid var(--line) }
+  .brand { display:flex; align-items:center; gap:.7rem } .brand .logo svg { width:30px; height:30px; display:block }
+  h1 { margin:0; font:700 .92rem var(--head); letter-spacing:.2em; white-space:nowrap }
   h1 b { background:linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip:text; background-clip:text; color:transparent }
-  .pill { color:var(--warn); border:1px solid var(--warn); border-radius:999px; padding:.05rem .55rem; font:600 .58rem var(--head); letter-spacing:.15em; margin-left:.6rem; vertical-align:.3em }
-  #status { color:var(--dim); font:.78rem/1.4 var(--mono); text-align:right }
-  #status .bad { color:var(--bad) } #status .ok { color:var(--ok) }
-  .hdrbtns { display:flex; gap:.35rem; justify-content:flex-end; margin-top:.2rem } .hdrbtns button { margin:0; padding:.22rem .7rem; font-size:.68rem }
-  main { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:1.2rem; padding:1.2rem 1.4rem; max-width:1320px; margin:0 auto }
-  @media (max-width:960px) { main { grid-template-columns:1fr } }
-  .card { background:var(--panel); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:var(--r); padding:1rem 1.15rem; margin-bottom:1.1rem;
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.35) }
-  .card h2 { margin:0 0 .6rem; font:600 .72rem var(--head); letter-spacing:.2em; color:var(--cyan); display:flex; align-items:center; gap:.5rem }
-  .card h2::before { content:''; width:6px; height:6px; border-radius:2px; background:var(--cyan); box-shadow:0 0 10px var(--cyan) }
+  .pill { color:var(--warn); border:1px solid var(--warn); border-radius:999px; padding:.05rem .5rem; font:600 .56rem var(--head); letter-spacing:.15em; margin-left:.5rem; vertical-align:.25em }
+  nav { display:flex; gap:.2rem; margin-left:auto }
+  nav a { position:relative; color:var(--dim); text-decoration:none; font:600 .7rem var(--head); letter-spacing:.14em; padding:.5rem .85rem; border-radius:9px }
+  nav a:hover { color:var(--text); background:rgba(255,255,255,.04) }
+  nav a.on { color:var(--text); background:rgba(0,240,255,.08); box-shadow:inset 0 -2px 0 var(--cyan) }
+  nav .count { position:absolute; top:-.15rem; right:-.25rem }
+  #status { display:flex; align-items:center; gap:.45rem; color:var(--dim); font:.76rem var(--mono); white-space:nowrap; cursor:pointer }
+  .light { width:.6rem; height:.6rem; border-radius:50%; background:var(--dim) }
+  .light.ok { background:var(--ok); box-shadow:0 0 10px var(--ok) } .light.bad { background:var(--bad); box-shadow:0 0 10px var(--bad) } .light.wait { background:var(--warn) }
+  @media (max-width:760px) { header { flex-wrap:wrap } #status span { display:none } h1 { font-size:.8rem } }
+
+  /* ---- bars under the header: setup (only when needed) and updates ---- */
+  .bar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.5rem 1.4rem; border-bottom:1px solid var(--line2); font-size:.9rem }
+  .bar .sp { flex:1 } .bar button { margin:0 }
+  #setupBar { background:rgba(255,204,51,.06) } #updBar { background:linear-gradient(90deg, rgba(0,240,255,.10), rgba(255,43,214,.08)) }
+
+  main { max-width:1240px; margin:0 auto; padding:1.2rem 1.4rem 3rem }
+  .view { display:none } .view.on { display:block }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:1.2rem } @media (max-width:960px) { .cols { grid-template-columns:1fr } }
+  .card { background:var(--panel); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:var(--r); padding:1rem 1.15rem; margin-bottom:1.1rem }
+  .card h2 { margin:0 0 .6rem; font:600 .7rem var(--head); letter-spacing:.2em; color:var(--cyan); display:flex; align-items:center; gap:.5rem }
   .card h2 .sp { flex:1 }
-  textarea, input[type=text], input[type=time], select { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line2); border-radius:10px; padding:.65rem .8rem; font:inherit }
+  h3 { margin:1.1rem 0 .4rem; font:600 .66rem var(--head); letter-spacing:.18em; color:var(--dim) }
+  textarea, input[type=text], input[type=time], select { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line2); border-radius:10px; padding:.6rem .8rem; font:inherit }
   textarea:focus, input:focus, select:focus { outline:none; border-color:var(--cyan); box-shadow:0 0 0 3px rgba(0,240,255,.15) }
   #text { min-height:4.2rem; resize:vertical; font-size:1.05rem }
-  button { font:600 .74rem var(--head); letter-spacing:.1em; padding:.55rem 1rem; border-radius:10px; border:1px solid var(--line2); background:rgba(255,255,255,.02); color:var(--text);
-           cursor:pointer; margin:.5rem .4rem 0 0; transition:border-color .15s, background .15s, box-shadow .15s }
+  button { font:600 .72rem var(--head); letter-spacing:.1em; padding:.55rem 1rem; border-radius:10px; border:1px solid var(--line2); background:rgba(255,255,255,.02); color:var(--text);
+           cursor:pointer; margin:.5rem .4rem 0 0; transition:border-color .15s, background .15s }
   button:hover { border-color:var(--cyan); background:rgba(0,240,255,.07) }
-  button.go { background:linear-gradient(135deg, var(--cyan), #3aa8ff); color:#00121a; border-color:transparent; box-shadow:0 0 20px rgba(0,240,255,.35) }
+  button:focus-visible, nav a:focus-visible, .tile:focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+  button.go { background:linear-gradient(135deg, var(--cyan), #3aa8ff); color:#00121a; border-color:transparent }
   button.alt { border-color:rgba(255,43,214,.5); color:#ff8be9 } button.alt:hover { background:rgba(255,43,214,.08); border-color:var(--mag) }
-  button.quiet { color:var(--dim) } button.small { padding:.28rem .6rem; font-size:.64rem; margin:.3rem .3rem 0 0 }
+  button.quiet { color:var(--dim) } button.small { padding:.28rem .6rem; font-size:.62rem; margin:.3rem .3rem 0 0 }
   button:disabled { opacity:.4; cursor:default }
   .hidden { display:none !important }
   .hint { color:var(--dim); font-size:.86rem } label { display:block; margin:.7rem 0 .25rem; color:var(--dim); font-size:.86rem }
+  label.on { color:var(--text); margin:.3rem 0 }
   code, pre { font-family:var(--mono) } code { color:#9ff7ff; background:rgba(0,240,255,.06); padding:0 .3rem; border-radius:4px }
   pre { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:.55rem .7rem; margin:.3rem 0; max-height:260px; overflow:auto; font-size:.78rem; white-space:pre-wrap; color:#b9bdd8 }
   .note { border:1px solid rgba(255,204,51,.25); border-left:3px solid var(--warn); border-radius:8px; padding:.5rem .75rem; margin:.6rem 0; background:rgba(255,204,51,.05) }
   .danger { border-color:rgba(255,77,109,.3); border-left-color:var(--bad); background:rgba(255,77,109,.07) }
   .good { border-color:rgba(56,255,156,.25); border-left-color:var(--ok); background:rgba(56,255,156,.05) }
-  .chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.5rem }
-  .chips button { margin:0; padding:.3rem .65rem; font:500 .8rem var(--sans); letter-spacing:0; color:var(--dim); border-radius:999px }
+  .chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.6rem }
+  .chips button { margin:0; padding:.28rem .65rem; font:500 .8rem var(--sans); letter-spacing:0; color:var(--dim); border-radius:999px }
   .chips button:hover { color:var(--text) }
-  .updbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.55rem 1.4rem; background:linear-gradient(90deg, rgba(0,240,255,.12), rgba(255,43,214,.10)); border-bottom:1px solid var(--line2); font-size:.92rem }
-  .updbar .sp { flex:1 }
   .qrrow { display:flex; gap:1rem; align-items:flex-start; margin:.5rem 0 .8rem } .qrrow small { display:block; margin:.2rem 0 }
   .qr { flex:0 0 auto; background:#fff; padding:6px; border-radius:10px; line-height:0 }
   .tgc { border:1px solid var(--line2); border-radius:12px; padding:.75rem .9rem; margin:.5rem 0; background:rgba(0,240,255,.03) }
   .spin { display:inline-block; width:.85em; height:.85em; border:2px solid var(--cyan); border-right-color:transparent; border-radius:50%; animation:r .8s linear infinite; vertical-align:-.1em; margin-right:.4rem }
   @keyframes r { to { transform:rotate(360deg) } }
-  details summary { cursor:pointer; color:var(--dim); font-size:.8rem }
+  @media (prefers-reduced-motion:reduce) { .spin, .recdot { animation:none } }
+  details summary { cursor:pointer; color:var(--dim); font-size:.82rem }
+  .row { display:flex; gap:.45rem; align-items:center; margin-top:.7rem } .row input { flex:1 } .row button { margin:0; white-space:nowrap }
 
   /* ---- the run ---- */
   #runHead { display:flex; gap:.7rem; align-items:baseline } #runHead .req { flex:1; font-size:1.02rem }
-  .badge { display:inline-block; padding:.12rem .55rem; border-radius:999px; font:600 .6rem var(--head); letter-spacing:.12em; border:1px solid; white-space:nowrap }
+  .badge { display:inline-block; padding:.1rem .5rem; border-radius:999px; font:600 .58rem var(--head); letter-spacing:.12em; border:1px solid; white-space:nowrap }
   .b-run { color:var(--cyan); border-color:var(--cyan) } .b-wait { color:var(--warn); border-color:var(--warn) }
   .b-done { color:var(--ok); border-color:var(--ok) } .b-bad { color:var(--bad); border-color:var(--bad) } .b-dim { color:var(--dim); border-color:var(--dim) }
   #log { font:.84rem/1.45 var(--mono); max-height:62vh; overflow:auto; margin-top:.6rem; padding-right:.3rem }
@@ -84,14 +101,12 @@
   .k-gave_up .k, .k-gave_up .x, .k-stopped .k, .k-stopped .x { color:var(--warn) }
   .shot { max-width:100%; border:1px solid var(--line2); border-radius:6px; margin-top:.3rem }
   #answer { white-space:pre-wrap; font-size:1rem }
-  #interact .card { border-color:rgba(255,204,51,.45); box-shadow:0 0 30px rgba(255,204,51,.08); margin:.8rem 0 0 }
-  #interact h2 { color:var(--warn) } #interact h2::before { background:var(--warn); box-shadow:0 0 10px var(--warn) }
+  #interact .card { border-color:rgba(255,204,51,.45); margin:.8rem 0 0 }
+  #interact h2 { color:var(--warn) }
   #interact .q { font-size:1.02rem; margin:.2rem 0 .4rem } #interact .why { color:var(--dim); font-size:.86rem }
-  .row { display:flex; gap:.45rem; align-items:center; margin-top:.7rem } .row input { flex:1 } .row button { margin:0; white-space:nowrap }
 
   /* ---- recording ---- */
-  #recCard { border-color:rgba(255,43,214,.45); box-shadow:0 0 30px rgba(255,43,214,.08) }
-  #recCard h2 { color:var(--mag) } #recCard h2::before { background:var(--mag); box-shadow:0 0 10px var(--mag) }
+  #recCard { border-color:rgba(255,43,214,.45) } #recCard h2 { color:var(--mag) }
   .recdot { display:inline-block; width:.7rem; height:.7rem; border-radius:50%; background:var(--bad); box-shadow:0 0 12px var(--bad); animation:blink 1s steps(2) infinite; margin-right:.4rem }
   @keyframes blink { 50% { opacity:.25 } }
   .step { display:grid; grid-template-columns:1.6rem 2.2rem minmax(0,1fr); gap:.5rem; align-items:start; padding:.35rem 0; border-bottom:1px solid rgba(130,150,255,.06); font:.84rem/1.4 var(--mono) }
@@ -99,74 +114,130 @@
   .step .par { display:flex; gap:.4rem; margin-top:.3rem } .step .par input { padding:.3rem .5rem; font:.8rem var(--sans) }
   .step.off { opacity:.4 }
 
-  /* ---- side ---- */
+  /* ---- lists ---- */
   .item { padding:.5rem 0; border-bottom:1px solid var(--line); font-size:.9rem } .item:last-child { border-bottom:0 }
-  .item b { font-weight:600 } .item small { display:block; color:var(--dim) }
+  .item b { font-weight:600; color:var(--text) } .item small { display:block; color:var(--dim) }
   .runlink { display:block; width:100%; text-align:left; margin:0; padding:.45rem .55rem; border:0; border-radius:8px; font:400 .86rem var(--sans); letter-spacing:0; background:none }
-  .runlink:hover { background:rgba(0,240,255,.06) } .runlink .badge { float:right; margin-left:.4rem }
-  .runlink.on { background:rgba(0,240,255,.09) }
+  .runlink:hover { background:rgba(0,240,255,.06) } .runlink .badge { float:right; margin-left:.4rem } .runlink.on { background:rgba(0,240,255,.09) }
   .dot { display:inline-block; width:.55rem; height:.55rem; border-radius:50%; margin-right:.4rem; background:var(--dim) }
   .dot.on { background:var(--ok); box-shadow:0 0 10px var(--ok) } .dot.dry { background:var(--warn) }
-  .count { display:inline-block; min-width:1.3rem; text-align:center; border-radius:999px; background:var(--mag); color:#14000f; font:700 .68rem/1.25rem var(--sans); padding:0 .35rem }
+  .count { display:inline-block; min-width:1.2rem; text-align:center; border-radius:999px; background:var(--mag); color:#14000f; font:700 .64rem/1.15rem var(--sans); padding:0 .3rem }
   .days label { display:inline-block; margin:.35rem .6rem 0 0; color:var(--text) }
 
-  /* ---- setup ---- */
-  #setup { position:fixed; inset:0; z-index:20; display:flex; align-items:flex-start; justify-content:center; padding:4vh 1rem; background:rgba(3,4,9,.75); backdrop-filter:blur(8px); overflow:auto }
-  .sbox { width:min(760px,100%); background:rgba(12,14,27,.95); border:1px solid var(--line2); border-radius:18px; padding:1.4rem 1.6rem; box-shadow:0 30px 80px rgba(0,0,0,.6) }
-  .sbox h2 { margin:0 0 .2rem; font:700 1.15rem var(--head); letter-spacing:.1em }
-  .chk { display:flex; gap:.8rem; align-items:flex-start; padding:.7rem .85rem; border:1px solid var(--line); border-radius:12px; margin:.5rem 0; background:rgba(255,255,255,.015) }
-  .chk .ic { flex:0 0 1.8rem; height:1.8rem; border-radius:9px; display:grid; place-items:center; font-weight:700; border:1px solid var(--line2); color:var(--dim) }
+  /* ---- modules: a grid of tiles, one open below ---- */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(152px, 1fr)); gap:.7rem; margin-bottom:1.1rem }
+  .tile { display:flex; gap:.7rem; align-items:flex-start; text-align:left; margin:0; padding:.8rem .9rem; border-radius:12px; background:var(--panel);
+          border:1px solid var(--line); font:400 .86rem var(--sans); letter-spacing:0; color:var(--text) }
+  .tile svg { flex:0 0 22px; width:22px; height:22px; stroke:var(--cyan); fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; margin-top:.1rem }
+  .tile b { display:block; font-weight:600 } .tile small { display:block; color:var(--dim); margin-top:.1rem }
+  .tile.on { border-color:var(--cyan); background:rgba(0,240,255,.07) } .tile.on svg { stroke:var(--mag) }
+  .tile .st-ok { color:var(--ok) } .tile .st-warn { color:var(--warn) }
+  .mod { display:none } .mod.on { display:block }
+
+  /* ---- settings: the checklist ---- */
+  .chk { display:flex; gap:.8rem; align-items:flex-start; padding:.65rem .8rem; border:1px solid var(--line); border-radius:12px; margin:.45rem 0; background:rgba(255,255,255,.015) }
+  .chk .ic { flex:0 0 1.7rem; height:1.7rem; border-radius:9px; display:grid; place-items:center; font-weight:700; border:1px solid var(--line2); color:var(--dim) }
   .chk.ok .ic { color:#00140a; background:var(--ok); border-color:var(--ok) } .chk.no .ic { color:var(--warn); border-color:rgba(255,204,51,.5) }
   .chk .tx { flex:1; min-width:0 } .chk b { font-weight:600 } .chk small { display:block; color:var(--dim) }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:1.1rem } @media (max-width:860px) { .grid2 { grid-template-columns:1fr } }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="logo"></span><h1>OPEN <b>CRUISE</b> CONTROL<span id="managed" class="pill hidden"></span><span id="awayPill" class="pill hidden" style="color:var(--mag);border-color:var(--mag)">AWAY</span></h1></div>
-  <div><div id="status">connecting…</div>
-    <div class="hdrbtns"><button class="quiet" id="setupBtn">Setup</button><button class="quiet" id="quitBtn">Quit</button></div></div>
+  <nav aria-label="Sections">
+    <a href="#do" data-view="do">DO</a>
+    <a href="#modules" data-view="modules">MODULES <span id="modCount" class="count hidden"></span></a>
+    <a href="#settings" data-view="settings">SETTINGS</a>
+  </nav>
+  <div id="status" title="Settings"><span class="light"></span><span>connecting…</span></div>
 </header>
 
-<div id="updBar" class="updbar hidden"></div>
-
-<div id="setup" class="hidden"><div class="sbox" id="sBody"></div></div>
+<div id="setupBar" class="bar hidden"></div>
+<div id="updBar" class="bar hidden"></div>
 
 <main>
-<section>
-  <div class="card" id="askCard">
-    <h2>WHAT DO YOU WANT DONE?</h2>
-    <textarea id="text" placeholder="Say it in your own words, e.g. find what's using the most space on C:"></textarea>
-    <div class="row" style="margin-top:.5rem"><span class="hint" id="askHint" style="flex:1">Ctrl+Enter to start. Every step shows below; anything that can't be undone waits for your OK.</span>
-      <button class="alt hidden" id="recBtn" title="Show it once: it watches what you do and turns it into a task">&#9679; Record a task</button><button class="alt hidden" id="adminBtn" title="Admin mode: does this one task as administrator, after Windows' own prompt. For installers, updaters and other programs that run as administrator.">As administrator</button><button class="go" id="goBtn">Go</button></div>
-    <div id="askMsg"></div>
-    <div class="chips" id="chips"></div>
+<!-- ======================= DO ======================= -->
+<section class="view" id="v-do"><div class="cols">
+  <div>
+    <div class="card" id="askCard">
+      <h2>WHAT DO YOU WANT DONE?</h2>
+      <textarea id="text" placeholder="Say it in your own words, e.g. find what's using the most space on C:"></textarea>
+      <div class="row" style="margin-top:.5rem"><span class="hint" id="askHint" style="flex:1">Ctrl+Enter to start. Every step shows below; anything that can't be undone waits for your OK.</span>
+        <button class="alt hidden" id="recBtn" title="Show it once: it watches what you do and turns it into a task">&#9679; Record</button><button class="quiet hidden" id="adminBtn" title="Does this one task as administrator, after Windows' own prompt. For installers, updaters and other programs that run as administrator.">As admin</button><button class="go" id="goBtn">Go</button></div>
+      <div id="askMsg"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="card hidden" id="recCard"><h2 id="recTitle">RECORDING</h2><div id="recBody"></div></div>
+    <div class="card hidden" id="runCard">
+      <div id="runHead"><span class="req" id="runReq"></span><span class="badge" id="runBadge"></span></div>
+      <div id="log"></div>
+      <div id="interact"></div>
+      <div id="crash"></div>
+      <div id="endBox"></div>
+      <div class="row" id="ctlRow">
+        <input type="text" id="say" placeholder="Tell it something while it works (a correction, a detail it needs)…">
+        <button class="quiet" id="sayBtn">Send</button><button class="alt" id="stopBtn">Stop</button>
+      </div>
+    </div>
   </div>
+  <aside>
+    <div class="card"><h2>RECENT<span class="sp"></span><button class="quiet small" id="newBtn">New</button></h2><div id="runs" class="hint">none yet</div></div>
+  </aside>
+</div></section>
 
-  <div class="card hidden" id="recCard"><h2 id="recTitle">RECORDING</h2><div id="recBody"></div></div>
+<!-- ======================= MODULES ======================= -->
+<section class="view" id="v-modules">
+  <div class="tiles" id="tiles"></div>
+  <p class="hint" id="modHint">Each module is one part of Open Cruise Control. Pick one to open it; the tiles show how each one stands.</p>
 
-  <div class="card hidden" id="runCard">
-    <div id="runHead"><span class="req" id="runReq"></span><span class="badge" id="runBadge"></span></div>
-    <div id="log"></div>
-    <div id="interact"></div>
-    <div id="crash"></div>
-    <div id="endBox"></div>
-    <div class="row" id="ctlRow">
-      <input type="text" id="say" placeholder="Tell it something while it works (a correction, a detail it needs)…">
-      <button class="quiet" id="sayBtn">Send</button><button class="alt" id="stopBtn">Stop</button>
+  <div class="mod card" data-mod="tasks"><h2>TASKS</h2>
+    <p class="hint" style="margin-top:0">Saved tasks are ones you recorded or saved after a run worked. Ready-made tasks are built in; the agent picks them when they fit.</p>
+    <h3>SAVED</h3><div id="saved" class="hint">Nothing saved yet. Record a task, or press "Save as a task" after a run works.</div><div id="taskForm"></div>
+    <details style="margin-top:.8rem"><summary>Ready-made tasks (<span id="builtinN">0</span>)</summary><div id="builtin"></div></details></div>
+
+  <div class="mod card" data-mod="schedules"><h2>SCHEDULES</h2>
+    <p class="hint" style="margin-top:0">Tasks that run on their own at set times while you're signed in. Add one from a task's Schedule button (Tasks).</p>
+    <div id="scheds" class="hint">none</div><div id="schedForm"></div></div>
+
+  <div class="mod card" data-mod="away"><h2>AWAY MODE</h2>
+    <p class="hint" style="margin-top:0">While you're away it watches what you allow, and asks you on your phone before acting.</p>
+    <div id="away">…</div></div>
+
+  <div class="mod card" data-mod="messages"><h2>MESSAGES <span id="inboxCount" class="count hidden"></span></h2>
+    <p class="hint" style="margin-top:0">Trusted senders can start trained tasks by email or Teams. Anything it would run waits here for your OK.</p>
+    <div id="inbox"></div><h3>WATCHER</h3><div id="watch"></div></div>
+
+  <div class="mod card" data-mod="phone"><h2>PHONE NOTICES</h2><div id="phone"><span class="spin"></span>Checking…</div></div>
+
+  <div class="mod card" data-mod="voice"><h2>VOICE</h2><div id="voice"><span class="spin"></span>Checking what this PC has…</div></div>
+
+  <div class="mod card" data-mod="addons"><h2>ADD-ONS</h2>
+    <p class="hint" style="margin-top:0">Optional extras. Each button opens a window you can watch; none needs an administrator.</p>
+    <div id="addons"><span class="spin"></span>Checking…</div><div id="addMsg"></div></div>
+</section>
+
+<!-- ======================= SETTINGS ======================= -->
+<section class="view" id="v-settings">
+  <div class="grid2">
+    <div>
+      <div class="card"><h2>THIS COMPUTER<span class="sp"></span><button class="quiet small" id="sRecheck">Check again</button></h2><div id="sBody"><span class="spin"></span>Checking…</div><div id="sMsgBox"></div></div>
+    </div>
+    <div>
+      <div class="card"><h2>HOW CAREFUL</h2>
+        <label style="margin-top:0">Ask me before</label><select id="apMode">
+          <option value="cant_undo">Steps that can't be undone (recommended)</option>
+          <option value="changes">Anything that changes something</option>
+          <option value="never">Nothing: full control (your risk)</option></select>
+        <p class="hint" style="margin:.35rem 0 0">Can't be undone: deleting, sending, installing, running as administrator, security changes. Every step is logged either way.</p>
+        <label>Model for the agent (blank = best installed)</label><input type="text" id="apModel" placeholder="e.g. qwen3-vl:8b">
+        <button class="small" id="apSave">Save</button><div id="apMsg"></div></div>
+      <div class="card"><h2>UPDATES</h2><div id="sUpd" class="hint"><span class="spin"></span>Checking...</div></div>
+      <div class="card"><h2>OPEN CRUISE CONTROL</h2><p class="hint" style="margin-top:0">Closing it stops this page and the agent. The tray icon can open it again.</p><button class="quiet" id="quitBtn">Quit</button></div>
     </div>
   </div>
 </section>
-
-<aside>
-  <div class="card"><h2>RECENT<span class="sp"></span><button class="quiet small" id="newBtn">New</button></h2><div id="runs" class="hint">none yet</div></div>
-  <div class="card"><h2>SAVED TASKS</h2><div id="saved" class="hint">Nothing saved yet. Record a task, or press "Save as a task" after a run works.</div><div id="taskForm"></div>
-    <details style="margin-top:.5rem"><summary>Ready-made tasks it can use (<span id="builtinN">0</span>)</summary><div id="builtin"></div></details></div>
-  <div class="card"><h2>AWAY MODE</h2><div id="away">…</div></div>
-  <div class="card"><h2>MESSAGES <span id="inboxCount" class="count hidden"></span></h2><div id="inbox"></div><div id="watch" style="margin-top:.5rem"></div></div>
-  <div class="card"><h2>SCHEDULED</h2><div id="scheds" class="hint">none</div><div id="schedForm"></div></div>
-</aside>
 </main>
-
 <script>/*__QR_JS__*/</script>
 <script>
 const TOKEN = '__TOKEN__';
@@ -268,18 +339,17 @@ async function status() {
     show('adminBtn', !!(ST.agent && ST.agent.admin));
     if (ST.managed) { $('managed').textContent = 'MANAGED'; $('managed').title = ST.policyMessage || ''; show('managed'); }
     const a = ST.agent || {};
-    $('status').innerHTML = [
-      ST.ollama ? `<span class="ok">●</span> ${esc(a.model || ST.model || 'no model')}` : '<span class="bad">● model engine not running</span>',
-      a.screen ? 'sees and uses the screen' : 'screen control: Windows only',
-      { cant_undo: 'asks before can\'t-undo steps', changes: 'asks before any change', never: '<span class="bad">never asks</span>' }[a.approve] || '',
-      `${ST.ramGB} GB RAM${ST.vramGB ? ' · ' + ST.vramGB + ' GB GPU' : ''}`].filter(Boolean).join(' · ');
+    const care = { cant_undo: 'asks before can\'t-undo steps', changes: 'asks before any change', never: 'never asks' }[a.approve] || '';
+    $('status').innerHTML = ST.ollama ? `<span class="light ${a.approve === 'never' ? 'wait' : 'ok'}"></span><span>${esc(a.model || ST.model || 'no model')}</span>`
+                                      : '<span class="light bad"></span><span>model engine off</span>';
+    $('status').title = [ST.ollama ? 'Model engine running' : 'Model engine not running', a.screen ? 'sees and uses the screen' : 'screen control: Windows only', care,
+                         `${ST.ramGB} GB RAM${ST.vramGB ? ', ' + ST.vramGB + ' GB GPU' : ''}`, 'Click for Settings'].filter(Boolean).join('\n');
     return ST;
-  } catch { $('status').innerHTML = '<span class="bad">not responding: start it again from its icon</span>'; }
+  } catch { $('status').innerHTML = '<span class="light bad"></span><span>not responding: start it again from its icon</span>'; }
 }
 
 // ---- asking ----
-const CHIPS = ['How much free space is on each drive?', 'Find the 20 biggest files on C:', 'What starts automatically with Windows?',
-  'Which programs are listening on the network on this PC?', 'Check this PC for security problems', 'Is portal.example.com up, and when does its certificate expire?'];
+const CHIPS = ['How much free space is on each drive?', 'Find the 20 biggest files on C:', 'What starts automatically with Windows?', 'Check this PC for security problems'];
 $('chips').innerHTML = CHIPS.map((c, i) => `<button data-chip="${i}">${esc(c)}</button>`).join('');
 document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { $('text').value = CHIPS[+b.dataset.chip]; $('text').focus(); });
 let pendingLearned = '';
@@ -289,7 +359,7 @@ async function go(after) {
   $('askMsg').innerHTML = ''; $('goBtn').disabled = true;
   const r = await api('/api/agent/start', { text, learned: pendingLearned, after: after || '' });
   $('goBtn').disabled = false; pendingLearned = '';
-  if (!r.ok) { $('askMsg').innerHTML = `<div class="note danger">${esc(r.message)}${/model engine|Python/.test(r.message) ? ' <button class="small" onclick="openSetup()">Open setup</button>' : ''}</div>`; return; }
+  if (!r.ok) { $('askMsg').innerHTML = `<div class="note danger">${esc(r.message)}${/model engine|Python/.test(r.message) ? ' <a href="#settings">Open Settings</a>' : ''}</div>`; return; }
   $('text').value = '';
   openRun(r.run); loadRuns();
 }
@@ -440,6 +510,7 @@ $('newBtn').onclick = () => { if (RUN && RUN.timer) clearTimeout(RUN.timer); RUN
 const OUT = { running: ['RUNNING', 'b-run'], done: ['DONE', 'b-done'], stopped: ['STOPPED', 'b-dim'], interrupted: ['INTERRUPTED', 'b-dim'], gave_up: ['NOT FINISHED', 'b-bad'], failed: ['FAILED', 'b-bad'], crashed: ['CRASHED', 'b-bad'], unknown: ['?', 'b-dim'] };
 async function loadRuns() {
   const rs = await api('/api/agent/runs');
+  show('chips', !Array.isArray(rs) || !rs.length);       // examples only until there are runs of your own
   if (!Array.isArray(rs) || !rs.length) { $('runs').textContent = 'none yet'; return; }
   $('runs').innerHTML = rs.map(r => { const [l, c] = OUT[r.outcome] || OUT.unknown;
     return `<button class="runlink ${RUN && RUN.id === r.id ? 'on' : ''}" data-run="${esc(r.id)}"><span class="badge ${c}">${l}</span>${esc(r.request.slice(0, 70))}<small class="hint" style="display:block">${esc(r.when.slice(9, 11) + ':' + r.when.slice(11, 13))} ${esc(r.when.slice(4, 6) + '/' + r.when.slice(6, 8))}</small></button>`; }).join('');
@@ -459,6 +530,7 @@ async function loadTasks() {
       <button class="small" ${t.macro ? 'data-mrun' : 'data-lrun'}="${esc(t.id)}">Run</button>${t.trust === 'auto' ? `<button class="small quiet" data-sched="${esc(t.id)}">Schedule</button>` : ''}</div>`; }).join('')
     : 'Nothing saved yet. Record a task, or press "Save as a task" after a run works.';
   $('builtinN').textContent = builtin.length;
+  tile('tasks', `${learned.length} saved · ${builtin.length} ready-made`);
   $('builtin').innerHTML = builtin.map(t => `<div class="item"><b>${esc(t.title)}</b><small>${esc(t.blurb || (t.description || '').split('. ')[0])}</small>
       <button class="small quiet" data-buse="${esc(t.id)}">Ask for it</button>${t.risk === 'read' ? `<button class="small quiet" data-sched="${esc(t.id)}">Schedule</button>` : ''}</div>`).join('');
   document.querySelectorAll('[data-lrun]').forEach(b => b.onclick = () => {
@@ -562,6 +634,7 @@ function endRec() { if (REC && REC.timer) clearTimeout(REC.timer); REC = null; s
 
 async function loadScheds() {
   const s = await api('/api/schedules');
+  tile('schedules', Array.isArray(s) && s.length ? `${s.length} scheduled${s.some(x => x.broken) ? ' · 1 needs a look' : ''}` : 'None', Array.isArray(s) && s.some(x => x.broken) ? 'st-warn' : '');
   $('scheds').innerHTML = Array.isArray(s) && s.length ? s.map(x => `<div class="item"><b>${esc(x.name)}</b>
       <small style="color:${x.broken ? 'var(--warn)' : 'var(--dim)'}">${x.broken ? 'Points at an old location: remove it and schedule it again' : esc(x.journey) + (x.next ? ' · next ' + esc(x.next) : '')}</small>
       <button class="small quiet" data-unsched="${esc(x.name)}">Remove</button></div>`).join('') : 'none';
@@ -583,82 +656,155 @@ function openSchedule(t) {
   };
 }
 
-// ---- setup: one checklist, worked out fresh each time ----
+// ---- where you are: Do, Modules (one open at a time) or Settings. The address keeps it (#modules/away) ----
+const ICON = {   // simple line icons, 24x24
+  tasks: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  schedules: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  away: '<path d="M5 20a7 7 0 0 1 14 0"/><circle cx="12" cy="8" r="3.5"/><path d="M18 4l2-2M20 7h2"/>',
+  messages: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  addons: '<path d="M12 3v18M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="3"/>' };
+const MODS = [['tasks', 'Tasks'], ['schedules', 'Schedules'], ['away', 'Away mode'], ['messages', 'Messages'], ['phone', 'Phone notices'], ['voice', 'Voice'], ['addons', 'Add-ons']];
+const TILE = {};   // module -> [summary, state class]
+let MOD = '';
+function drawTiles() {
+  $('tiles').innerHTML = MODS.map(([id, t]) => { const [txt, cls] = TILE[id] || ['', ''];
+    return `<button class="tile ${MOD === id ? 'on' : ''}" data-tile="${id}" aria-pressed="${MOD === id}"><svg viewBox="0 0 24 24">${ICON[id]}</svg><span><b>${t}</b><small class="${cls}">${esc(txt) || '&nbsp;'}</small></span></button>`; }).join('');
+  document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => { location.hash = MOD === b.dataset.tile ? '#modules' : '#modules/' + b.dataset.tile; });
+}
+function tile(id, txt, cls = '') { TILE[id] = [txt, cls]; if (VIEW === 'modules') drawTiles(); }
+let VIEW = '';
+function route() {
+  const [v, m] = (location.hash.slice(1) || 'do').split('/');
+  VIEW = ['do', 'modules', 'settings'].includes(v) ? v : 'do';
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + VIEW));
+  document.querySelectorAll('nav a').forEach(x => x.classList.toggle('on', x.dataset.view === VIEW));
+  if (VIEW === 'modules') {
+    MOD = MODS.some(x => x[0] === m) ? m : '';
+    document.querySelectorAll('.mod').forEach(x => x.classList.toggle('on', x.dataset.mod === MOD));
+    show('modHint', !MOD);
+    drawTiles();
+    if (MOD === 'phone') loadPhone(); if (MOD === 'voice') loadVoice(); if (MOD === 'addons') loadAddons();
+    if (MOD) setTimeout(() => document.querySelector(`.mod[data-mod="${MOD}"]`).scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
+  }
+  if (VIEW === 'settings') openSetup();
+  if (VIEW === 'do' && !(RUN && RUN.alive)) $('text').focus({ preventScroll: true });
+}
+window.addEventListener('hashchange', route);
+$('status').onclick = () => { location.hash = '#settings'; };
+
+// ---- settings: what this computer has, one click for anything missing ----
 const chk = (ok, title, detail, extra = '') => `<div class="chk ${ok ? 'ok' : 'no'}"><div class="ic">${ok ? '&#10003;' : '!'}</div><div class="tx"><b>${esc(title)}</b><small>${detail}</small>${extra}</div></div>`;
+const runSetup = async (id, out) => { const r = await api('/api/setup/run', { id }); $(out).innerHTML = note(r); };
+let SETUP = null;
 async function openSetup() {
-  show('setup'); $('sBody').innerHTML = '<p><span class="spin"></span>Checking this computer…</p>';
+  $('sBody').innerHTML = '<p><span class="spin"></span>Checking this computer…</p>';
   const [W, S] = await Promise.all([api('/api/setup'), status()]);
-  const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {}, nt = W.steps.find(s => s.id === 'notify') || {};
-  const scr = W.addons.find(x => x.id === 'agent');
-  const others = W.addons.filter(x => x.id !== 'agent');
-  const inst = W.installing;            // the installer is still downloading: Telegram now, the rest when it's done
-  const wait = (t) => `<div class="chk"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>The installer is setting this up.</small></div></div>`;
-  const phone = chk(nt.ok, inst ? 'Notices on your phone: connect them now, while it downloads' : 'Notices on your phone (optional)', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>
-      <details><summary class="hint">Email or another service instead</summary><div class="row"><input type="text" id="nUrl" placeholder="mailto://user:app-password@gmail.com  or  tgram://<bot token>/<chat id>"><button class="small" id="nSave">Save + test</button></div></details>`);
-  $('sBody').innerHTML = `<h2>SETUP</h2>${inst ? `<div class="note" id="sInst"><span class="spin"></span>${instLine(inst)}</div>` : ''}<p class="hint">What this computer has, and one click for anything missing. Each button opens a window you can watch; nothing needs an administrator.</p>
-    ${inst ? phone : ''}
+  SETUP = W; setupBar(W, S);
+  const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {};
+  const scr = W.addons.find(x => x.id === 'agent'), inst = W.installing;
+  const wait = t => `<div class="chk"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>The installer is setting this up.</small></div></div>`;
+  $('sBody').innerHTML = `${inst ? `<div class="note" id="sInst"><span class="spin"></span>${instLine(inst)}</div>` : ''}
     ${inst ? wait('Model engine and models') : chk(sys.ollama, 'Model engine (Ollama)', sys.ollama ? 'Running, on this computer only.' : 'Not running.', sys.ollama ? '' : '<button class="go small" data-run="model">Start it</button>')}
-    ${inst ? '' : chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>. ${/vl/.test(a.model) ? 'It can see the screen.' : 'For screen work, the add-on below adds one that can see the screen.'}` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
+    ${inst ? '' : chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>.` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
     ${inst ? wait('Python engine') : chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
     ${scr && !inst ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
-    ${inst ? '' : phone}
     ${chk(W.shortcut.ok, 'Desktop icon', esc(W.shortcut.detail), W.shortcut.can && !W.shortcut.ok ? '<button class="small" id="scBtn">Add it</button>' : '')}
-    <h2 style="font-size:.8rem;margin-top:1.1rem">UPDATES</h2>
-    <div id="sUpd" class="hint"><span class="spin"></span>Checking...</div>
-    <h2 style="font-size:.8rem;margin-top:1.1rem">HOW CAREFUL</h2>
-    <label>Ask me before</label><select id="apMode">
-      <option value="cant_undo">steps that can't be undone (delete, send, install, admin, security) - recommended</option>
-      <option value="changes">anything that changes something</option>
-      <option value="never">nothing: full control, every step still logged (your risk)</option></select>
-    <label>Model for the agent (blank = best installed)</label><input type="text" id="apModel" placeholder="e.g. qwen3-vl:8b">
-    <button class="small" id="apSave">Save</button>
-    <details style="margin-top:1rem" ${inst ? 'class="hidden"' : ''}><summary>Other add-ons (${others.length})</summary>${others.map(x => chk(x.ok, x.title, esc(x.detail) + (x.ok ? '' : ' · ' + esc(x.size)), x.ok ? '' : `<button class="small" data-run="${esc(x.id)}">Add it</button>`)).join('')}</details>
-    <div id="sMsgBox"></div>
-    <button class="quiet" id="sRecheck">Check again</button><button class="go" id="sClose">Close</button>`;
+    <p class="hint">${esc(sys.ramGB)} GB memory${sys.vramGB ? ` · ${esc(sys.vramGB)} GB graphics memory` : ''}. Optional extras are under <a href="#modules/addons">Modules › Add-ons</a>.</p>`;
   $('apMode').value = a.approve || 'cant_undo';
-  const msg = r => $('sMsgBox').innerHTML = `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
-  document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = async () => msg(await api('/api/setup/run', { id: b.dataset.run })));
-  $('nSave').onclick = async () => { msg(await api('/api/notify/set', { url: $('nUrl').value.trim() })); };
-  $('tgBtn').onclick = () => { $('tgBtn').classList.add('hidden'); tgConnect($('tgBox'), false, openSetup); };
-  const drawUpd = u => {
-    if (!u || u.disabled) { $('sUpd').innerHTML = esc((u && u.message) || 'Updates are not available.'); return; }
-    $('sUpd').innerHTML = `Version <b>${esc(u.local || '?')}</b>. ${u.newer ? `<span style="color:var(--cyan)">Version ${esc(u.remote)} is available.</span> <button class="small go" id="sUpdGo">Update now</button>`
-        : (u.checking ? '<span class="spin"></span>Checking for a newer one...' : (u.message ? esc(u.message) : 'Up to date.'))} <button class="small quiet" id="sUpdChk">Check now</button>
-      <label style="color:var(--text);margin-top:.35rem"><input type="checkbox" id="sUpdAuto" ${u.auto ? 'checked' : ''}> Update by itself when a new version is out (you get 15 seconds to say "Not now"; never while a task runs)</label>`;
-    if ($('sUpdGo')) $('sUpdGo').onclick = () => { updSkip = false; checkUpdate(); show('setup', false); };
-    $('sUpdChk').onclick = async () => { $('sUpd').innerHTML = '<span class="spin"></span>Checking...'; await api('/api/update/status', { force: true }); setTimeout(async () => drawUpd(await api('/api/update/status')), 6000); };
-    $('sUpdAuto').onchange = async e => msg(await api('/api/update/settings', { auto: e.target.checked }));
-  };
+  document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = () => runSetup(b.dataset.run, 'sMsgBox'));
+  if ($('scBtn')) $('scBtn').onclick = async () => { $('sMsgBox').innerHTML = note(await api('/api/shortcut', {})); };
   if (inst) $('sUpd').textContent = 'Checked once the installer has finished.'; else api('/api/update/status').then(drawUpd);
-  if ($('scBtn')) $('scBtn').onclick = async () => { msg(await api('/api/shortcut', {})); };
-  $('apSave').onclick = async () => { msg(await api('/api/agent/settings', { approve: $('apMode').value, model: $('apModel').value.trim() })); status(); };
-  $('sRecheck').onclick = openSetup;
-  $('sClose').onclick = async () => { clearTimeout(instTimer); show('setup', false); if (!inst) await api('/api/onboarding/done', {}); status(); };
   clearTimeout(instTimer);
   if (inst) instTimer = setTimeout(watchInstall, 3000);
 }
-// While the installer runs: its progress line updates here; when it finishes, the checklist is worked out again
-// (unless a Telegram pairing is half done in it: then it says so and leaves the redraw to "Check again").
+function drawUpd(u) {
+  if (!u || u.disabled) { $('sUpd').innerHTML = esc((u && u.message) || 'Updates are not available.'); return; }
+  $('sUpd').innerHTML = `Version <b>${esc(u.local || '?')}</b>. ${u.newer ? `<span style="color:var(--cyan)">Version ${esc(u.remote)} is available.</span> <button class="small go" id="sUpdGo">Update now</button>`
+      : (u.checking ? '<span class="spin"></span>Checking for a newer one...' : (u.message ? esc(u.message) : 'Up to date.'))} <button class="small quiet" id="sUpdChk">Check now</button>
+    <label class="on"><input type="checkbox" id="sUpdAuto" ${u.auto ? 'checked' : ''}> Update by itself when a new version is out (15 seconds to say "Not now"; never while a task runs)</label><div id="sUpdMsg"></div>`;
+  if ($('sUpdGo')) $('sUpdGo').onclick = () => { updSkip = false; checkUpdate(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('sUpdChk').onclick = async () => { $('sUpd').innerHTML = '<span class="spin"></span>Checking...'; await api('/api/update/status', { force: true }); setTimeout(async () => drawUpd(await api('/api/update/status')), 6000); };
+  $('sUpdAuto').onchange = async e => { $('sUpdMsg').innerHTML = note(await api('/api/update/settings', { auto: e.target.checked })); };
+}
+$('apSave').onclick = async () => { $('apMsg').innerHTML = note(await api('/api/agent/settings', { approve: $('apMode').value, model: $('apModel').value.trim() })); status(); };
+$('sRecheck').onclick = openSetup;
+
+// ---- the setup bar: only while installing, or when something it needs is missing (no pop-up) ----
+function setupBar(W, S) {
+  const a = (S && S.agent) || {}, eng = (W.steps.find(x => x.id === 'engine') || {}).ok;
+  const missing = [!(S && S.ollama) && 'the model engine', S && S.ollama && !a.model && 'a model', !eng && 'the Python engine'].filter(Boolean);
+  if (W.installing) {
+    $('setupBar').innerHTML = `<span class="spin"></span><span>${instLine(W.installing)}</span><span class="sp"></span><span class="hint">While it downloads: <a href="#modules/phone">connect your phone</a></span>`;
+  } else if (missing.length) {
+    $('setupBar').innerHTML = `<span>Before it can work, it needs <b>${esc(missing.join(' and '))}</b>.</span><span class="sp"></span><button class="small go" onclick="location.hash='#settings'">Finish setup</button>`;
+  } else {
+    show('setupBar', false);
+    if (!W.done) api('/api/onboarding/done', {});      // everything it needs is there: no first-run prompts any more
+    return;
+  }
+  show('setupBar');
+}
 let instTimer = null;
 function instLine(i) {
-  return `Still installing: <b>${esc(i.step || 'finishing')}</b>${i.pct != null ? ` ${i.pct}%` : ''}${i.detail ? ` · ${esc(i.detail)}` : ''}${(i.left || []).length > 1 ? `<br><small>Still to come: ${esc(i.left.slice(1).join(', '))}</small>` : ''}`;
+  return `Installing: <b>${esc(i.step || 'finishing')}</b>${i.pct != null ? ` ${i.pct}%` : ''}${i.detail ? ` · ${esc(i.detail)}` : ''}${(i.left || []).length > 1 ? ` <small class="hint">then ${esc(i.left.slice(1).join(', '))}</small>` : ''}`;
 }
 async function watchInstall() {
-  if ($('setup').classList.contains('hidden')) return;
-  const W = await api('/api/setup');
-  const box = $('sInst');
-  if (W && W.installing) { if (box) box.innerHTML = `<span class="spin"></span>${instLine(W.installing)}`; instTimer = setTimeout(watchInstall, 3000); return; }
-  const pairing = $('tgBox') && $('tgBox').querySelector('.tgc');     // token or QR step still on screen
-  if (pairing) { if (box) box.innerHTML = '<b style="color:var(--ok)">The installer has finished.</b> Press <b>Check again</b> when Telegram is done.'; return; }
-  openSetup(); checkUpdate();
+  const W = await api('/api/setup'), S = ST;
+  if (W && W.installing) { setupBar(W, S); if ($('sInst')) $('sInst').innerHTML = `<span class="spin"></span>${instLine(W.installing)}`; instTimer = setTimeout(watchInstall, 3000); return; }
+  await status(); setupBar(W, ST); checkUpdate();
+  if (VIEW === 'settings') openSetup();
 }
-$('setupBtn').onclick = openSetup;
+
+// ---- modules: phone notices, voice, add-ons (the others draw into their own boxes below) ----
+async function loadPhone() {
+  const W = SETUP = await api('/api/setup'), nt = W.steps.find(s => s.id === 'notify') || {};
+  tile('phone', nt.ok ? 'Connected' : 'Not connected', nt.ok ? 'st-ok' : '');
+  $('phone').innerHTML = `<p class="hint" style="margin-top:0">Notices for things that need you while you're away: a question, a finished task, a problem.</p>
+    ${chk(nt.ok, nt.ok ? 'Connected' : 'Not connected yet', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>`)}
+    <details><summary>Email or another service instead</summary><div class="row"><input type="text" id="nUrl" placeholder="mailto://user:app-password@gmail.com  or  tgram://<bot token>/<chat id>"><button class="small" id="nSave">Save + test</button></div></details><div id="phMsg"></div>`;
+  $('nSave').onclick = async () => { $('phMsg').innerHTML = note(await api('/api/notify/set', { url: $('nUrl').value.trim() })); };
+  $('tgBtn').onclick = () => { $('tgBtn').classList.add('hidden'); tgConnect($('tgBox'), false, loadPhone); };
+}
+async function loadVoice() {
+  const v = await api('/api/voice');
+  if (!v.ok) { $('voice').innerHTML = `<p class="hint">${esc(v.message)}</p>`; tile('voice', 'Windows only'); return; }
+  tile('voice', v.on ? `On · ${v.engine === 'whisper' ? 'Whisper' : 'Windows'} listening` : 'Off', v.on ? 'st-ok' : '');
+  $('voice').innerHTML = `<p class="hint" style="margin-top:0">OCC can read its questions and answers aloud and listen for yours, offline, with what Windows already has.
+      Open it from the tray icon: <b>Talk to OCC</b>. In the terminal, <code>talk</code> takes a spoken request.</p>
+    ${chk(v.speak, 'Speaking', v.speak ? `Voices: ${esc((v.voices || []).join(', '))}.` : 'No Windows voices installed (Settings › Time &amp; language › Speech).')}
+    ${chk(v.microphone, 'Listening', v.microphone ? 'A microphone is connected.' : 'No microphone found. Plug one in (a headset works), then Check again.')}
+    <label class="on"><input type="checkbox" id="vOn" ${v.on ? 'checked' : ''}> Talk in the terminal by default</label>
+    <label>Listen with</label>
+    <label class="on"><input type="radio" name="vEng" value="windows" ${v.engine !== 'whisper' ? 'checked' : ''}> Windows' recognizer: built in, good for short answers</label>
+    <label class="on"><input type="radio" name="vEng" value="whisper" ${v.engine === 'whisper' ? 'checked' : ''} ${v.whisper ? '' : 'disabled'}> Whisper: much better at full requests${v.whisper ? ` (${esc(v.whisper_model)} model)` : ' · not added yet'}</label>
+    ${v.whisper ? '' : '<button class="small" id="vAdd">Add Whisper (about 150 MB)</button>'}
+    <p class="hint">Approvals only count when it clearly hears the whole <b>"yes do it"</b>; anything unclear goes to the keyboard.</p>
+    <button class="quiet small" id="vRe">Check again</button><div id="vMsg"></div>`;
+  const save = async body => { $('vMsg').innerHTML = note(await api('/api/agent/settings', body)); loadVoice(); };
+  $('vOn').onchange = e => save({ voice: e.target.checked });
+  document.querySelectorAll('[name=vEng]').forEach(r => r.onchange = () => save({ voice_engine: r.value }));
+  if ($('vAdd')) $('vAdd').onclick = () => runSetup('whisper', 'vMsg');
+  $('vRe').onclick = loadVoice;
+}
+async function loadAddons() {
+  const W = SETUP = await api('/api/setup');
+  const n = W.addons.filter(x => x.ok).length;
+  tile('addons', `${n} of ${W.addons.length} added`);
+  $('addons').innerHTML = W.addons.map(x => chk(x.ok, x.title, esc(x.detail) + (x.ok ? '' : ' · ' + esc(x.size)), x.ok || W.installing ? '' : `<button class="small" data-add="${esc(x.id)}">Add it</button>`)).join('');
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => runSetup(b.dataset.add, 'addMsg'));
+}
 
 // ---- messages: things waiting for your OK, and the watcher ----
+const WAITING = { inbox: 0, away: 0 }; let WATCHING = false;
+function waitingBadge() { const n = WAITING.inbox + WAITING.away; $('modCount').textContent = n; show('modCount', n > 0); }
 async function loadInbox() {
   const items = await api('/api/inbox');
   const n = Array.isArray(items) ? items.length : 0;
   $('inboxCount').textContent = n; show('inboxCount', n > 0);
+  WAITING.inbox = n; waitingBadge();
+  tile('messages', n ? `${n} waiting for you` : (WATCHING ? 'Watching' : 'Not watching'), n ? 'st-warn' : WATCHING ? 'st-ok' : '');
   $('inbox').innerHTML = n ? items.map(x => `<div class="item"><b>${esc(x.title || 'Message')}</b>
       <small>${x.kind === 'chat' ? 'Teams' : 'Email'} from ${esc(x.fromName || x.from)}: ${esc(x.subject || '')}</small>
       <small style="color:var(--warn)">${esc((x.reasons || []).join('; '))}</small>
@@ -675,6 +821,7 @@ async function loadInbox() {
 }
 async function loadWatch() {
   const w = await api('/api/watch');
+  WATCHING = !!w.running; if (!WAITING.inbox) tile('messages', WATCHING ? 'Watching' : 'Not watching', WATCHING ? 'st-ok' : '');
   const state = w.running ? (w.dryRun ? '<span class="dot dry"></span>Watching (rules only)' : '<span class="dot on"></span>Watching') : '<span class="dot"></span>Not watching';
   const src = w.status ? Object.entries(w.status).map(([k, v]) => `<small style="display:block;color:${String(v).startsWith('error') ? 'var(--bad)' : 'var(--dim)'}">${esc(k)}: ${esc(v)}</small>`).join('') : '';
   $('watch').innerHTML = `<div class="hint">${state}</div>${src}
@@ -695,6 +842,8 @@ async function loadAway() {
   const a = await api('/api/away'), b = $('away');
   if (!a || !a.settings) { b.textContent = 'unavailable'; return; }
   show('awayPill', a.on);
+  WAITING.away = a.on ? a.pending.length : 0; waitingBadge();
+  tile('away', a.on ? `On · ${a.pending.length} waiting` : 'Off', a.on ? (a.pending.length ? 'st-warn' : 'st-ok') : '');
   const dirs = [['messages', 'Watch Teams and mail'], ['respond', 'Respond to messages (drafts, or send as me)'], ['alerts', 'Respond to alerts'], ['updates', 'Run updates (Windows)'], ['jobs', 'Take requests from my phone']];
   b.innerHTML = `<div class="hint"><span class="dot ${a.on ? 'on' : ''}"></span>${a.on ? `On since ${esc(a.since.slice(11, 16))}. ${a.pending.length} waiting.` : 'Off.'}
       ${a.telegram ? (a.paired ? ` Phone: @${esc(a.pairedAs)}` : ' <span style="color:var(--warn)">Phone not paired.</span> <button class="small go" id="awPairNow">Pair it</button>') : ' <span style="color:var(--warn)">No Telegram yet.</span> <button class="small go" id="awTgSetup">Connect Telegram</button>'}</div>
@@ -744,15 +893,17 @@ $('quitBtn').onclick = async () => { await api('/api/quit', {}); document.body.i
 setInterval(() => { if (!document.hidden) { loadInbox(); loadWatch(); if (!awOpen) loadAway(); } }, 12000);
 setInterval(() => { if (!document.hidden && !(RUN && RUN.alive)) loadRuns(); }, 15000);
 (async () => {
-  const s = await status();
+  route();
+  const S = await status();
   loadTasks(); loadRuns(); loadInbox(); loadWatch(); loadAway();
-  const W = await api('/api/setup');
-  if (!W.installing) checkUpdate();          // no update prompt while the installer is still at work
-  const missing = !(s && s.ollama && s.agent && s.agent.model) || !(W.steps.find(x => x.id === 'engine') || {}).ok;
-  if (!W.done || missing || W.installing) openSetup();
+  const W = SETUP = await api('/api/setup');
+  setupBar(W, S);
+  if (W.installing) instTimer = setTimeout(watchInstall, 3000); else checkUpdate();   // no update prompt mid-install
+  api('/api/voice').then(v => tile('voice', v.ok ? (v.on ? `On · ${v.engine === 'whisper' ? 'Whisper' : 'Windows'} listening` : 'Off') : 'Windows only', v.ok && v.on ? 'st-ok' : ''));
+  tile('phone', (W.steps.find(x => x.id === 'notify') || {}).ok ? 'Connected' : 'Not connected', (W.steps.find(x => x.id === 'notify') || {}).ok ? 'st-ok' : '');
+  tile('addons', `${W.addons.filter(x => x.ok).length} of ${W.addons.length} added`);
   const rs = await api('/api/agent/runs');
-  if (Array.isArray(rs) && rs[0] && rs[0].outcome === 'running') openRun(rs[0].id);
-  else $('text').focus();
+  if (Array.isArray(rs) && rs[0] && rs[0].outcome === 'running') { if (VIEW !== 'do') location.hash = '#do'; openRun(rs[0].id); }
 })();
 </script>
 </body>

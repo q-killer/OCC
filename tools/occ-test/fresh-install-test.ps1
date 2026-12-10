@@ -1,7 +1,7 @@
 # Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>]   (results in Documents\occ-tests)
 # fresh-install-test.ps1 - installs a fresh OCC from GitHub into a test folder, starts its page against a stand-in Telegram
 # (127.0.0.1 only) and plays the phone: when the page shows a code, it "taps Start". Written by Claude.
-# Leaves the page running 25 minutes so the wizard can be clicked through, then stops everything it started.
+# Leaves the page running 25 minutes so Settings and the setup bar can be clicked through, then stops everything it started.
 param([string]$Out = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'occ-tests'), [string]$From = 'https://codeload.github.com/q-killer/OCC/zip/refs/heads/main', [int]$TgPort = 18766)
 $ErrorActionPreference = 'Stop'
 $Base = $Out; New-Item -ItemType Directory -Force $Base | Out-Null

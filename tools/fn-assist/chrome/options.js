@@ -3,9 +3,9 @@ const $ = (id) => document.getElementById(id);
 
 const LABELS = {
   radius_miles: 'Radius from home (miles, one way)', floor_rate: 'Floor ($/hour)', min_hours: 'Minimum hours',
-  target_rate: 'Your rate ($/hour; first block = rate x minimum hours)', dispatch_fee: 'Dispatch fee per trip ($)', dispatch_free_miles: 'Miles the dispatch fee covers',
+  target_rate: 'Your rate ($/hour): request at or over it, counter under it', dispatch_fee: 'Dispatch fee per trip ($)', dispatch_free_miles: 'Miles the dispatch fee covers',
   per_mile: '$ per mile after that', round_trip: 'Count miles round trip', road_factor: 'Road factor',
-  busy_buffer_minutes: 'Gap kept around assigned work (min)', request_if_at_target: 'Posting already covers rate + dispatch: request as posted',
+  busy_buffer_minutes: 'Gap kept around assigned work (min)',
   auto: 'Automatic checks (false = only when you press Check now)', mode: 'Mode (dry = tell me only; live comes next)', poll_minutes: 'Check every (minutes)', active_hours: 'Active hours',
   daily_counter_cap: 'Most counters per day',
   assigned_watch: 'Look after assigned work (holds, messages, confirms, closeouts)',

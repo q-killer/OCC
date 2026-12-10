@@ -77,6 +77,7 @@ def screen_agent(vision):
     a.io = FakeIO(); a.m = types.SimpleNamespace(vision=vision, name='test'); a.a = types.SimpleNamespace(approve='never', task='x', approved=False)
     a.nameless, a.clicked, a.held, a.wrote, a.steps, a.allowed = {}, {}, set(), set(), [], set()
     a.front_title, a.owning, a.clicks = 'Slicer', True, 0
+    a.urls, a.opened, a.short_refused, a.seen, a.looked_up = [], set(), 0, [], False
     a.els = [{'name': '', 'ctrl': 'Button', 'group': '', 'x': 10, 'y': 10, 'window': 'Slicer'},
              {'name': 'Slice', 'ctrl': 'Button', 'group': '', 'x': 20, 'y': 10, 'window': 'Slicer'}]
     async def hcall(what, *x, **k):
@@ -95,6 +96,134 @@ async def nameless():
     r = await seeing._do(4, 'click', '', 2, '', {})
     check('a named control is still clicked after that', seeing.clicks == 3 and not str(r).startswith('NOT'))
 asyncio.run(nameless())
+
+print('== "Sign in with Google" and "Sign in with your browser"')
+def sso_agent(sites, answers, els):
+    a = screen_agent(True)
+    a.a.approve = 'ask'; a.logins = [{'name': 'google', 'user': 'me', 'where': ['x'], 'ask': False}]
+    a.asked, a.sites, a.called = [], list(sites), []
+    a.io.ask = lambda kind, what, choices, **kw: (a.asked.append(what), answers.pop(0) if answers else None)[1]
+    a.els = els
+    async def hcall(what, *x, **k):
+        a.called.append(what)
+        if what == 'click': a.clicks += 1
+        if what == 'browser_site': return a.sites.pop(0) if len(a.sites) > 1 else a.sites[0]
+        if what == 'type_login': return {'how': 'test', 'place': 'x'}
+        return {}
+    async def settle(*x, **k): return None
+    a.hcall, a.settle = hcall, settle
+    return a
+web = {'browser': True, 'host': 'app.example.com', 'secure': True}
+goog = {'browser': True, 'host': 'accounts.google.com', 'secure': True}
+B = lambda n, c='Button': {'name': n, 'ctrl': c, 'group': '', 'x': 5, 'y': 5, 'window': 'w'}
+async def sso():
+    a = sso_agent([web, goog], ['Yes, do it'], [B('Sign in with Google'), B('Continue'), B('Allow'), B('Jon Hinman jon@example.com')])
+    r = str(await a._do(1, 'click', '', 1, '', {}))
+    check('clicking "Sign in with Google" asks once, then opens Google', len(a.asked) == 1 and a.clicks == 1 and 'accounts.google.com is open' in r)
+    r = str(await a._do(2, 'click', '', 4, '', {}))
+    check('picking the account needs no extra yes', len(a.asked) == 1 and a.clicks == 2)
+    r = str(await a._do(3, 'click', '', 2, '', {}))
+    check('"Continue" with no permissions on the page needs no extra yes', len(a.asked) == 1 and a.clicks == 3)
+    a.asked.clear()
+    a.io.ask = lambda kind, what, choices, **kw: (a.asked.append(what), 'No')[1]
+    r = str(await a._do(4, 'click', '', 3, '', {}))
+    check('"Allow" on Google\'s page asks, and a no is not clicked', len(a.asked) == 1 and a.clicks == 3 and r.startswith('NOT allowed'))
+
+    a = sso_agent([web, {'browser': True, 'host': 'accounts-google.login-help.com', 'secure': True}], ['Yes, do it'], [B('Continue with Google')])
+    r = str(await a._do(1, 'click', '', 1, '', {}))
+    check('a look-alike sign-in page is refused', r.startswith('NOT continuing') and a.account is None)
+
+    a = sso_agent([web], ['No'], [B('Sign in with Microsoft')])
+    r = str(await a._do(1, 'click', '', 1, '', {}))
+    check('a no to signing in clicks nothing', a.clicks == 0 and r.startswith('NOT signed in'))
+
+    gcm = {'browser': False, 'app': 'git-credential-manager'}
+    gh = {'browser': True, 'host': 'github.com', 'secure': True}
+    a = sso_agent([gcm, gh], ['Yes, do it', 'Yes, do it'], [B('Sign in with your browser'), B('Authorize git-ecosystem'), B('git-ecosystem wants to access your account', 'Text')])
+    a.front_app = 'git-credential-manager'
+    r = str(await a._do(1, 'click', '', 1, '', {}))
+    check('a program\'s "Sign in with your browser" opens the browser sign-in', 'github.com is open' in r and 'git-credential-manager' in a.asked[0])
+    r = str(await a._do(2, 'click', '', 2, '', {}))
+    check('"Authorize" on that page asks once and is clicked after a yes', len(a.asked) == 2 and a.clicks == 2 and not r.startswith('NOT'))
+
+    a = sso_agent([web], [], [B('Email', 'Edit')])
+    r = str(await a._do(1, 'sign_in', 'google', 1, '', {}))
+    check('a saved sign-in called "google" still fills its box', 'type_login' in a.called and a.clicks == 0)
+asyncio.run(sso())
+
+print('== the Prius run of 2026-12-09: junk settings, a mistyped link, quitting after one of up to 15')
+mp = {'id': 'marketplace', 'params': [{'name': 'query', 'required': True, 'pattern': '^.{1,120}$'},
+                                       {'name': 'max_price', 'required': False, 'pattern': '^[0-9]{0,7}$'},
+                                       {'name': 'days', 'required': False, 'pattern': '^(1|7|30)?$'}]}
+p, bad = m.clean_params(mp, [{'name': 'query', 'value': 'prius'}, {'name': 'max_price', 'value': '), {'}, {'name': 'days', 'value': 'week'},
+                             {'name': 'nonsense', 'value': '1'}])
+check('junk in optional settings becomes blank; unknown ones are dropped', not bad and p == {'query': 'prius', 'max_price': '', 'days': ''})
+p, bad = m.clean_params(mp, [{'name': 'query', 'value': '), {'}])
+check('a missing required setting goes back to the model', bad.startswith('NOT run') and 'query is needed' in bad)
+
+a = screen_agent(True)
+a.looked_up = True
+a.urls = ['https://www.facebook.com/marketplace/item/146928808437937/?ref=search&referral_code=x']
+a.a.task = 'Find a Prius. Open each listing (up to 15). Write every listing into C:\\x\\prius-results.txt'
+check('the link it had open passes (no www, no tracking, no slash)', a.unseen_links('2006 | $3,200 | facebook.com/marketplace/item/146928808437937') == [])
+check('the same link with a digit dropped is refused',
+      a.unseen_links('2006 | https://www.facebook.com/marketplace/item/14692880843793/') == ['https://www.facebook.com/marketplace/item/14692880843793/'])
+a.a.task += ' Start at https://www.facebook.com/marketplace/search?query=prius'
+check('the search link from the request is not refused', a.unseen_links('https://www.facebook.com/marketplace/search?query=prius&x=1') == [])
+a.opened = {'2006 toyota prius'}
+r = a.short_coverage('I recorded the details.')
+check('finishing after 1 of up to 15 is turned back', 'up to 15' in r and 'opened 1' in r)
+check('... but only twice', a.short_coverage('done') != '' and a.short_coverage('done') == '')
+a.short_refused = 0
+check('saying there are no more is accepted', a.short_coverage('Only 1 Prius matched; no more matching results.') == '')
+
+async def appends():
+    a = screen_agent(True)
+    a.work = tempfile.mkdtemp(); a.looked_up = True; a.urls = ['https://www.facebook.com/marketplace/item/111/']
+    a.seen = ['2006 Toyota Prius IV Hatchback, $3,200, Chicago', '2008 Toyota Prius Touring, $4,100, Gary']
+    a.path = lambda q: os.path.join(a.work, q)
+    r1 = await a._do(1, "append_file", '2006 | $3,200 | https://www.facebook.com/marketplace/item/111/', 0, '', {'path': 'r.txt'})
+    r2 = await a._do(2, 'append_file', '2008 | $4,100 | https://www.facebook.com/marketplace/item/22/', 0, '', {'path': 'r.txt'})
+    body = open(os.path.join(a.work, 'r.txt')).read()
+    check('append_file adds a line it can back up', 'it has 1 lines' in str(r1) and body.count('\n') == 1)
+    check('... and refuses a link it never had open, leaving the file as it was', str(r2).startswith('NOT accepted') and body.count('\n') == 1)
+asyncio.run(appends())
+
+async def second_run():
+    a = screen_agent(True)
+    a.work = tempfile.mkdtemp(); a.looked_up = True
+    a.urls = ['https://www.facebook.com/marketplace/item/1644548070058781/', 'https://www.facebook.com/marketplace/item/222/']
+    a.seen = ['2007 Toyota prius, $100, Skokie, IL', '2008 Toyota Prius Touring, $4,100, Gary, IN']
+    a.path = lambda q: os.path.join(a.work, q)
+    a.a.task = 'Open each Prius listing (up to 15).'
+    await a._do(1, 'write_file', 'year | price | miles | leather | city | listing title | link', 0, '', {'path': 'r.txt'})
+    one = '2007 | $100 | 1,000 | not stated | Skokie, IL | 2007 Toyota prius | https://www.facebook.com/marketplace/item/1644548070058781/'
+    r1 = await a._do(2, 'append_file', one, 0, '', {'path': 'r.txt'})
+    r2 = await a._do(3, 'append_file', one.replace('$100 | 1,000', '$100'), 0, '', {'path': 'r.txt'})
+    r3 = await a._do(4, 'append_file', '2008 | $4,100 | 150,000 | yes | Gary, IN | 2008 Toyota Prius Touring', 0, '', {'path': 'r.txt'})
+    check('a listing already in the file is not added again', str(r2).startswith('NOT added') and 'already in the file' in str(r2))
+    check('a line one column short is refused', str(r3).startswith('NOT added') and 'columns' in str(r3))
+    check('... and the good line went in once', open(os.path.join(a.work, 'r.txt')).read().count('1644548070058781') == 1)
+    a.opened = {'2007 toyota prius', '2008 toyota camry hybrid'}
+    r = await a._do(5, 'give_up', 'The listing I just opened is a Camry, not a Prius. I should return to the search results.', 0, '', {})
+    check('"giving up" over a wrong page is turned back', isinstance(r, str) and r.startswith('NOT giving up'))
+    r = await a._do(6, 'give_up', 'Facebook signed me out and asks to log in.', 0, '', {})
+    check('a real blocker can give up', isinstance(r, tuple) and r[0] == 'gave_up')
+asyncio.run(second_run())
+
+print('== voice: only clear, exact answers count')
+class FakeVoice(m.Voice):
+    def __init__(self, reply): self.reply = reply; import queue; self.q = queue.Queue(); self.args = None
+    def _run(self, args, text='', timeout=60): self.args = args; return self.reply
+v = FakeVoice('{"text":"yes do it","confidence":0.93}')
+check('"yes do it" approves', v.answer('approve', []) == 'Yes, do it' and 'yes do it|no|always in this run' in v.args)
+check('a mumbled "yes do it" (low confidence) goes to the keyboard', FakeVoice('{"text":"yes do it","confidence":0.5}').answer('approve', []) is None)
+check('a choice is matched to its label', FakeVoice('{"text":"use the second one","confidence":0.9}').answer('ask', ['Use the second one!', 'Stop']) == 'Use the second one!')
+check('nothing heard goes to the keyboard', FakeVoice('{"text":"","confidence":0}').answer('ask', ['a']) is None)
+check('free answers need some confidence', FakeVoice('{"text":"the blue one","confidence":0.7}').answer('ask', []) == 'the blue one'
+      and FakeVoice('{"text":"the blue one","confidence":0.3}').answer('ask', []) is None)
+check('spoken text skips paths and links', m.spoken('done', r'Saved C:\x\y.txt from https://a.b/c') == 'Saved a file from a link')
+check('approvals are read as a question', m.spoken('approve', 'Run the script.') == 'May I run the script?')
 
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

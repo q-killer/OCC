@@ -59,6 +59,54 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.1: a calmer page with modules; voice (Whisper optional); sign in with Google or your browser; Field Nation counters fixed
+
+- **A calmer page, in three places.** The header has DO (ask, watch it work, recent runs), MODULES and SETTINGS, and a
+  single status light (hover for the details, click for Settings). The setup wizard no longer pops up over everything:
+  a slim bar shows the installer's progress, or names what's missing with a Finish setup button, and is otherwise
+  gone; Settings is an ordinary page (this computer, how careful, updates, quit). Modules gathers what used to crowd
+  the side column, one tile each with how it stands, one open at a time (the address remembers it, e.g.
+  `#modules/away`): Tasks, Schedules, Away mode, Messages, Phone notices, Voice, Add-ons. The Modules tab shows a count
+  when something waits for you. Example requests only show until you have runs of your own. Everything the old page
+  did is still there.
+- **Whisper, as an option for listening.** Modules > Voice > Add Whisper installs whisper.cpp's own Windows build
+  (only when GitHub publishes its SHA-256 and the download matches) and the English base model (pinned hash, 148 MB),
+  into tools\voice\whisper, no admin. It records the microphone with Windows' own recorder and reads it offline;
+  approvals still have to be exactly "yes do it". If Smart App Control blocks the unsigned program, setup says so and
+  listening stays with the Windows recognizer. Choosing it, and "talk by default", are in the same panel.
+- Saving the carefulness or model in Settings no longer drops other agent settings (voice).
+
+- **Sign in with Google, Microsoft, Apple, GitHub or Facebook, or with your browser.** When a page offers "Sign in
+  with Google" (and the like), or a program offers "Sign in with your browser" (Git Credential Manager, VS Code), OCC
+  now uses it instead of stopping at the password box. It asks you first, clicks the button, and checks that the page
+  that opens really is that provider's (accounts.google.com, login.microsoftonline.com, github.com and so on); a
+  look-alike page is refused. Then it picks your account. A permissions page (Allow, Authorize, or Continue on a page
+  that asks for access) is shown to you before it is clicked. Passwords still come only from your saved sign-ins or
+  the browser's password manager, and codes and "Verify it's you" prompts still go to you.
+- **OCC talks, and listens.** With Windows' own speech (System.Speech: offline, nothing downloaded, no server),
+  `openadapt\voice.ps1` reads OCC's questions and its answer aloud and listens for your reply. Tray: "Talk to OCC";
+  terminal: `occ-terminal.bat -Voice`, or type `voice`; type `talk` to say a request (it repeats what it heard and runs
+  it after your yes); settings.json `"agent": {"voice": true}` makes it the default. An approval only counts when it hears
+  the whole "yes do it" clearly; anything unclear falls back to the keyboard. `voice.ps1 -Mode test` shows what the PC has.
+- **Longer web searches hold up.** From a Marketplace run that quit after one listing of "up to 15" and wrote a
+  link with a digit missing:
+  - When a request asks for up to N results, OCC can't finish after opening far fewer unless it says plainly that no
+    more match (it is sent back to keep scrolling at most twice).
+  - Every link it writes into a file or its answer must be a page it actually had open (or one in your request);
+    a mistyped link is refused, and it is shown the real addresses to copy. Prices it writes are checked the same way
+    whenever it reads web pages, not only when it fetches them in code.
+  - New `append_file` adds results one at a time, so a list isn't rewritten from memory each time. It refuses a
+    result already in the file and a line with the wrong number of columns.
+  - Giving up over a wrong page ("this is a Camry, not a Prius") is turned back the same way; a real blocker (signed
+    out, the site refuses, an error) still ends the run.
+  - A ready-made task's settings are checked before it runs: junk from the model (`), {`) in an optional setting is
+    left blank instead of cancelling the task, and the Marketplace task reads "current" as your own location.
+- **Field Nation assistant 0.5.1.** Counters only go to jobs under $65/hour. At $65/hour or more it requests the
+  job as posted, travel paid or not (it used to counter those to add the dispatch fee). A counter now covers the
+  job's own hours at $65/hour, so it can never ask less than the posting: a fixed $250, 4-hour job used to be
+  countered at $130 for the first 2 hours, and is now countered at $260 for 4 hours plus dispatch. The rate after
+  the first block is never below the posting's own extra rate. The tests check every counter against the posting.
+
 ## v7.10: OCC on Android, and a release check
 7.9.4 was never published on its own: its changes (the v7.9.4 section below) ship in 7.10 too.
 - **Android app (0.1)**: android\ (see android\README.md). An accessibility service reads the screen as a numbered list

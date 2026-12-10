@@ -8,15 +8,14 @@ export const DEFAULTS = {
   radius_miles: 22,          // skip anything farther (one way)
   floor_rate: 60,            // skip anything under this effective $/hour ...
   min_hours: 2,              // ... with short jobs counted as this many hours
-  target_rate: 65,           // counter: blended, first min_hours at target_rate, then target_rate/hour
+  target_rate: 65,           // at or over this $/hour: request as posted; under it: counter at this rate
   dispatch_fee: 55,          // every trip: this dispatch fee ...
   dispatch_free_miles: 25,   // ... which covers this many miles,
   per_mile: 1.0,             // then this per mile over,
   round_trip: true,          // counting miles there and back
-  // => you never leave the house for less than target_rate x min_hours + dispatch_fee ($130 + $55 = $185)
+  // => a counter never asks less than the posting, and never under target_rate x min_hours + dispatch ($185)
   road_factor: 1.0,          // if Field Nation's miles turn out to be straight-line
-  busy_buffer_minutes: 60,   // keep this clear before and after work you're assigned
-  request_if_at_target: true // posting already covers all of that: request as posted
+  busy_buffer_minutes: 60    // keep this clear before and after work you're assigned
 };
 
 const num = (x, d = 0) => { const v = Number(x); return x === null || x === undefined || Number.isNaN(v) ? d : v; };
@@ -90,30 +89,24 @@ export function decide(wo, cfg = {}, busy = []) {
   const hit = conflicts(wo, busy, c);
   if (hit) return D('skip', `overlaps work you have ${new Date(hit[0]).toLocaleString()}`, rate);
 
-  // What a trip must pay: the first min_hours at target_rate (more if the job is longer) plus the dispatch fee.
+  // Counter only jobs under target_rate. At or over it, request as posted: countering a job that already pays
+  // your rate only loses it to someone who simply requested (the owner's rule, 2026-12-09).
+  if (rate >= c.target_rate) return D('request', `${money(rate)}/hr is at or over your $${c.target_rate}/h: request as posted`, rate);
+
+  // The counter: blended, the first block (the job's hours, at least min_hours) at target_rate, then target_rate/hour,
+  // plus the dispatch fee. It is never lower than the posting in any part: the first block is at least the posted
+  // pay, and what the posting pays for that many hours, and the rate after it at least the posted extra rate.
   const dispatch = dispatchCharge(miles, c);
   const dispatchAdd = Math.max(0, dispatch - num(wo.travel_paid));
   const { pay, hours } = payAndHours(wo, c);
-  const tripMin = c.target_rate * c.min_hours + dispatch;          // $130 + $55 = $185 for a 2-hour job close by
-
-  // Request as posted when the posting already covers your rate for its hours AND the dispatch fee:
-  // countering a job that already pays you only loses it to someone who simply requested.
-  if (c.request_if_at_target && rate >= c.target_rate && pay >= c.target_rate * hours + dispatchAdd)
-    return D('request', `${money(rate)}/hr` + (dispatchAdd ? ` covers $${c.target_rate}/h plus your $${dispatch} dispatch`
-                                                           : ' and dispatch is paid'), rate);
-
-  const firstAmt = c.target_rate * c.min_hours;
-  if (rate >= c.target_rate) {      // the pay is fine: keep it, add the dispatch fee
-    const total = Math.round((pay + dispatchAdd) * 100) / 100;
-    return D('counter', `${money(rate)}/hr is fine; adding $${dispatchAdd} dispatch (${miles.toFixed(0)} mi each way) = $${total}`,
-             rate, { keep_pay: true, dispatch: dispatchAdd, total_min: total });
-  }
-  const maxHours = Math.max(hours, c.min_hours);
+  const firstHours = Math.max(hours, c.min_hours);
+  const firstAmt = Math.ceil(Math.max(c.target_rate * firstHours, pay, num(totalPay(wo, firstHours))));
+  const extra = Math.max(c.target_rate, wo.pay_type === 'blended' ? num(wo.extra_rate) : 0,
+                         wo.pay_type === 'hourly' ? num(wo.amount) : 0);
+  const total = firstAmt + dispatchAdd;
   return D('counter',
-    `${money(rate)}/hr posted; countering $${firstAmt} for the first ${c.min_hours} h, $${c.target_rate}/h after, ` +
-      `+ $${dispatchAdd} dispatch = at least $${firstAmt + dispatchAdd}`, rate,
-    { keep_pay: false, pay_type: 'blended', first_hours: c.min_hours, first_amount: firstAmt,
-      extra_rate: c.target_rate, max_hours: maxHours, dispatch: dispatchAdd, total_min: firstAmt + dispatchAdd,
-      trip_min: tripMin,
-      total_if_max: Math.round((firstAmt + c.target_rate * Math.max(0, maxHours - c.min_hours) + dispatchAdd) * 100) / 100 });
+    `${money(rate)}/hr posted (${money(pay)} for ${firstHours} h); countering $${firstAmt} for the first ${firstHours} h, ` +
+      `$${extra}/h after` + (dispatchAdd ? `, + $${dispatchAdd} dispatch` : '') + ` = at least $${total}`, rate,
+    { keep_pay: false, pay_type: 'blended', first_hours: firstHours, first_amount: firstAmt, extra_rate: extra,
+      max_hours: firstHours, dispatch: dispatchAdd, total_min: total, posted_pay: pay });
 }

@@ -57,7 +57,7 @@ function Export-AgentTasks([string]$Root, [string]$Path) {
         $first = ([string]$_.description -split '(?<=\.)\s')[0]
         [ordered]@{ id = $_.id; title = $_.title; risk = [string]$_.risk; macro = $(if (Get-MacroCommand $_) { $_.dir } else { '' })
                     summary = $(if ($_.blurb) { [string]$_.blurb } else { $first.Substring(0, [math]::Min(200, $first.Length)) })
-                    params = @(@($_.params) | Where-Object { $_ } | ForEach-Object { [ordered]@{ name = $_.name; description = [string]$_.description; required = [bool]$_.required; default = [string]$_.default } }) }
+                    params = @(@($_.params) | Where-Object { $_ } | ForEach-Object { [ordered]@{ name = $_.name; description = [string]$_.description; required = [bool]$_.required; default = [string]$_.default; pattern = [string]$_.pattern } }) }
     })
     [IO.File]::WriteAllText($Path, (ConvertTo-Json @($rows) -Depth 6), (New-Object Text.UTF8Encoding($false)))
     $rows.Count

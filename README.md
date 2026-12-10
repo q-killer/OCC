@@ -30,7 +30,7 @@ Full instructions are in [START-HERE.txt](START-HERE.txt).
 |---|---|
 | **The agent** | Plain-language requests carried out with PowerShell, Python, the kit's tasks and the screen ([openadapt/agent](openadapt/agent)). Its brief is [soul.md](openadapt/agent/soul.md). |
 | **Recorded tasks** | Do a task once and it replays it, finding things that moved and waiting for slow windows. The agent finishes any step that goes differently. |
-| **Sign-ins** | Saved in Windows Credential Manager, filled in only on the sites or programs you allow; the AI never sees the password. |
+| **Sign-ins** | Saved in Windows Credential Manager, filled in only on the sites or programs you allow; the AI never sees the password. "Sign in with Google" (Microsoft, Apple, GitHub) and "Sign in with your browser" work too, after your yes, on the real provider's page only. |
 | **Ready-made tasks** | Web search, Facebook Marketplace search (in your own browser, with filters), Google Trends (what's trending where, and where a term is hot), flight search on Skiplagged (you book), deal watching, site checks, page watching, reading documents, downloads, share copies, hardware/Wi-Fi/network surveys, activity reports, 3D parts ([openadapt/journeys](openadapt/journeys)). |
 | **Admin mode** | For installers, updaters and other programs that run as administrator: one task, after Windows' own prompt, in its own window that still asks before anything that can't be undone (`tools\admin-task.bat` or **As administrator** on the page). |
 | **Documents** | `tools\office.ps1` reads, fills, converts and compares PDF, Word, Excel, PowerPoint, HTML, email and scanned images. |

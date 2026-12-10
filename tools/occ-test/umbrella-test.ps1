@@ -30,7 +30,7 @@ $skip = '\\(python|node|bin|ollama|models|logs|backups|downloads|android\\app\\b
 $py = Join-Path $Kit 'openadapt\python\python.exe'; if (-not (Test-Path $py)) { $py = 'python' }
 
 Section 'PowerShell files parse'
-$ps = Get-ChildItem $Kit -Recurse -Include *.ps1, *.psm1 -File | Where-Object { $_.FullName -notmatch $skip }
+$ps = Get-ChildItem $Kit -Recurse -Include *.ps1, *.psm1 -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch $skip }
 $bad = foreach ($f in $ps) {
     $tok = $null; $err = $null
     [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$err)
@@ -47,7 +47,7 @@ $enc = foreach ($f in $ps) {
 Result 'ASCII or UTF-8 with BOM' (-not $enc) $(if ($enc) { 'non-ASCII without a BOM: ' + ($enc -join ', ') })
 
 Section 'Python files compile'
-$pyf = Get-ChildItem $Kit -Recurse -Filter *.py -File | Where-Object { $_.FullName -notmatch $skip }
+$pyf = Get-ChildItem $Kit -Recurse -Filter *.py -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch $skip }
 $chk = Join-Path $env:TEMP 'occ-pycompile.py'   # a file, not -c: Windows PowerShell mangles quotes in native arguments
 Set-Content $chk -Encoding ASCII -Value @(
     'import py_compile, sys', 'bad = []', 'for f in sys.argv[1:]:',
