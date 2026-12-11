@@ -30,6 +30,8 @@ PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b
 # Buttons a wizard or a long list is pressed through many times on purpose: not "going round in circles".
 # A script that pops up a File Explorer window (explorer.exe, Start-Process explorer, start .): new
 # windows pile up. open_app with the folder's path reuses one (hands.ps1 Use-ExplorerWindow).
+WAITS_ON_GUI = re.compile(r'Start-Process\b(?=[^\n;|]*\.(?:exe|msi)\b)(?=[^\n;|]*-Wait\b)', re.I)
+SILENT_SWITCH = re.compile(r'(?:^|[\s\'"])(?:/S|/quiet|/silent|/verysilent|/qn|/passive|--silent|-silent|/s\b)(?=$|[\s\'",])', re.I)
 OPENS_EXPLORER = re.compile(r'(?<![\w.-])explorer(\.exe)?["\']?\s+(/[a-z,=]+\s*)*["\']?([a-z]:\\|\.\\?\s*$|\.["\';]|\$|%|shell:|::)'
                             r'|start-process\s+(-filepath\s+)?["\']?explorer\b|subprocess\.\w+\(\s*\[?\s*["\']explorer'
                             r'|(^|[;&|\n]\s*)start\s+\.\s*($|[;&|\n])', re.I | re.M)
@@ -1241,6 +1243,13 @@ class Agent:
             gate = await self.consent_gate(el)
             if gate is True: self.allowed.add(f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}')   # asked once, not twice
             elif gate: return gate
+        if act == 'shell' and WAITS_ON_GUI.search(text) and not SILENT_SWITCH.search(text):
+            # Seen 2026-12-11: Start-Process <installer> -Wait. The step then waits for the installer to close, while the
+            # installer waits for someone to click through it: neither moves until the step times out.
+            io.emit('fail', 'refused: starting a program and waiting for it to close')
+            return ('NOT run: -Wait would hold this step until that program closes, and it waits for clicks you can only make '
+                    'after this step ends. Start it without -Wait, then look and click through its window. (-Wait is fine for '
+                    'a silent install: /S, /quiet, /silent, /qn.)')
         why = self.needs_ok(act, text, risk, el, task, dec.get('path') or '')
         if risk in ('changes_something', 'cannot_undo') and self.max_risk != 'cannot_undo': self.max_risk = risk
         if why:

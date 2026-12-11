@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -46,14 +47,32 @@ class MainActivity : Activity() {
         }
         log = TextView(this).apply { typeface = Typeface.MONOSPACE; textSize = 12f; setTextIsSelectable(true) }
         logScroll = ScrollView(this).apply { addView(log) }
+        actionBar?.hide()                                  // the screen has its own title; the bar only covered it
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad)
+            // Android 15+ draws apps edge to edge: keep the title, status and buttons clear of the status bar,
+            // the navigation bar, a camera cutout and the keyboard.
+            setOnApplyWindowInsetsListener { v, insets ->
+                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(pad + b.left, pad + b.top, pad + b.right, pad + b.bottom); WindowInsets.CONSUMED
+            }
             addView(TextView(context).apply { text = "Open Cruise Control"; textSize = 22f; typeface = Typeface.DEFAULT_BOLD })
             addView(status); addView(task); addView(row)
             addView(logScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         })
+        takeTask(intent)
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); takeTask(intent) }
+
+    /** A task handed over when OCC is opened (adb: am start -n dev.occ.android/.MainActivity --es task "..."; a shortcut;
+     *  another app). It only fills the box: nothing runs until the person presses Run, so no other app can make OCC act. */
+    private fun takeTask(i: Intent?) {
+        val t = i?.getStringExtra("task")?.trim()?.take(2000) ?: return
+        if (t.isNotEmpty() && !Occ.running) { task.setText(t); task.setSelection(t.length); Occ.log("Task filled in from outside; press Run to start it.") }
+        i.removeExtra("task")
     }
 
     override fun onResume() { super.onResume(); Occ.listen(onLog); refresh() }

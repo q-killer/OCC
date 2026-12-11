@@ -211,6 +211,17 @@ async def second_run():
     check('a real blocker can give up', isinstance(r, tuple) and r[0] == 'gave_up')
 asyncio.run(second_run())
 
+print('== starting an installer and waiting for it (2026-12-11: MuMu, stuck until the step timed out)')
+gui = lambda x: bool(m.WAITS_ON_GUI.search(x) and not m.SILENT_SWITCH.search(x))
+check('Start-Process <installer>.exe -Wait is refused', gui("Start-Process -FilePath 'C:\\Users\\Admin\\Downloads\\MuMu_6.0.2.exe' -Wait"))
+check('... but a silent install may wait', not gui("Start-Process 'setup.exe' -ArgumentList '/S' -Wait") and not gui("Start-Process msiexec.exe -ArgumentList '/i a.msi /qn' -Wait"))
+check('... and starting without -Wait is fine', not gui("Start-Process 'C:\\x\\setup.exe'"))
+async def waits():
+    a = screen_agent(True)
+    r = await a._do(1, 'shell', "Start-Process -FilePath 'C:\\x\\MuMu.exe' -Wait", 0, '', {})
+    check('the agent is told to start it without -Wait', str(r).startswith('NOT run') and '-Wait' in str(r))
+asyncio.run(waits())
+
 print('== voice: only clear, exact answers count')
 class FakeVoice(m.Voice):
     def __init__(self, reply): self.reply = reply; import queue; self.q = queue.Queue(); self.args = None

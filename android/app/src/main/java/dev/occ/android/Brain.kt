@@ -24,7 +24,7 @@ object Brain {
                 engine = e; where = name
                 return@withContext "model loaded ($name)"
             } catch (t: Throwable) {
-                Occ.log("     $name did not start: ${t.message}")
+                Occ.log("     $name did not start (${t.message?.lineSequence()?.firstOrNull()?.substringBefore(": ERROR")?.take(80) ?: t.javaClass.simpleName}); trying the next")
             }
         }
         "the model would not start on GPU or CPU"

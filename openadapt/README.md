@@ -59,6 +59,25 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.2: the Android app after a round of emulator testing (0.9); installers started with -Wait
+
+- **Android app 0.9, tested in MuMu Player (Android 15, landscape, model on CPU).**
+  - The screen keeps clear of the system bars, a camera cutout and the keyboard: Android 15 draws apps edge to edge,
+    which hid the title and the status line.
+  - A task can be handed to the app when it opens (`--es task "..."`). It only fills the box; Run still starts it.
+  - It starts from the home screen: it used to read its own screen first and press its own Run button.
+  - A new step, find: it scrolls every list on the screen (Settings and mail show a menu and a page side by side on a
+    tablet or a sideways phone) until a named item shows, and gives its number. A name that is not on screen but is an
+    installed app points the model to open instead.
+  - Each step says when it changed nothing, so the model tries something else. A tap the app accepted but ignored is
+    tried once more as a real touch (only a tap that was allowed; a refused send/pay/delete is never retried).
+  - The repeat guard counts the same step on the same screen only, so scrolling a long list is not mistaken for a loop.
+  - "Screen access is on." is said once, not on every reconnect; when the GPU can't start, one short line, then CPU.
+  - The small model (Gemma 4 E2B on CPU) still loses its way on some screens: it opened Settings and About phone but
+    did not read the Android version off the page. Best on a real phone with its GPU.
+- Starting a program with `Start-Process ... -Wait` is refused unless it is a silent install (/S, /quiet, /qn): the step
+  would wait for the installer to close while the installer waits for clicks (seen installing MuMu in admin mode).
+
 ## v7.10.1: a calmer page with modules; voice (Whisper optional); sign in with Google or your browser; Field Nation counters fixed
 
 - **A calmer page, in three places.** The header has DO (ask, watch it work, recent runs), MODULES and SETTINGS, and a

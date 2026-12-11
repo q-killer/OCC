@@ -10,8 +10,8 @@ android {
         applicationId = "dev.occ.android"
         minSdk = 31          // Android 12: accessibility screenshots and gestures (Galaxy S21 and newer)
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 9
+        versionName = "0.9"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

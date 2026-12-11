@@ -1,22 +1,22 @@
-OPEN CRUISE CONTROL v7.10.1 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.2 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
-Files: 240. Generated 2026-12-10.
+Files: 240. Generated 2026-12-11.
 
 ff190261748ba38a632d34535b23e12a64e3c9e0570538f67e0a66a28f92d087	221	.gitattributes	keeps every file byte for byte on checkout (MANIFEST hashes; no CRLF conversion)
 76c29c646bb374b7c6253305dae5d7ddb09dd66d062bb6e0000f9cce2b19e400	805	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
 f81168a52294ef04afaa38942192e833b946f3f2c731f8ed18d4dd38816ee592	52	android/.gitignore	Android build output that is not part of the kit (build folders, local.properties, OCC.apk)
-4ce8ce003428df159e5cbd28e23f689542418c7fbb3f8eaa5a09dcfd19151e05	857	android/app/build.gradle.kts	Android app build: SDK levels (min Android 12), LiteRT-LM and coroutines
+8e19119ff62d9d973617593bb625a12d6642f3bd4f993cc50b2efe1afc113243	857	android/app/build.gradle.kts	Android app build: SDK levels (min Android 12), LiteRT-LM and coroutines
 d0bed36fe1b69578ee241c4aebfd7cd3f79489ba29f6c4c5caf1b871bf1969c6	2162	android/app/src/main/AndroidManifest.xml	Android app: permissions (internet for the model download, notifications), activity, accessibility service
-85cc9566be7006f063b181f42cc451ac61eec1b98e7c64ab0daf44ea3b364d6b	5210	android/app/src/main/java/dev/occ/android/Agent.kt	Android: the agent loop - read the screen, ask the model for one step, do it; asks before what cannot be undone
-25bd60cc0ebc9d21e93d2e5b011d85ddae428bfc81d2f0a13c9a3fda1cc6e235	1686	android/app/src/main/java/dev/occ/android/Brain.kt	Android: the on-phone model (Gemma 4 E2B through LiteRT-LM), GPU else CPU
-54be6aa36854f5bb170e5e82e5d2739b2ff898779746e2ba4793443b14879856	5518	android/app/src/main/java/dev/occ/android/MainActivity.kt	Android: the one screen - status, task box, Run/Stop, model download, live log
+331e4a1f495271feaac717064c46f42fd17dbee8530c36dddc92bcb0c0cdcfc5	7031	android/app/src/main/java/dev/occ/android/Agent.kt	Android: the agent loop - read the screen, ask the model for one step, do it; asks before what cannot be undone
+80bec8f20a95b3cb2185da9f22a6d7d407bb1b897c6581ff7f42b14041ba4bf4	1799	android/app/src/main/java/dev/occ/android/Brain.kt	Android: the on-phone model (Gemma 4 E2B through LiteRT-LM), GPU else CPU
+0112af405dd82873901bcc2240b9eebab40423399df5ac128ee800d7e251644f	6858	android/app/src/main/java/dev/occ/android/MainActivity.kt	Android: the one screen - status, task box, Run/Stop, model download, live log
 0d336f9ba333c0b8f7750c02727434d4bc7b4c50d9588d324b6d85c0b687d634	5128	android/app/src/main/java/dev/occ/android/Occ.kt	Android: shared log, Stop, and approvals by notification
-982da93366e73ac4da2d8f017d8524a9193cfa0823eaad96d47e7d4fafaa0b4b	7372	android/app/src/main/java/dev/occ/android/OccAccessibility.kt	Android: the screen as a numbered list, and tap/type/scroll/open app
+1153ad1bf4907b4422ddf9f6523e2d6de7163cbcca01280514f44beb41c4e26a	10301	android/app/src/main/java/dev/occ/android/OccAccessibility.kt	Android: the screen as a numbered list, and tap/type/scroll/open app
 ce3568ca0c91a754cbc8f58a1e72e28d5774f2bb4ec643c08e4304462b2712ed	399	android/app/src/main/res/values/strings.xml	Android app: name and the accessibility description shown in Settings
 511704ece049f2d8804bf53f9538414731f5aba550abf2632b2f87bd78f5164e	650	android/app/src/main/res/xml/occ_accessibility.xml	Android app: what the accessibility service may do (read the screen, tap and swipe)
 1b8bb263791571896a03bbff7b73ff8ce8bc73de9fd69fc5e04749af7b428905	100	android/gradle.properties	Android build: Gradle and AndroidX settings
-f98b5628b30a9df212e19901ae1d0667d34ffb5a15b5fab4d57b453c3293fb76	1767	android/README.md	OCC for Android: what it does, how to build, install and switch it on
+2b3a9ff9fef25fba62b8f29e90de1e4b660829dd032687b23069749fd3e6aa18	2171	android/README.md	OCC for Android: what it does, how to build, install and switch it on
 673dd12faf897afe835a9bad271e61981c464b48fe08f5ceab5c075e7057e62c	581	android/settings.gradle.kts	Android build: plugin versions (Android Gradle Plugin 8.13, Kotlin 2.4) and repositories
 c16ff0d988218742bcdd02c711a066197183559f59e39f81331b97c567775964	164	ask.bat	run requests from the kit's top folder: ask.bat (then type) or ask.bat check slickdeals for ...
 9b6e90494961b22176ed827d743745bea49f448fb49b0523bc4268191e6bf2a1	85664	assets/occ.ico	image
@@ -32,7 +32,7 @@ a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
 d2a6e1da90eeb2e88da4099377f5828b14de2d0c93a93df2068fec7e959d3781	6383	openadapt/admin-task.ps1	admin mode: run ONE agent task as administrator, after Windows' own admin prompt.
 da09b63693debaec24908ce3977b07108a654c719b7ffc55e91b86222d446fd2	4487	openadapt/agent-run.ps1	start one agent run in this console: shared by console.ps1 (OCC in a terminal) and admin-task.ps1.
-160f80bfff63a3570e855dfbcbd7612713e5d9f052f7f654e4d4566074b2ec40	141833	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+00b2da74d0cbe4597f435e0f599af17188349fde7a3ead062e9286675f081682	142792	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 d7e72a74f9a68d15142a154ecf361fdbd1e281d6e8f0906eb37161358385ab6a	10716	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -93,7 +93,7 @@ a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/n
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-08e1f49575e2ceb77e71d123f00efbfce477332068d48e2dbfc3989a811591ac	88287	openadapt/README.md	Open Cruise Control: the engine room
+15fdc9f60dc85eb634dd3f08d6ad6b64e75c3820174366a757c3571174816d70	90045	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -201,7 +201,7 @@ d7922a9f6bb950869a818d2221bea4e12c728add1ce2aac8139381c4fb87e89a	10635	tools/net
 eded1549c2de87c4a3a591e471197848df77ed2bf01964565a66cc1c6d14f12c	205	tools/occ-terminal.bat	Open Cruise Control in a terminal, no browser needed (openadapt\console.ps1)
 20e8a2641ebec3e1121d79d2e8aa490fc865011321c2a0a7389b92b0d6be8922	348	tools/occ-test.bat	run everyday test requests through OCC's agent and record the results (tools\occ-test\results).
 c83895791cb9ff85eedee38d15cdbca38906eacd469b1a8b3aef09f74a67c46c	6501	tools/occ-test/fresh-install-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>] (results in Documents\occ-tests)
-8d7cc35032920f24071e811d35addf96f1a2842ac516d84c6d97b526dbd1d41b	15914	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
+3ba2003bce1204acfc21ee9b5ea4ff0823268917100d025c1ca71d628d9ee6e9	16785	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
 c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-test/install-race-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\install-race-test.ps1 -From <kit zip> (results in Documents\occ-tests)
 bd5f82d15064d0d7733dd5cebe5064d70847920f49548ff9e42359237bd2affa	2922	tools/occ-test/mock_telegram.py	a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect.
 0f9bdd0529969155a9a25c103c5b46d269f554972e432a910f3c44ef9c2646c3	6784	tools/occ-test/occ_test.py	runs a set of everyday requests through OCC's agent, one after another, and records what happened.
@@ -242,4 +242,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 2470773645beca90c5cb4313cf73da23f402c4835a658888c185269fa8cefd7e	4830	tools/voice/setup-whisper.ps1	Adds Whisper for listening: whisper.cpp (checked against GitHub's SHA-256) and a pinned English model, no admin.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-2dac583e13a513cfe5d698d9d3923b2bd27f6ce7a89ced9f6140d48f5d4690c3	7	VERSION	the version of this release (what the updater compares)
+b7528c8ef9aa8099b0d15cfd49f7cbae2e2779d96c7ea78cd077ad8b67409a67	7	VERSION	the version of this release (what the updater compares)
