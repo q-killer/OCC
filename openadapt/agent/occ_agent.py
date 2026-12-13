@@ -1182,6 +1182,8 @@ class Agent:
             if links: return self.unseen_note(links, 'answer')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'answer')
+            nums = self.unread_numbers(text)
+            if nums: return nums
             seen_photos = self.unseen_photos(text)
             if seen_photos: return seen_photos
             short = self.short_coverage(text)
@@ -1223,8 +1225,11 @@ class Agent:
                 if io.stopped(): break
                 await asyncio.sleep(0.25)
             return f'waited {secs}s'
+        if act == 'use_task' and (dec.get('task') or '').strip().lower().replace(' ', '_') == 'check_photos':
+            act = 'check_photos'          # seen 2026-12-13: the model called the tool as a ready-made task, every time
         if act == 'check_photos':
-            try: return await self.check_photos(text)
+            q = text.strip() or ' '.join(str(x.get('value') or '') for x in dec.get('params') or [] if isinstance(x, dict)).strip()
+            try: return await self.check_photos(q)
             except Exception as e: io.emit('fail', f"Couldn't check the photos: {e}"); return f'FAILED: {e}'
         if act == 'look':
             try: return await self.look(read='read' in text.lower())
@@ -1312,6 +1317,8 @@ class Agent:
             if links: return self.unseen_note(links, 'file')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
+            nums = self.unread_numbers(text)
+            if nums: return nums
             seen_photos = self.unseen_photos(text)
             if seen_photos: return seen_photos
             existed = os.path.exists(p)
@@ -1328,6 +1335,8 @@ class Agent:
             if links: return self.unseen_note(links, 'file')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
+            nums = self.unread_numbers(text)
+            if nums: return nums
             seen_photos = self.unseen_photos(text)
             if seen_photos: return seen_photos
             existed = os.path.exists(p)
@@ -1522,13 +1531,15 @@ class Agent:
         to look at a listing's photos, the model clicked one exterior shot and wrote what the seats were made of).
         One narrow question per picture is what a small vision model can answer well."""
         question = (question or '').strip()
-        if not question: return 'check_photos needs text: the question to ask about each photo.'
-        if not self.m.vision: return "NOT done: this model can't see images, so it can't check photos. Say \"can't tell\" or ask_user."
+        def no(why):                                         # every refusal shows in the log (they were silent)
+            self.io.emit('fail', f'check_photos: {why.split(". ")[0]}'); return f'NOT done: {why}'
+        if not question: return no('it needs text: the question to ask about each photo (action check_photos, text = the question).')
+        if not self.m.vision: return no("this model can't see images, so it can't check photos. Say \"can't tell\" or ask_user.")
         def raw(r): return [e for e in r.get('elements') or [] if e.get('w') and e.get('h')]
         r = await self.hcall('look', 120, read=False, shot='', marks=False)
         els = raw(r)
-        if (r.get('window') or {}).get('process', '').lower() not in BROWSERS:
-            return 'NOT done: check_photos works on a web page in the browser. Open the listing first.'
+        proc = re.sub(r'\.exe$', '', ((r.get('window') or {}).get('process') or '').lower())
+        if proc not in BROWSERS: return no(f'the window in front is not a web browser ({proc or "?"}). Open the listing in the browser first.')
         thumbs = sorted(((int(m.group(1)), e) for e in els for m in [self.THUMB.match(e.get('name') or '')] if m), key=lambda t: t[0])
         nxt = next((e for e in els if self.NEXT_PHOTO.match(e.get('name') or '')), None)
         def main_photo(els):                                 # the biggest picture that is not a small thumbnail
@@ -1536,7 +1547,19 @@ class Agent:
                     and not self.THUMB.match(e.get('name') or '') and not self.NEXT_PHOTO.match(e.get('name') or '')]
             return max(pics, key=lambda e: e['w'] * e['h'], default=None)
         box = main_photo(els)
-        if not box: return 'NOT done: no photo found on this page. Look at the page; open the listing itself, not the results.'
+        if not box and not thumbs and not nxt:
+            return no('no photos found on this page. Open the listing itself (not the list of results), then check_photos.')
+        whole = r.get('rect') or {}
+        prev = next((e for e in els if re.match(r'^\s*(view )?(previous|prev) (image|photo|picture|slide)\s*$', e.get('name') or '', re.I)), None)
+        if not box and prev and nxt:
+            # The big picture isn't named (seen 2026-12-13): it lies between its two arrows, centred on them, above the
+            # thumbnails. A picture of the whole window would let the model read the listing's text instead.
+            cy = prev['y'] + prev['h'] / 2
+            bottom = min((e['y'] for _, e in thumbs), default=whole.get('y', 0) + whole.get('h', 0)) - 8
+            top = max(whole.get('y', 0), int(2 * cy - bottom))
+            box = {'x': prev['x'], 'y': top, 'w': nxt['x'] + nxt['w'] - prev['x'], 'h': bottom - top}
+        if not box:                                          # photos, but nothing to place the picture by: the window
+            box = {'x': whole.get('x', 0), 'y': whole.get('y', 0), 'w': whole.get('w', 0), 'h': whole.get('h', 0)}
         if not thumbs and not nxt: plan = [(1, None)]
         elif thumbs: plan = [(n, e) for n, e in thumbs[:12]]
         else: plan = [(1, None)] + [(i, nxt) for i in range(2, 13)]
@@ -1551,7 +1574,8 @@ class Agent:
                 await self.hcall('click', 20, x=int(el['x'] + el['w'] / 2), y=int(el['y'] + el['h'] / 2))
                 await asyncio.sleep(1.2)
                 b2 = main_photo(raw(await self.hcall('look', 60, read=False, shot='', marks=False)))
-                if b2: box = b2
+                if b2 and b2['w'] * b2['h'] < box['w'] * box['h'] * 1.5: box = b2
+            if not box.get('w') or not box.get('h'): return no("couldn't find where the photo is on the screen.")
             path = os.path.join(self.dir, f'photo{n:02d}.jpg')
             await self.hcall('shot', 30, path=path, rect={'x': box['x'], 'y': box['y'], 'w': box['w'], 'h': box['h']})
             with open(path, 'rb') as f: img = f.read()
@@ -1576,6 +1600,24 @@ class Agent:
         return (f'PHOTOS of {page or "this page"} - {question}\n' + '\n'.join(out) + '\n' +
                 (f'Photos that showed it: {", ".join(map(str, showed))}. Cite those numbers.' if showed else
                  'No photo showed it: write "can\'t tell" for it.'))
+
+    BIGNUM = re.compile(r'(?<![\d$.,/])(\d{1,3}(?:,\d{3})+|\d{5,})(?![\d,]*\d)')
+
+    def unread_numbers(self, text):
+        """Big numbers (mileage, counts, model numbers: 5+ digits or with thousands commas) it writes must be ones it read.
+        Seen 2026-12-13: a listing that said "Driven 195,650 miles" was written down as 165,000 miles."""
+        if not self.looked_up: return ''
+        def key(x): return x.replace(',', '')
+        # numbers in the addresses of pages it had open count as read too (a listing's id: seen 2026-12-13)
+        seen = {key(m.group(1)) for t in self.seen + [self.a.task] + list(self.urls)
+                for m in self.BIGNUM.finditer(re.sub(r'[/?=&]', ' ', str(t)))}
+        bad = []
+        for m in self.BIGNUM.finditer(re.sub(r'https?://\S+|\$\s?[\d,]+(?:\.\d+)?', ' ', text or '')):
+            if key(m.group(1)) not in seen and m.group(1) not in bad: bad.append(m.group(1))
+        if not bad: return ''
+        self.io.emit('fail', f'refused: numbers it never read ({", ".join(bad[:3])})')
+        return (f'NOT accepted: {", ".join(bad[:5])} is not on any page you read. Copy numbers (miles, counts) exactly as the '
+                'page shows them, from the page of that item; if the page doesn\'t say, write "not stated".')
 
     PHOTO_CLAIM = re.compile(r'\b(photo|picture|image|pic)s?\s*#?\s*\d+\b|\b(photos?|pictures?) show|'
                              r'\bno\b[\w ]{0,20}\b(photos?|pictures?|images?)\b', re.I)   # "no seat photos" is a claim about them too

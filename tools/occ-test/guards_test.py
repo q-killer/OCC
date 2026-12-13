@@ -221,7 +221,8 @@ async def photos():
           [{'name': 'View next image', 'type': 'Button', 'x': 1120, 'y': 1050, 'w': 60, 'h': 60}]
     clicks = []
     async def hcall(what, *x, **k):
-        if what == 'look': return {'window': {'process': 'chrome', 'title': 'Marketplace'}, 'elements': els}
+        if what == 'look': return {'window': {'process': 'chrome', 'title': 'Marketplace'}, 'elements': els,
+                                   'rect': {'x': 0, 'y': 0, 'w': 1900, 'h': 2050}}
         if what == 'click':
             clicks.append(k['x']); page['n'] = (k['x'] - 300 - 25) // 60
         if what == 'shot':
@@ -242,7 +243,48 @@ async def photos():
     check('a row citing a photo that did not show it is refused', 'Cite the photos that showed it' in a.unseen_photos(row.replace('photo 4', 'photo 2')))
     blind = screen_agent(False)
     check('a model that cannot see images is told so', "can't see images" in await blind.check_photos('seats?'))
+    a.io.events = [] if hasattr(a.io, 'events') else None
+    r = await a._do(9, 'use_task', '', 0, 'none', {'action': 'use_task', 'task': 'check_photos',
+                                                     'params': [{'name': 'question', 'value': 'Leather or cloth seats?'}]})
+    check('check_photos called as a ready-made task, question in params, still runs (run 9)', str(r).startswith('PHOTOS of'))
+    r = await a._do(10, 'check_photos', '', 0, 'none', {'action': 'check_photos'})
+    check('no question: refused, and it says what to give', 'text = the question' in str(r))
+    els[:] = [e for e in els if not e['name'].startswith('Product photo')]
+    clicks.clear(); asked.clear()
+    r = await a.check_photos('seats?')
+    check('the big photo not named: falls back to the window, still checks each photo', len(asked) == 5 and 'photo 4: grey woven cloth' in r)
 asyncio.run(photos())
+
+print('== the Prius run 10 of 2026-12-13: miles it never read; the photo between its arrows')
+a = screen_agent(True); a.looked_up = True; a.a.task = 'Find a Prius under 210,000 miles.'
+a.seen = ['[68] Text "Driven 195,650 miles"\n[58] Text "$4,500"']
+check('miles it read pass', a.unread_numbers('2006 | $4,500 | 195,650 | no (cloth) | photo 3 | Waukegan, IL') == '')
+check('miles it never read are refused', '165,000' in a.unread_numbers('2006 | $4,500 | 165,000 | no (cloth) | photo 3 | San Jose'))
+check('the same number without its comma still counts as read', a.unread_numbers('miles: 195650') == '')
+check('years, prices and links are not counted', a.unread_numbers('2006 | $14,500 | https://x.com/item/1234567890123') == '')
+a.urls = ['https://www.facebook.com/marketplace/item/4780821428842128/?ref=search']
+check('a listing id from a page it had open counts as read (run 11)', a.unread_numbers('Listing 4780821428842128: cloth, photo 5') == '')
+check('... but another long number still does not', a.unread_numbers('Listing 4780821428842129') != '')
+async def arrows():
+    a = screen_agent(True); a.dir = tempfile.mkdtemp(prefix='occ-photos-'); a.looked_up = True
+    a.urls = ['https://www.facebook.com/marketplace/item/1/']
+    els = [{'name': 'View previous image', 'type': 'Button', 'x': 30, 'y': 1050, 'w': 60, 'h': 60},
+           {'name': 'View next image', 'type': 'Button', 'x': 1110, 'y': 1050, 'w': 60, 'h': 60}] + \
+          [{'name': f'View photo {i}', 'type': 'Button', 'x': 300 + 60 * i, 'y': 1900, 'w': 50, 'h': 40} for i in range(1, 3)]
+    rects = []
+    async def hcall(what, *x, **k):
+        if what == 'look': return {'window': {'process': 'chrome.exe'}, 'elements': els, 'rect': {'x': 0, 'y': 0, 'w': 1900, 'h': 2050}}
+        if what == 'shot':
+            rects.append(k['rect'])
+            with open(k['path'], 'wb') as f: f.write(str(len(rects)).encode())
+        return {}
+    a.hcall = hcall
+    a.m = types.SimpleNamespace(vision=True, name='t', json=lambda *x, **k: {'visible': False, 'answer': '', 'sure': 'low'})
+    await a.check_photos('seats?')
+    r0 = rects[0] if rects else {}
+    check('unnamed big photo: the picture is the area between its arrows, not the whole window',
+          r0.get('x') == 30 and r0.get('w') == 1140 and r0.get('y', 0) > 100 and r0.get('y', 0) + r0.get('h', 0) <= 1900)
+asyncio.run(arrows())
 
 async def appends():
     a = screen_agent(True)
@@ -260,7 +302,7 @@ async def second_run():
     a = screen_agent(True)
     a.work = tempfile.mkdtemp(); a.looked_up = True
     a.urls = ['https://www.facebook.com/marketplace/item/1644548070058781/', 'https://www.facebook.com/marketplace/item/222/']
-    a.seen = ['2007 Toyota prius, $100, Skokie, IL', '2008 Toyota Prius Touring, $4,100, Gary, IN']
+    a.seen = ['2007 Toyota prius, $100, Skokie, IL, Driven 1,000 miles', '2008 Toyota Prius Touring, $4,100, Gary, IN, Driven 150,000 miles']
     a.path = lambda q: os.path.join(a.work, q)
     a.a.task = 'Open each Prius listing (up to 15).'
     await a._do(1, 'write_file', 'year | price | miles | leather | city | listing title | link', 0, '', {'path': 'r.txt'})

@@ -59,6 +59,17 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.5: Numbers it writes must be ones it read; check_photos pictures just the photo
+
+From the live run that released 7.10.4 (check_photos found the seats in photos 3, 5 and 6, rightly cloth):
+- A big number it writes (miles, counts: 5+ digits or with thousands commas) must be on a page it read. It had written
+  a listing that says "Driven 195,650 miles" as 165,000 miles. Numbers in the addresses of pages it had open (a
+  listing's id) count as read.
+- When the page's big photo has no name (Facebook Marketplace), check_photos pictures the area between the photo's
+  arrows, above the thumbnails, instead of the whole window, so the model judges the photo and not the listing text.
+- check_photos called as a ready-made task by mistake (use_task check_photos), or with its question in the settings,
+  still runs; every refusal it makes now shows in the run's log (they were silent, which hid why it didn't run).
+
 ## v7.10.4: The agent on Facebook Marketplace - checks photos one at a time, and can't claim what it didn't see
 
 From test runs searching Marketplace for a Prius with leather seats (often not stated, so the photos decide):
