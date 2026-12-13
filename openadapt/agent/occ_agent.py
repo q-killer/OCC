@@ -17,7 +17,7 @@ occ_agent.py - Open Cruise Control's agent: does what the person asks, on this P
   python occ_agent.py --save-run DIR          save a finished run as a reusable task (journeys/learned-*)
 Exit: 0 done, 1 gave up or failed, 2 stopped, 3 can't start.
 """
-import argparse, asyncio, base64, datetime, json, os, queue, re, subprocess, sys, threading, time, traceback, urllib.request, uuid
+import argparse, asyncio, base64, datetime, hashlib, json, os, queue, re, subprocess, sys, threading, time, traceback, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OA = os.path.dirname(HERE)                                   # openadapt\
@@ -36,7 +36,10 @@ OPENS_EXPLORER = re.compile(r'(?<![\w.-])explorer(\.exe)?["\']?\s+(/[a-z,=]+\s*)
                             r'|start-process\s+(-filepath\s+)?["\']?explorer\b|subprocess\.\w+\(\s*\[?\s*["\']explorer'
                             r'|(^|[;&|\n]\s*)start\s+\.\s*($|[;&|\n])', re.I | re.M)
 STEP_THROUGH = re.compile(r'^\s*(next|back|previous|continue|ok|yes|no|cancel|close|skip|more|show more|load more|'
-                          r'page down|page up|scroll (up|down)|line (up|down)|[<>\u203a\u2039\u00bb\u00ab]+)\s*[>.\u2026]*\s*$', re.I)
+                          r'page down|page up|scroll (up|down)|line (up|down)|[<>\u203a\u2039\u00bb\u00ab]+|'
+                          r'(view )?(next|previous|prev) (image|photo|picture|slide)|view (image|photo|picture) \d+)\s*[>.\u2026]*\s*$', re.I)
+# A click that shows another photo (Facebook Marketplace: "View next image", "View photo 3"; 2026-12-13)
+PHOTO_STEP = re.compile(r'\b(next|previous|prev)\b.*\b(image|photo|picture|slide)\b|\b(image|photo|picture) \d+\b', re.I)
 REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyper-v|parallels|\brdp\b|vnc|mstsc|wfica', re.I)
 RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|book|reserve|'
                    r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
@@ -337,7 +340,7 @@ class NoModel:
 
 
 ACTION_NAMES = ['shell', 'python', 'write_file', 'append_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
-                'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'ask_user', 'remember', 'done', 'give_up']
+                'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'check_photos', 'ask_user', 'remember', 'done', 'give_up']
 # What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
 # thoughts, after everything that matters (parse_reply then still uses it), never in the middle of a command.
 DECIDE = {'type': 'object', 'required': ['action', 'text', 'target', 'path', 'task', 'params', 'choices', 'enter', 'risk', 'thinking'],
@@ -381,6 +384,10 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
                browser": text = "google" (etc., or "web browser"), target = that button. The person says yes, the
                kit checks the page that opens is really that provider's, then you pick the account; Allow on a
                permissions page is asked again. Prefer this to a password when the page offers it.
+  check_photos text = one question to ask about each photo of the listing or product page in front, e.g. "Are the
+               front seats visible? If so, leather or cloth?". The kit clicks through the page's photos (up to 12),
+               shows you each one on its own, and gives back what each photo showed. Use it instead of clicking
+               photos yourself; cite its photo numbers, and if no photo showed it, say "can't tell".
   ask_user     text = one short question; choices = 2-5 likely answers, or [].
   remember     text = a fact worth keeping for next time (where something is, what the person prefers).
   done         text = the final answer for the person, with the real details you found.
@@ -904,6 +911,10 @@ class Agent:
                 site = await self.hcall('browser_site', 20)
                 u = (site.get('url') or '').strip()
                 if u and u not in self.urls: self.urls.append(u)
+                if u:                                          # prices shown on this page, so a result row that links
+                    pp = getattr(self, 'page_prices', {}); self.page_prices = pp   # to it may carry them (unread_prices)
+                    pp.setdefault(self.link_key(u), set()).update(
+                        self.price_key(m) for e in els for m in self.PRICE.finditer(e['name']))
             except Exception: pass
         # How many menu items this window shows when no menu is dropped down (the fewest seen): more than that = a menu is open.
         title, menus = win.get('title', ''), sum(1 for e in els if e['ctrl'] == 'MenuItem')
@@ -1167,10 +1178,12 @@ class Agent:
         if act in ('type', 'scroll') and tgt and not el:
             return f'there is no element {tgt} in the latest look'
         if act == 'done':
+            links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
+            if links: return self.unseen_note(links, 'answer')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'answer')
-            links = self.unseen_links(text)
-            if links: return self.unseen_note(links, 'answer')
+            seen_photos = self.unseen_photos(text)
+            if seen_photos: return seen_photos
             short = self.short_coverage(text)
             if short:
                 io.emit('fail', f'refused: {short}')
@@ -1210,6 +1223,9 @@ class Agent:
                 if io.stopped(): break
                 await asyncio.sleep(0.25)
             return f'waited {secs}s'
+        if act == 'check_photos':
+            try: return await self.check_photos(text)
+            except Exception as e: io.emit('fail', f"Couldn't check the photos: {e}"); return f'FAILED: {e}'
         if act == 'look':
             try: return await self.look(read='read' in text.lower())
             except Exception as e: io.emit('fail', f"Can't see the screen: {e}"); return f'FAILED: {e}'
@@ -1292,10 +1308,12 @@ class Agent:
                                                               or re.fullmatch(r'[A-Za-z]:\\\S.*|\S*[\\/]\S+\.\w{1,5}', t))):
                 return ('NOT written: text must be the whole content of the file, and you gave ' + ('nothing' if not t else 'a file path')
                         + '. Put the complete content in text and the path in path.')
+            links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
+            if links: return self.unseen_note(links, 'file')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
-            links = self.unseen_links(text)
-            if links: return self.unseen_note(links, 'file')
+            seen_photos = self.unseen_photos(text)
+            if seen_photos: return seen_photos
             existed = os.path.exists(p)
             os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f: f.write(text)
@@ -1306,10 +1324,12 @@ class Agent:
             p = self.path(dec.get('path') or '')
             if not (dec.get('path') or '').strip(): return 'append_file needs a path'
             if not text.strip(): return 'NOT added: text is empty. Put the lines to add in text.'
+            links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
+            if links: return self.unseen_note(links, 'file')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
-            links = self.unseen_links(text)
-            if links: return self.unseen_note(links, 'file')
+            seen_photos = self.unseen_photos(text)
+            if seen_photos: return seen_photos
             existed = os.path.exists(p)
             if existed:
                 with open(p, encoding='utf-8-sig', errors='replace') as f: have = f.read().splitlines()
@@ -1319,7 +1339,8 @@ class Agent:
                 if dup:
                     io.emit('fail', f'refused: already in the file ({dup[0]})')
                     return (f'NOT added: {dup[0]} is already in the file (line {had[self.link_key(dup[0])]}). You have checked that '
-                            'one; go on with the next result you have not opened yet.')
+                            'one: key alt+left to go back to the results, scroll down past the ones already in the file, and open the next '
+                            'one that fits. If none is left, finish and say so.')
                 # a table with a header: every line fills every column (seen: a line one column short)
                 cols = have[0].count('|') if have else 0
                 short = [l for l in text.strip().splitlines() if cols >= 2 and l.count('|') != cols]
@@ -1372,6 +1393,10 @@ class Agent:
         # Going round in circles (seen 2026-12-07: Online > Check for Updates > OK, three times over) isn't caught by
         # "the same step twice in a row". Count clicks per named control and window over the whole run.
         circle = ''
+        if act in ('click', 'double_click') and el and PHOTO_STEP.search(el.get('name') or ''):
+            pv = getattr(self, 'photo_views', {}); self.photo_views = pv
+            k = self.link_key(self.urls[-1]) if self.urls else ''
+            pv[k] = pv.get(k, 0) + 1
         if act in ('click', 'double_click') and el and el.get('ctrl') == 'Hyperlink':
             self.opened.add(re.sub(r'\s+', ' ', el['name'].strip().lower())[:80])
         if act in ('click', 'double_click', 'right_click') and el and not re.search(r'\w', el.get('name') or ''):
@@ -1395,11 +1420,13 @@ class Agent:
                 io.emit('fail', f'refused: "{el["name"][:40]}" clicked {len(before)} times already')
                 return (f'NOT clicked: you have clicked "{el["name"][:40]}" in this window {len(before)} times this run (steps '
                         f'{", ".join(map(str, before))}). Its result is in your log. That part is done or isn\'t working: go on with '
-                        'the next part of the request, finish with what you found, or ask_user.')
+                        'the next part of the request, finish with what you found, or ask_user. In a web browser, key alt+left goes '
+                        'back to the page before (a list of results).')
             if len(before) >= 2:
                 circle = (f'Note: this is click number {len(before) + 1} on "{el["name"][:40]}" in this window this run (steps '
                           f'{", ".join(map(str, before))}). If that part of the request is already done (see what it led to in '
-                          'your log), don\'t do it again: go on with the next part, or finish.\n')
+                          'your log), don\'t do it again: go on with the next part, or finish. To leave a page in a web browser, key '
+                          'alt+left goes back.\n')
             self.clicked[ck] = before + [n]
         try:
             if act in ('click', 'double_click', 'right_click'):
@@ -1484,27 +1511,132 @@ class Agent:
 
     PRICE = re.compile(r'\$\s?(\d{1,3}(?:,\d{3})*|\d+)(\.\d{1,2})?')
 
+    THUMB = re.compile(r'^\s*view (?:photo|image|picture) (\d{1,2})\s*$', re.I)
+    NEXT_PHOTO = re.compile(r'^\s*(view )?next (image|photo|picture|slide)\s*$', re.I)
+    PHOTO_ANSWER = {'type': 'object', 'required': ['visible', 'answer', 'sure'],
+                    'properties': {'visible': {'type': 'boolean'}, 'answer': {'type': 'string', 'maxLength': 160},
+                                   'sure': {'type': 'string', 'enum': ['low', 'medium', 'high']}}}
+
+    async def check_photos(self, question):
+        """Click through the photos of the page in front and ask the model about each one, alone (seen 2026-12-13: asked
+        to look at a listing's photos, the model clicked one exterior shot and wrote what the seats were made of).
+        One narrow question per picture is what a small vision model can answer well."""
+        question = (question or '').strip()
+        if not question: return 'check_photos needs text: the question to ask about each photo.'
+        if not self.m.vision: return "NOT done: this model can't see images, so it can't check photos. Say \"can't tell\" or ask_user."
+        def raw(r): return [e for e in r.get('elements') or [] if e.get('w') and e.get('h')]
+        r = await self.hcall('look', 120, read=False, shot='', marks=False)
+        els = raw(r)
+        if (r.get('window') or {}).get('process', '').lower() not in BROWSERS:
+            return 'NOT done: check_photos works on a web page in the browser. Open the listing first.'
+        thumbs = sorted(((int(m.group(1)), e) for e in els for m in [self.THUMB.match(e.get('name') or '')] if m), key=lambda t: t[0])
+        nxt = next((e for e in els if self.NEXT_PHOTO.match(e.get('name') or '')), None)
+        def main_photo(els):                                 # the biggest picture that is not a small thumbnail
+            pics = [e for e in els if re.search(r'photo|image|picture', e.get('name') or '', re.I) and e['w'] >= 250 and e['h'] >= 200
+                    and not self.THUMB.match(e.get('name') or '') and not self.NEXT_PHOTO.match(e.get('name') or '')]
+            return max(pics, key=lambda e: e['w'] * e['h'], default=None)
+        box = main_photo(els)
+        if not box: return 'NOT done: no photo found on this page. Look at the page; open the listing itself, not the results.'
+        if not thumbs and not nxt: plan = [(1, None)]
+        elif thumbs: plan = [(n, e) for n, e in thumbs[:12]]
+        else: plan = [(1, None)] + [(i, nxt) for i in range(2, 13)]
+        page = self.urls[-1] if self.urls else ''
+        self.io.emit('act', f'check {len(plan) if thumbs else "up to 12"} photos: {question[:80]}')
+        sysm = ('You are shown ONE photo from a web page (a listing or product). Answer the question about this photo only, '
+                'from what is actually visible in it. If the photo does not show the thing asked about, visible = false. '
+                'Never guess from the rest of the listing.')
+        seen_md5, out, shown = set(), [], 0
+        for n, el in plan:
+            if el is not None:
+                await self.hcall('click', 20, x=int(el['x'] + el['w'] / 2), y=int(el['y'] + el['h'] / 2))
+                await asyncio.sleep(1.2)
+                b2 = main_photo(raw(await self.hcall('look', 60, read=False, shot='', marks=False)))
+                if b2: box = b2
+            path = os.path.join(self.dir, f'photo{n:02d}.jpg')
+            await self.hcall('shot', 30, path=path, rect={'x': box['x'], 'y': box['y'], 'w': box['w'], 'h': box['h']})
+            with open(path, 'rb') as f: img = f.read()
+            h = hashlib.md5(img).hexdigest()
+            if h in seen_md5:
+                if not thumbs: break                         # the arrow went round to a photo it already saw: the end
+            seen_md5.add(h); shown += 1
+            try:
+                a = await asyncio.to_thread(self.m.json, sysm, f'Question: {question}', self.PHOTO_ANSWER, img, 300)
+            except Exception as e:
+                out.append(f'photo {n}: (no answer: {e})'); continue
+            vis = bool(a.get('visible')); ans = str(a.get('answer') or '').strip()[:160]
+            line = f'photo {n}: ' + (f'{ans} (sure: {a.get("sure", "?")})' if vis else f'does not show it ({ans})' if ans else 'does not show it')
+            out.append(line); self.io.emit('output', line, image=os.path.basename(path))
+        pv = getattr(self, 'photo_views', {}); self.photo_views = pv
+        pc = getattr(self, 'photo_checked', {}); self.photo_checked = pc
+        k = self.link_key(page) if page else ''
+        pv[k] = pv.get(k, 0) + shown
+        pc[k] = {int(m.group(1)) for m in re.finditer(r'^photo (\d+): (?!does not show|\(no answer)', '\n'.join(out), re.M)}
+        self.io.emit('ok', f'checked {shown} photo(s)')
+        showed = sorted(pc[k])
+        return (f'PHOTOS of {page or "this page"} - {question}\n' + '\n'.join(out) + '\n' +
+                (f'Photos that showed it: {", ".join(map(str, showed))}. Cite those numbers.' if showed else
+                 'No photo showed it: write "can\'t tell" for it.'))
+
+    PHOTO_CLAIM = re.compile(r'\b(photo|picture|image|pic)s?\s*#?\s*\d+\b|\b(photos?|pictures?) show|'
+                             r'\bno\b[\w ]{0,20}\b(photos?|pictures?|images?)\b', re.I)   # "no seat photos" is a claim about them too
+
+    def unseen_photos(self, text):
+        """A line that says a photo showed something, for a page where it never stepped through the photos (seen
+        2026-12-13: "photo 72 shows cloth" - 72 was the number of a text on the screen, and no photo was ever opened)."""
+        if not self.looked_up: return ''
+        pv = getattr(self, 'photo_views', {})
+        here = self.link_key(self.urls[-1]) if self.urls else ''
+        for line in (text or '').splitlines():
+            if not self.PHOTO_CLAIM.search(line): continue
+            keys = [self.link_key(u.group(0)) for u in self.URL.finditer(line)] or [here]
+            checked = getattr(self, 'photo_checked', {})
+            cited = {int(x) for x in re.findall(r'\b(?:photo|picture|image|pic)s?\s*#?\s*(\d+)', line, re.I)}
+            for k in keys:
+                if k in checked and cited and not cited <= checked[k]:
+                    self.io.emit('fail', f'refused: cites photo {", ".join(map(str, sorted(cited - checked[k])))}, which did not show it')
+                    return (f'NOT accepted: check_photos found it in photo(s) {", ".join(map(str, sorted(checked[k]))) or "none"} of '
+                            f'that page, and this line cites {", ".join(map(str, sorted(cited)))}. Cite the photos that showed it, '
+                            'or write "can\'t tell".')
+            if not any(pv.get(k) for k in keys):
+                self.io.emit('fail', 'refused: says a photo showed something, but no photo was opened on that page')
+                return ('NOT accepted: this line says what the photos show (or don\'t), but you have not looked at the photos '
+                        'on that page. Open the listing and use check_photos with your question: it goes through every photo '
+                        'and tells you which ones showed it. Then cite those photo numbers.')
+        return ''
+
+    @classmethod
+    def price_key(cls, m): return f'{float(m.group(1).replace(",", "") + (m.group(2) or "")):.2f}'
+
     def unread_prices(self, text):
         """Prices in text that appear nowhere in what this run read (or the request), when it looked things up online.
         A made-up price is the worst thing it can hand someone, so these are refused."""
         if not self.looked_up: return []
-        def norm(m): return f'{float(m.group(1).replace(",", "") + (m.group(2) or "")):.2f}'
+        norm = self.price_key
         seen = {norm(m) for t in self.seen + [self.a.task] for m in self.PRICE.finditer(str(t))}
         out = []
         for m in self.PRICE.finditer(text or ''):
             v = norm(m)
             if v not in seen and m.group(0) not in out: out.append(m.group(0))
         # a price it did read must also belong to the thing it is written next to: the words around the price on that
-        # line (links left out) have to share at least two real words with a line it read that has that price
-        lines_read = [l for t in self.seen + [self.a.task] for l in str(t).splitlines() if '$' in l]
+        # line (links left out) have to share at least two real words with what it read around that price. "Around" is
+        # the price's line plus the 3 lines before it and 1 after: many pages put the price on a line of its own under
+        # the title (Facebook Marketplace: "2004 Toyota Prius Hatchback 4D" / "$3,495"), seen 2026-12-12.
+        lines_read = []
+        for t in self.seen + [self.a.task]:
+            ls = str(t).splitlines()
+            for i, l in enumerate(ls):
+                if '$' in l: lines_read.append((l, ' '.join(ls[max(0, i - 3):i + 2])))   # (its line, the words around)
+        pages = getattr(self, 'page_prices', {})
         for line in (text or '').splitlines():
             bare = re.sub(r'https?://\S+|\(\s*\)', ' ', line)
+            # the line links to a page this run had open that showed this price: it is that page's price
+            own = set().union(*[pages.get(self.link_key(u.group(0)), set()) for u in self.URL.finditer(line)])
             for m in self.PRICE.finditer(bare):
                 v = norm(m)
-                if v not in seen or m.group(0) in out: continue
+                if v not in seen or m.group(0) in out or v in own: continue
                 mine = self.words(bare)
                 if len(mine) < 2: continue                     # nothing to compare (a bare total, a short label)
-                best = max((len(mine & self.words(l)) for l in lines_read if any(norm(x) == v for x in self.PRICE.finditer(l))), default=0)
+                best = max((len(mine & self.words(near)) for l, near in lines_read if any(norm(x) == v for x in self.PRICE.finditer(l))), default=0)
                 if best < min(2, len(mine)): out.append(f'{m.group(0)} (that price was for something else)')
         return out
 

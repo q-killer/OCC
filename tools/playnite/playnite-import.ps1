@@ -8,7 +8,8 @@
   How: (1) games = Desktop and Start-menu shortcuts whose target is under a game folder (uninstallers, manuals,
   editors and settings are skipped); a shortcut named after its .exe takes its game folder's name. (2) GOG id from the
   game's goggame-*.info, else GOG's public catalog by title, used only on a close title match (no wrong art).
-  (3) cover, background and icon from GOG's public API. (4) games.json + art go to <Playnite data>\ExtensionsData\
+  (3) cover, background and icon from GOG's public API; for games GOG doesn't sell, from GOG's games database (the one
+  GOG Galaxy uses) by the Steam or database id in art-ids.json. (4) games.json + art go to <Playnite data>\ExtensionsData\
   occ-import; the extension adds games the library lacks and fills missing art when Playnite starts. Re-running is safe:
   existing games are matched by name and only get missing art. Report: logs\playnite-import.txt.
 #>
@@ -44,7 +45,8 @@ foreach ($pl in $places) {
         $l = $sh.CreateShortcut($lnk.FullName); $t = $l.TargetPath
         $root = $roots | Where-Object { $t -and $t.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
         if (-not $root -or $lnk.BaseName -match $skip -or $t -notmatch '\.exe$') { continue }
-        $dir = Join-Path $root (($t.Substring($root.Length + 1)) -split '\\')[0]
+        $first = (($t.Substring($root.Length + 1)) -split '\\')[0]
+        $dir = if ($first -eq (Split-Path $t -Leaf)) { $root } else { Join-Path $root $first }   # the .exe may sit right in the root
         $name = $lnk.BaseName -replace '\s*-\s*Shortcut$', ''
         if ($name -match '\.exe$|_game$|^[\w.]+_\w+$') { $name = ((Split-Path $dir -Leaf) -replace '[._]+', ' ').Trim() }   # "Conviction_game.exe - Shortcut"
         if ($games.Contains($name)) { continue }
@@ -73,18 +75,42 @@ function Get-Art($url, $file) {
     try { Invoke-WebRequest $url -OutFile $p -TimeoutSec 30 -UseBasicParsing -Headers @{ 'User-Agent' = 'OpenCruiseControl' }; if ((Get-Item $p).Length -gt 2000) { return $p } } catch { }
     Remove-Item $p -ErrorAction SilentlyContinue; $null
 }
+$artIds = @{}   # games GOG doesn't sell: their id in GOG's games database
+$af = Join-Path $PSScriptRoot 'art-ids.json'
+if (Test-Path $af) { (Get-Content $af -Raw | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $artIds[($_.Name.ToLower() -replace '[^a-z0-9]', '')] = $_.Value } }   # letters and digits only: "Clancy's" = "Clancys"
 foreach ($g in $games.Values) {
     $id = $g.gogId
+    $ref = $artIds[($g.name.ToLower() -replace '[^a-z0-9]', '')]   # an id given in art-ids.json beats a title search
     if (-not $id) {   # same game on another engine (e.g. "The Ultimate DOOM (UZDoom)") borrows the original's id
         $base = ($g.name -replace '\s*\(.*\)\s*$', '').Trim()
         $twin = $games.Values | Where-Object { $_.gogId -and $_.name -eq $base } | Select-Object -First 1
         if ($twin) { $id = $twin.gogId }
     }
-    if (-not $id) {
+    if (-not $id -and -not $ref) {
         $c = Get-Json ('https://catalog.gog.com/v1/catalog?limit=20&productType=in:game,pack&query=like:' + [uri]::EscapeDataString($g.name))
         $best = $null; $score = 0
         foreach ($pr in @($c.products)) { $s = Get-Similarity $g.name $pr.title; if ($s -gt $score) { $best = $pr; $score = $s } }
         if ($best -and $score -ge 0.75) { $id = $best.id; Say "  $($g.name): catalog match '$($best.title)'" }
+    }
+    if (-not $id -and $ref -and $ref -isnot [string]) {   # image URLs given directly; a missing background uses the cover
+        $safe = $g.name -replace '[^\w]+', '_'
+        $g.cover = Get-Art $ref.cover "$safe-cover.jpg"
+        $g.background = Get-Art $(if ($ref.background) { $ref.background } else { $ref.cover }) "$safe-bg.jpg"
+        if ($ref.icon) { $g.icon = Get-Art $ref.icon "$safe-icon.png" }
+        if ($ref.tag) { $g.artTag = [string]$ref.tag }   # a new tag makes Playnite replace this game's art once
+        if (-not $g.background -and $ref.background) { $g.background = Get-Art $ref.cover "$safe-bg.jpg" }
+        Say "  $($g.name): art from art-ids.json cover=$([bool]$g.cover) background=$([bool]$g.background)"
+        continue
+    }
+    if (-not $id -and $ref -match '^(steam|gamesdb):(\d+)$') {
+        $u = if ($Matches[1] -eq 'steam') { "https://gamesdb.gog.com/platforms/steam/external_releases/$($Matches[2])" } else { "https://gamesdb.gog.com/games/$($Matches[2])" }
+        $gd = Get-Json $u; $gm = if ($gd.game) { $gd.game } else { $gd }
+        $safe = $g.name -replace '[^\w]+', '_'
+        $g.cover = Get-Art $gm.vertical_cover.url_format "$safe-cover.jpg"
+        $g.background = Get-Art $gm.background.url_format "$safe-bg.jpg"
+        $g.icon = Get-Art $gm.square_icon.url_format "$safe-icon.png"
+        Say "  $($g.name): GOG games database ($ref) cover=$([bool]$g.cover) background=$([bool]$g.background) icon=$([bool]$g.icon)"
+        continue
     }
     if (-not $id) { Say "  $($g.name): no close match in GOG's catalog, no art"; continue }
     $safe = $g.name -replace '[^\w]+', '_'
@@ -106,7 +132,9 @@ if (-not $NoRestart) {
     $p = Get-Process Playnite.DesktopApp -ErrorAction SilentlyContinue
     if ($p) { $p | ForEach-Object { $null = $_.CloseMainWindow() }
               for ($i = 0; $i -lt 20 -and (Get-Process Playnite.DesktopApp -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-              if (Get-Process Playnite.DesktopApp -ErrorAction SilentlyContinue) { Stop-Process -Name Playnite.DesktopApp -Force; Start-Sleep 2 } }
+              if (Get-Process Playnite.DesktopApp -ErrorAction SilentlyContinue) { Stop-Process -Name Playnite.DesktopApp -Force }
+              # Playnite refuses to start while the old copy is still closing ("another instance is running")
+              for ($i = 0; $i -lt 30 -and (Get-Process Playnite.DesktopApp -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 } }
     Start-Process $exe
     for ($i = 0; $i -lt 120 -and -not (Test-Path $imp); $i++) { Start-Sleep 1 }
     if (Test-Path $imp) { Get-Content $imp | ForEach-Object { Say $_ } } else { Say 'Playnite did not report an import within 2 minutes (is the extension enabled in Add-ons?).' }

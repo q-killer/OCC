@@ -1,0 +1,39 @@
+{
+  "_about": "Art for games GOG doesn't sell. Either steam:<Steam app id> / gamesdb:<GOG games database id> (GOG's games database, the one GOG Galaxy uses), or an object of image URLs {cover, background, icon}. Used by playnite-import.ps1 when GOG's catalog has no match; names match on letters and digits only. An entry with a tag replaces the game's art in Playnite once (change the tag to replace it again); without one, only missing art is filled.",
+  "Tom Clancy's Splinter Cell: Conviction": "steam:33220",
+  "Unreal Tournament 2004": "steam:13230",
+  "Duke Nukem 3D": "steam:225140",
+  "Duke Nukem - Manhattan Project": "steam:240200",
+  "Colin McRae Rally 2005": "gamesdb:51142059159918559",
+  "OpenArena": {
+    "cover": "https://cdn2.steamgriddb.com/grid/7c61e530e2585132c298dceb5489cb3f.png",
+    "background": "https://cdn2.steamgriddb.com/hero/a54fb67809f65dbccdb1ce940316d16e.png",
+    "tag": "steamgriddb-1"
+  },
+  "OpenArena - RatMod": {
+    "cover": "https://cdn2.steamgriddb.com/grid/b741f7e762e1928242de7ba07d3bf447.png",
+    "background": "https://cdn2.steamgriddb.com/hero/9eb00221d882cdb5f920819f765bae61.png",
+    "tag": "steamgriddb-1"
+  },
+  "OpenArena OmegA": {
+    "cover": "https://img.itch.zone/aW1nLzIxMDQxMDU4LmpwZw==/original/lr9YR7.jpg",
+    "background": "https://img.itch.zone/aW1hZ2UvMzUzMjM2NC8yMTA0MDMxMS5qcGc=/original/dgkZyC.jpg"
+  },
+  "OpenArena - Superheroes Arena": {
+    "cover": "https://media.moddb.com/images/mods/1/1/431/logo.1.jpg",
+    "background": "https://media.moddb.com/images/mods/1/1/431/748.jpg"
+  },
+  "OpenArena - DeFRaG": {
+    "cover": "https://cdn2.steamgriddb.com/grid/b80915cf8a706fd04fbae4a493098d18.png",
+    "background": "https://media.moddb.com/images/mods/1/22/21378/freaktrain1.jpg",
+    "tag": "steamgriddb-1"
+  },
+  "OpenArena - Ultra Freeze Tag": {
+    "cover": "https://lvlworld.com/q3mod/Ultra_Freeze_Tag/main1920x1080.jpg",
+    "background": "https://lvlworld.com/q3mod/Ultra_Freeze_Tag/main1920x1080.jpg"
+  },
+  "OpenArena - Rocket Arena 3": {
+    "cover": "https://lvlworld.com/q3mod/Rocket_Arena_3/main1920x1080.jpg",
+    "background": "https://lvlworld.com/q3mod/Rocket_Arena_3/main1920x1080.jpg"
+  }
+}

@@ -1,7 +1,7 @@
-OPEN CRUISE CONTROL v7.10.2 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.4 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
-Files: 240. Generated 2026-12-11.
+Files: 241. Generated 2026-12-13.
 
 ff190261748ba38a632d34535b23e12a64e3c9e0570538f67e0a66a28f92d087	221	.gitattributes	keeps every file byte for byte on checkout (MANIFEST hashes; no CRLF conversion)
 76c29c646bb374b7c6253305dae5d7ddb09dd66d062bb6e0000f9cce2b19e400	805	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
@@ -32,7 +32,7 @@ a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
 d2a6e1da90eeb2e88da4099377f5828b14de2d0c93a93df2068fec7e959d3781	6383	openadapt/admin-task.ps1	admin mode: run ONE agent task as administrator, after Windows' own admin prompt.
 da09b63693debaec24908ce3977b07108a654c719b7ffc55e91b86222d446fd2	4487	openadapt/agent-run.ps1	start one agent run in this console: shared by console.ps1 (OCC in a terminal) and admin-task.ps1.
-00b2da74d0cbe4597f435e0f599af17188349fde7a3ead062e9286675f081682	142792	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+539c2ab5a9addf674e7ae83341300279f29633d09dbffaa856faeedd16880986	153246	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 d7e72a74f9a68d15142a154ecf361fdbd1e281d6e8f0906eb37161358385ab6a	10716	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -93,7 +93,7 @@ a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/n
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-15fdc9f60dc85eb634dd3f08d6ad6b64e75c3820174366a757c3571174816d70	90045	openadapt/README.md	Open Cruise Control: the engine room
+11566a3045081df0cd921ca1a012e3a858808c35b3fc2fa9e26a7109699785ac	92800	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -201,7 +201,7 @@ d7922a9f6bb950869a818d2221bea4e12c728add1ce2aac8139381c4fb87e89a	10635	tools/net
 eded1549c2de87c4a3a591e471197848df77ed2bf01964565a66cc1c6d14f12c	205	tools/occ-terminal.bat	Open Cruise Control in a terminal, no browser needed (openadapt\console.ps1)
 20e8a2641ebec3e1121d79d2e8aa490fc865011321c2a0a7389b92b0d6be8922	348	tools/occ-test.bat	run everyday test requests through OCC's agent and record the results (tools\occ-test\results).
 c83895791cb9ff85eedee38d15cdbca38906eacd469b1a8b3aef09f74a67c46c	6501	tools/occ-test/fresh-install-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>] (results in Documents\occ-tests)
-3ba2003bce1204acfc21ee9b5ea4ff0823268917100d025c1ca71d628d9ee6e9	16785	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
+8f130c5efc76ce0992ad844a464dd59298380817ef5f83fb1fb2c3d9e8abfd31	21871	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
 c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-test/install-race-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\install-race-test.ps1 -From <kit zip> (results in Documents\occ-tests)
 bd5f82d15064d0d7733dd5cebe5064d70847920f49548ff9e42359237bd2affa	2922	tools/occ-test/mock_telegram.py	a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect.
 0f9bdd0529969155a9a25c103c5b46d269f554972e432a910f3c44ef9c2646c3	6784	tools/occ-test/occ_test.py	runs a set of everyday requests through OCC's agent, one after another, and records what happened.
@@ -215,9 +215,10 @@ c03a2584acd9abb328affdb8f6073a2d63b6d3bbe88e131875d5e549281ff5ab	3451	tools/ocr-
 476b5fc57e12f05946cceda03f886831ed127ea3d755d8d2786d2f8ac7204859	818	tools/office.ps1	run office.py (PDF, Word, Excel, PowerPoint and more) on the kit's own Python. Same arguments:
 d9cf72eff79ae5c3cad8dbcf5e3fd68417ebc1372dbf55fa91494377d771a1ca	39715	tools/office.py	read, search, fill, assemble, convert and create PDF, Word, Excel, PowerPoint and other office files.
 76fbc1da012e81cfdd0577857ebc0ada36b8c385c7de8805d1da8b156529f6c5	243	tools/playnite-import.bat	put this PC's games into Playnite with box art (playnite\playnite-import.ps1)
+abf4ef88b25fbb3c1f975b4ee9a8e836557533f38c183b54300412e0ebbd1969	2187	tools/playnite/art-ids.json	
 6f9912ba9baf2f125301911a15a82bca5de6a036b5222e1dc5db3b679d5cf8a0	137	tools/playnite/OccLibraryImport/extension.yaml	Playnite script extension manifest for OCC Library Import
-e97fbcc297263c3a519c451a83d08a33706d7ee25487f55bc389f57f593ad261	3069	tools/playnite/OccLibraryImport/OccLibraryImport.psm1	Playnite script extension: adds the staged games and their box art when Playnite starts
-8e7e8b4ac7d7729097f4c8d496bbef738ca3531001c45ba581314128857de554	9080	tools/playnite/playnite-import.ps1	put this PC's games into Playnite, with box art, without Playnite's library plugins. No admin.
+853db1cf4f168753cc669ffac3a0a4ca653d71d791b20e2a26933b60b082e599	6378	tools/playnite/OccLibraryImport/OccLibraryImport.psm1	Playnite script extension: adds the staged games and their box art when Playnite starts
+bab2b7709c6c2878a77ec352d21da00c7b3b6185d9819f031bc63b5a365e7176	11565	tools/playnite/playnite-import.ps1	put this PC's games into Playnite, with box art, without Playnite's library plugins. No admin.
 d0b743137d572b65726825c793b38fa8706c51eea4926b65cdd154389ed06462	2906	tools/pointer-check.ps1	mouse pointer settings that confuse screen reading. No admin.
 6481c5f1fbed40d41046b3804a6913924f82513ac32d4fa673225a1e91f9a843	3185	tools/prune-python.py	take what the old engines left behind out of the kit's Python (v7.0 and older carried the browser
 6608804a0acc71926dc4db1cbd16b51d1361fb821919addfc258655c86f02386	7393	tools/put.ps1	copy files or a folder to a shared drive (\\server\share\...), a mapped drive, a OneDrive/SharePoint
@@ -242,4 +243,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 2470773645beca90c5cb4313cf73da23f402c4835a658888c185269fa8cefd7e	4830	tools/voice/setup-whisper.ps1	Adds Whisper for listening: whisper.cpp (checked against GitHub's SHA-256) and a pinned English model, no admin.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-b7528c8ef9aa8099b0d15cfd49f7cbae2e2779d96c7ea78cd077ad8b67409a67	7	VERSION	the version of this release (what the updater compares)
+0cdd75accb3856920b1d758f9201d1dc0a26b66d0f04e9985f4ad0ff2291bbb4	7	VERSION	the version of this release (what the updater compares)

@@ -177,6 +177,73 @@ check('... but only twice', a.short_coverage('done') != '' and a.short_coverage(
 a.short_refused = 0
 check('saying there are no more is accepted', a.short_coverage('Only 1 Prius matched; no more matching results.') == '')
 
+print('== the Prius run of 2026-12-12: the price sits on its own line under the title')
+a = screen_agent(True)
+a.looked_up = True; a.a.task = 'Find a Prius.'
+a.seen = ['SCREEN NOW\n[63] ScreenText "2004 Toyota prius Hatchback 4D"\n[64] ScreenText "$3,495"\n'
+          '[65] ScreenText "Dealership listed 2 hours ago in Kalamazoo, MI"\n[90] ScreenText "Related: 2012 Honda Civic"\n[91] ScreenText "$7,900"']
+check('a price under its title counts as that listing\'s',
+      a.unread_prices('2004 Toyota Prius | $3,495 | 227,000 miles | Kalamazoo') == [])
+check('the same price next to some other thing is still refused',
+      a.unread_prices('2012 Honda Civic | $3,495 | Chicago, IL') != [])
+row = '2004 | $3,495 | 227,000 | no (cloth) | photo 3 | Kalamazoo, MI | https://www.facebook.com/marketplace/item/4144185055885824/'
+a.page_prices = {}
+check('a bare row (no words in common) without its page is refused', a.unread_prices(row) != [])
+a.page_prices = {a.link_key('https://www.facebook.com/marketplace/item/4144185055885824/?ref=search&x=1'): {'3495.00'}}
+check('a row linking the page that showed that price passes', a.unread_prices(row) == [])
+check('... but not a price that page never showed',
+      a.unread_prices(row.replace('$3,495', '$7,900')) != [])
+
+print('== the Prius run of 2026-12-13: photo claims need photos opened; Facebook photo buttons step through')
+a = screen_agent(True)
+a.looked_up = True; a.a.task = 'Find a Prius.'
+a.urls = ['https://www.facebook.com/marketplace/item/4780821428842128/?ref=search&x=1']
+row = '2006 | $4,500 | 195,650 | no (cloth) | photo 72 | Waukegan, IL | https://www.facebook.com/marketplace/item/4780821428842128/'
+check('"photo 72" with no photo ever opened is refused', 'not looked at the photos' in a.unseen_photos(row))
+check('a line that names no photo is not checked', a.unseen_photos(row.replace('photo 72', 'description')) == '')
+check('"no seat photos" without opening any photo is refused (run 8 of 2026-12-13)',
+      'check_photos' in a.unseen_photos(row.replace('photo 72', 'no seat photos')))
+check('"View next image" counts as a photo step', bool(m.PHOTO_STEP.search('View next image')) and bool(m.PHOTO_STEP.search('View photo 3')))
+check('... and is not a repeat-click limit', bool(m.STEP_THROUGH.match('View next image')) and bool(m.STEP_THROUGH.match('View photo 12')))
+check('"Messenger" is not a photo step', not m.PHOTO_STEP.search('Messenger, 1 unread'))
+a.photo_views = {a.link_key(a.urls[-1]): 3}
+check('after stepping through that page\'s photos the line passes', a.unseen_photos(row.replace('photo 72', 'photo 3')) == '')
+check('... but not for another listing it never opened photos on',
+      a.unseen_photos(row.replace('4780821428842128', '1234567890123456').replace('photo 72', 'photo 3')) != '')
+
+print('== check_photos: clicks through a listing\'s photos and asks about each one alone')
+async def photos():
+    a = screen_agent(True); a.dir = tempfile.mkdtemp(prefix='occ-photos-'); a.looked_up = True
+    a.urls = ['https://www.facebook.com/marketplace/item/4780821428842128/?ref=x']
+    page = {'n': 1}
+    els = [{'name': 'Product photo of 2006 Toyota Prius', 'type': 'Image', 'x': 10, 'y': 180, 'w': 1180, 'h': 1300}] + \
+          [{'name': f'View photo {i}', 'type': 'Button', 'x': 300 + 60 * i, 'y': 1900, 'w': 50, 'h': 40} for i in range(1, 6)] + \
+          [{'name': 'View next image', 'type': 'Button', 'x': 1120, 'y': 1050, 'w': 60, 'h': 60}]
+    clicks = []
+    async def hcall(what, *x, **k):
+        if what == 'look': return {'window': {'process': 'chrome', 'title': 'Marketplace'}, 'elements': els}
+        if what == 'click':
+            clicks.append(k['x']); page['n'] = (k['x'] - 300 - 25) // 60
+        if what == 'shot':
+            with open(k['path'], 'wb') as f: f.write(f'picture {page["n"]}'.encode())
+        return {}
+    a.hcall = hcall
+    asked = []
+    def fake_json(system, user, schema, image=None, tokens=0):
+        asked.append(image)
+        n = int(image.decode().split()[-1])
+        return {'visible': n == 4, 'answer': 'grey woven cloth seats' if n == 4 else 'outside of the car', 'sure': 'high'}
+    a.m = types.SimpleNamespace(vision=True, name='test', json=fake_json)
+    r = await a.check_photos('Are the front seats visible? Leather or cloth?')
+    check('every thumbnail is clicked and each photo asked about on its own', len(clicks) == 5 and len(asked) == 5 and asked[0] == b'picture 1')
+    check('the answer names the photo that showed it', 'photo 4: grey woven cloth seats' in r and 'Photos that showed it: 4' in r)
+    row = '2006 | $4,500 | 195,650 | no (cloth) | photo 4 | Waukegan, IL | https://www.facebook.com/marketplace/item/4780821428842128/'
+    check('a row citing that photo passes', a.unseen_photos(row) == '')
+    check('a row citing a photo that did not show it is refused', 'Cite the photos that showed it' in a.unseen_photos(row.replace('photo 4', 'photo 2')))
+    blind = screen_agent(False)
+    check('a model that cannot see images is told so', "can't see images" in await blind.check_photos('seats?'))
+asyncio.run(photos())
+
 async def appends():
     a = screen_agent(True)
     a.work = tempfile.mkdtemp(); a.looked_up = True; a.urls = ['https://www.facebook.com/marketplace/item/111/']

@@ -59,6 +59,36 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.4: The agent on Facebook Marketplace - checks photos one at a time, and can't claim what it didn't see
+
+From test runs searching Marketplace for a Prius with leather seats (often not stated, so the photos decide):
+- New tool check_photos: the kit clicks through the photos of the page in front (the "View photo N" thumbnails, or
+  "View next image" until it comes round), takes a picture of just the main photo each time, and asks the model one
+  narrow question about it ("Are the front seats visible? Leather or cloth?"). The answer says which photos showed it.
+  A small vision model answers one picture at a time far better than it judges a whole page.
+- A result that says a photo showed something is refused unless photos on that page were actually opened, and after
+  check_photos, unless it cites a photo that showed it (it had written "photo 72 shows cloth": 72 was a number on
+  the screen, and the photo it opened was the front of the car). "No seat photos" counts as a claim about the photos
+  too: it needs them looked at first.
+- Prices printed on their own line under the title (Marketplace) count for that listing; a row that links the page
+  that showed the price passes. Every row had been refused as "that price was for something else".
+- A mistyped link is reported as the link, not as an unread price, so the model fixes the right thing.
+- Photo buttons (View next image, View photo 3) step through like Next instead of hitting the repeat-click limit.
+- When it is stuck on a page or a result is already in the file, it is told alt+left goes back to the results.
+
+## v7.10.3: Playnite import - no duplicates, art for games GOG doesn't sell, mods as their own games
+
+- When Playnite's own library plugin (GOG, ...) has a game, its entry wins: OCC no longer adds its own copy, and one it
+  added earlier is removed after its play time, play count, last played date and favorite move over. Only entries OCC
+  made are removed, never game files; each removal is logged to removed-duplicates.txt with enough to re-add it.
+- Art for games GOG doesn't sell (tools\playnite\art-ids.json): GOG's games database (the one GOG Galaxy uses) by Steam
+  or database id, or image links given directly. An entry with a tag replaces that game's art once; without one, only
+  missing art is filled, so art set by hand is never overwritten.
+- The same program with other arguments is another game: a game's mods (+set fs_game ...) each get their own entry
+  instead of all but the first being taken for "already there".
+- A game whose .exe sits right in a scanned folder takes that folder as its install folder (not the .exe itself).
+- Waits for the old Playnite to exit before starting it again ("another instance is running" left it closed).
+
 ## v7.10.2: the Android app after a round of emulator testing (0.9); installers started with -Wait
 
 - **Android app 0.9, tested in MuMu Player (Android 15, landscape, model on CPU).**
