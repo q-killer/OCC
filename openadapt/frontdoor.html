@@ -77,6 +77,7 @@
   .chips button:hover { color:var(--text) }
   .qrrow { display:flex; gap:1rem; align-items:flex-start; margin:.5rem 0 .8rem } .qrrow small { display:block; margin:.2rem 0 }
   .qr { flex:0 0 auto; background:#fff; padding:6px; border-radius:10px; line-height:0 }
+  .tgCode { font-size:1.3em; letter-spacing:.15em; font-weight:700 } .tgCand { align-items:center; gap:.6rem; margin:.4rem 0 }
   .tgc { border:1px solid var(--line2); border-radius:12px; padding:.75rem .9rem; margin:.5rem 0; background:rgba(0,240,255,.03) }
   .spin { display:inline-block; width:.85em; height:.85em; border:2px solid var(--cyan); border-right-color:transparent; border-radius:50%; animation:r .8s linear infinite; vertical-align:-.1em; margin-right:.4rem }
   @keyframes r { to { transform:rotate(360deg) } }
@@ -281,17 +282,31 @@ function tgConnect(box, useSaved, onDone) {
     if (!r.ok) { if (useSaved && !token) { askToken(); say(r); } else say(r); return; }
     draw(`<div class="tgc"><b>${useSaved ? '' : '3. '}Scan this with your phone, then tap Start</b>
       <div class="qrrow"><div class="qr">${qr(r.link, 180)}</div><div>
-        <small>It opens your bot <b>${esc(r.bot)}</b> in Telegram with a one-time code. Tap <b>Start</b> at the bottom of the chat and you're done.</small>
-        <small>On this PC instead: <a href="${esc(r.link)}" target="_blank" rel="noopener">open the link</a>. The code works for 20 minutes.</small>
-        <small>Tapped Start and nothing happens? Send the bot this code as a message: <code>${esc(r.code)}</code></small>
+        <small>It opens your bot <b>${esc(r.bot)}</b> in Telegram. Tap <b>Start</b> at the bottom of the chat and you're done.</small>
+        <small>On this PC instead: <a href="${esc(r.link)}" target="_blank" rel="noopener">open the link</a>.</small>
+        <small>No Start button? Send the bot any message: you'll confirm it here. Or send this code: <code class="tgCode">${esc(r.code)}</code> (20 minutes)</small>
+        <div class="tgWho"></div>
         <div class="tgMsg"><span class="spin"></span>Waiting for you to tap Start...</div></div></div></div>`);
+    const showWho = c => {
+      const w = box.querySelector('.tgWho'); if (!w) return;
+      const list = c && c.who || [];
+      w.innerHTML = list.map(p => `<div class="row tgCand"><span><b>Is this you?</b> ${esc(p.name || 'Telegram user')}${p.username ? ' (@' + esc(p.username) + ')' : ''}</span>
+        <button class="go small" data-id="${esc(p.id)}">Connect</button></div>`).join('');
+      w.querySelectorAll('button[data-id]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const k = await api('/api/telegram/confirm', { id: b.dataset.id });
+        if (k.done) { stop = true; draw(note(k)); if (onDone) setTimeout(onDone, 2500); } else { b.disabled = false; say(k); }
+      });
+    };
+    let stop = false, whoKey = '';
     const t0 = Date.now();
     const poll = async () => {
-      if (!document.body.contains(box)) return;
+      if (stop || !document.body.contains(box)) return;
       const c = await api('/api/telegram/check', {});
+      if (stop) return;
       if (c.done) { draw(note(c)); if (onDone) setTimeout(onDone, 2500); return; }
-      if (!c.ok) { say(c); if (c.fatal || /ran out|Nothing is waiting/.test(c.message || '')) return; }   // else: a hiccup, keep trying
-      else if (c.seen) say(c);
+      if (!c.ok) { say(c); if (c.fatal || /ran out|Nothing is waiting|cancelled/.test(c.message || '')) return; }   // else: a hiccup, keep trying
+      else if (c.seen) { const k = JSON.stringify(c.who || []); if (k !== whoKey) { whoKey = k; showWho(c); } say(c); }
       else if (Date.now() - t0 > 60000) say({ ok: true, message: `Still waiting. In the chat with ${r.bot}, tap START (or RESTART) at the bottom, or send the code ${r.code}.` });
       if (Date.now() - t0 < 20 * 60000) setTimeout(poll, 2500); else say({ ok: false, message: 'Stopped waiting. Press the button again for a new code.' });
     };

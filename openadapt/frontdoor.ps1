@@ -497,6 +497,62 @@ function Save-AwaySettings([hashtable]$Change) {
     [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
 }
 
+# ---- Telegram connect: shared by /api/telegram/check and /api/telegram/confirm ----
+# Reads the waiting attempt and the bot's new messages. .done holds the answer when nothing more can happen this round.
+function Get-TgConnectState {
+    $f = Join-Path $AwayDir 'tg-connect.json'
+    $st = [ordered]@{ done = $null; file = $f; p = $null; ups = @(); tg = $null; cfg = $null }
+    if (-not (Test-Path $f)) { $st.done = [ordered]@{ ok = $false; done = $false; message = 'Nothing is waiting to connect. Start again.' }; return $st }
+    $p = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not ($p.PSObject.Properties.Name -contains 'bad')) { $p | Add-Member -NotePropertyName bad -NotePropertyValue @() }
+    $st.p = $p
+    if ((Get-Date) -gt [datetime]$p.expires) {
+        Remove-Item $f, (Join-Path $AwayDir 'tg-candidate.json') -Force -ErrorAction SilentlyContinue
+        $st.done = [ordered]@{ ok = $false; done = $false; message = 'That code ran out (20 minutes). Start again for a new one.' }; return $st
+    }
+    $tgf = Join-Path $AwayDir 'tg.json'
+    $st.tg = if (Test-Path $tgf) { Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{ offset = 0; user_id = $null; username = '' } }
+    $st.cfg = Get-TgConfig
+    # Away mode may have read the /start message first (it reads the same bot): then it has already paired.
+    if ($st.cfg -and $st.cfg.Token -eq $p.token -and $st.tg.user_id -and -not (Test-Path (Join-Path $AwayDir 'pair.json'))) {
+        Remove-Item $f, (Join-Path $AwayDir 'tg-candidate.json') -Force -ErrorAction SilentlyContinue
+        $st.done = [ordered]@{ ok = $true; done = $true; message = "Connected: @$($st.tg.username) gets notices and answers away mode." }; return $st
+    }
+    $off = if ($st.cfg -and $st.cfg.Token -eq $p.token) { [long]$st.tg.offset } else { 0 }
+    try { $st.ups = @(Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $off; timeout = 0; allowed_updates = @('message') }) 15) }
+    catch { $m = $_.Exception.Message; $st.done = [ordered]@{ ok = $false; done = $false; fatal = [bool]($m -match 'know that bot token'); message = $m } }
+    $st
+}
+# Everyone who messaged the bot privately during this attempt: newest message per person. Away mode, when it is
+# running, reads the bot first and leaves its senders in tg-candidate.json.
+function Get-TgCandidates($st) {
+    $since = try { [datetime]$st.p.started } catch { [datetime]::MinValue }
+    $msgs = @($st.ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' -and $_.message.from -and -not $_.message.from.is_bot } | ForEach-Object { $_.message })
+    $cf = Join-Path $AwayDir 'tg-candidate.json'
+    if (Test-Path $cf) { try { $c = Get-Content $cf -Raw -Encoding UTF8 | ConvertFrom-Json; if ([string]$c.code -eq [string]$st.p.code) { $msgs += @($c.messages) } } catch { } }
+    $msgs = @($msgs | Where-Object { [DateTimeOffset]::FromUnixTimeSeconds([long]$_.date).LocalDateTime -ge $since.AddSeconds(-5) })
+    $msgs | Group-Object { [string]$_.from.id } | ForEach-Object {
+        $m = $_.Group | Sort-Object { [long]$_.date } | Select-Object -Last 1
+        $name = (@([string]$m.from.first_name, [string]$m.from.last_name) | Where-Object { $_ }) -join ' '
+        [pscustomobject]@{ id = [string]$m.from.id; name = $name; username = [string]$m.from.username; msg = $m }
+    } | Select-Object -First 3
+}
+# Pairs the bot with the person who sent $msg: saves the chat, marks the bot's messages read, says hello.
+function Complete-TgConnect($p, $msg, $ups) {
+    $from = $msg.from
+    Set-TgConfig $p.token ([string]$msg.chat.id)
+    $tgf = Join-Path $AwayDir 'tg.json'
+    $last = if (@($ups).Count) { [long]((@($ups) | Measure-Object -Property update_id -Maximum).Maximum) + 1 } else { 0 }
+    if ($last) { try { $null = Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $last; timeout = 0 }) 15 } catch { } }   # mark read: the code can't be used again
+    elseif (Test-Path $tgf) { try { $last = [long](Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json).offset } catch { } }
+    $tg = [ordered]@{ offset = $last; user_id = [long]$from.id; username = [string]$from.username }
+    [IO.File]::WriteAllText($tgf, ($tg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+    Remove-Item (Join-Path $AwayDir 'tg-connect.json'), (Join-Path $AwayDir 'pair.json'), (Join-Path $AwayDir 'tg-candidate.json') -Force -ErrorAction SilentlyContinue
+    $who = if ($from.username) { "@$($from.username)" } else { [string]$from.first_name }
+    try { $null = Invoke-TgWith $p.token 'sendMessage' ([ordered]@{ chat_id = $msg.chat.id; text = "Connected to Open Cruise Control on $env:COMPUTERNAME. Notices come here, and in away mode only you ($who) can answer." }) 15 } catch { }
+    [ordered]@{ ok = $true; done = $true; message = "Connected: $who gets notices and answers away mode. A hello is on its way to Telegram." }
+}
+
 function Get-InboxItems {
     if (-not (Test-Path $InboxLog)) { return @() }
     $latest = [ordered]@{}
@@ -725,9 +781,9 @@ function Invoke-Api($req) {
             if (-not $token) { $cfg = Get-TgConfig; if ($cfg) { $token = $cfg.Token } }
             if ($token -notmatch '^\d{5,15}:[A-Za-z0-9_-]{30,60}$') { return [ordered]@{ ok = $false; message = 'That isn''t a bot token. BotFather sends one like 123456789:AAH4k... (numbers, a colon, then about 35 letters). Paste all of it.' } }
             try { $me = Invoke-TgWith $token 'getMe' @{} 15 } catch { return [ordered]@{ ok = $false; message = $_.Exception.Message } }
-            $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-            $rb = New-Object byte[] 10; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb)
-            $code = -join ($rb | ForEach-Object { $chars[$_ % $chars.Length] })
+            # 6 digits, easy to read off the screen and type. Guessing is capped: 5 wrong codes and it is cancelled.
+            $rb = New-Object byte[] 4; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb)
+            $code = '{0:D6}' -f ([BitConverter]::ToUInt32($rb, 0) % 1000000)
             New-Item -ItemType Directory -Force $AwayDir | Out-Null
             $exp = (Get-Date).AddMinutes(20).ToString('o')
             $cfg = Get-TgConfig
@@ -736,43 +792,46 @@ function Invoke-Api($req) {
                 if (Test-Path $tgf) { $t = Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json; $t.user_id = $null; $t.username = ''; [IO.File]::WriteAllText($tgf, ($t | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) }
             }
             $u8 = New-Object Text.UTF8Encoding($false)
-            [IO.File]::WriteAllText((Join-Path $AwayDir 'tg-connect.json'), ([ordered]@{ token = $token; bot = [string]$me.username; code = $code; expires = $exp; started = (Get-Date).ToString('o') } | ConvertTo-Json), $u8)
+            Remove-Item (Join-Path $AwayDir 'tg-candidate.json') -Force -ErrorAction SilentlyContinue
+            [IO.File]::WriteAllText((Join-Path $AwayDir 'tg-connect.json'), ([ordered]@{ token = $token; bot = [string]$me.username; code = $code; expires = $exp; started = (Get-Date).ToString('o'); bad = @() } | ConvertTo-Json), $u8)
             [IO.File]::WriteAllText((Join-Path $AwayDir 'pair.json'), ([ordered]@{ code = $code; expires = $exp } | ConvertTo-Json), $u8)   # away mode, if it's on, pairs with it too
             $link = "https://t.me/$($me.username)?start=$code"
             return [ordered]@{ ok = $true; bot = "@$($me.username)"; link = $link; code = $code
                                message = "Scan the code with your phone (or open the link), then tap Start in Telegram." }
         }
         '^/api/telegram/check$' {
-            $f = Join-Path $AwayDir 'tg-connect.json'
-            if (-not (Test-Path $f)) { return [ordered]@{ ok = $false; done = $false; message = 'Nothing is waiting to connect. Start again.' } }
-            $p = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ((Get-Date) -gt [datetime]$p.expires) { Remove-Item $f -Force; return [ordered]@{ ok = $false; done = $false; message = 'That code ran out (20 minutes). Start again for a new one.' } }
-            $tgf = Join-Path $AwayDir 'tg.json'
-            $tg = if (Test-Path $tgf) { Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{ offset = 0; user_id = $null; username = '' } }
-            $cfg = Get-TgConfig
-            # Away mode may have read the /start message first (it reads the same bot): then it has already paired.
-            if ($cfg -and $cfg.Token -eq $p.token -and $tg.user_id -and -not (Test-Path (Join-Path $AwayDir 'pair.json'))) {
-                Remove-Item $f -Force; return [ordered]@{ ok = $true; done = $true; message = "Connected: @$($tg.username) gets notices and answers away mode." }
-            }
-            try { $ups = @(Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $(if ($cfg -and $cfg.Token -eq $p.token) { [long]$tg.offset } else { 0 }); timeout = 0; allowed_updates = @('message') }) 15) }
-            catch { $m = $_.Exception.Message; return [ordered]@{ ok = $false; done = $false; fatal = [bool]($m -match 'know that bot token'); message = $m } }
-            # "/start <code>" from the link, "/pair <code>", or just the code typed into the chat (when Start did nothing)
+            # Two ways to finish: the one-time code arrives (from the link's Start, or typed), or the page shows who
+            # messaged the bot and the owner presses Connect on this PC (like a sign-in prompt: nothing to type).
+            $st = Get-TgConnectState
+            if ($st.done) { return $st.done }
+            $p = $st.p; $ups = $st.ups
             $hit = $ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' -and ([string]$_.message.text) -match "(^|[\s/])$([regex]::Escape($p.code))(\s|$)" } | Select-Object -Last 1
-            if (-not $hit) {
-                $seen = @($ups | Where-Object { $_.message -and $_.message.chat.type -eq 'private' }).Count
-                return [ordered]@{ ok = $true; done = $false; seen = $seen; code = $p.code; bot = "@$($p.bot)"
-                                   message = $(if ($seen) { "The bot got a message, but not the code. Send it this: $($p.code)" } else { 'Waiting for you to tap Start in Telegram...' }) }
+            if ($hit) { return (Complete-TgConnect $p $hit.message $ups) }
+            # Wrong 6-digit codes count once each (by update id); 5 of them cancel this code.
+            $bad = @($p.bad | Where-Object { $_ })
+            foreach ($u in $ups) { if ($u.message -and $u.message.chat.type -eq 'private' -and ([string]$u.message.text).Trim() -match '^(?:/(?:start|pair)\s+)?\d{6}$' -and $bad -notcontains [long]$u.update_id) { $bad += [long]$u.update_id } }
+            if ($bad.Count -ne @($p.bad | Where-Object { $_ }).Count) {
+                $p.bad = $bad; [IO.File]::WriteAllText($st.file, ($p | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
             }
-            $from = $hit.message.from
-            Set-TgConfig $p.token ([string]$hit.message.chat.id)
-            $last = [long](($ups | Measure-Object -Property update_id -Maximum).Maximum) + 1
-            try { $null = Invoke-TgWith $p.token 'getUpdates' ([ordered]@{ offset = $last; timeout = 0 }) 15 } catch { }   # mark read: the code can't be used again
-            $tg = [ordered]@{ offset = $last; user_id = [long]$from.id; username = [string]$from.username }
-            [IO.File]::WriteAllText($tgf, ($tg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
-            Remove-Item $f, (Join-Path $AwayDir 'pair.json') -Force -ErrorAction SilentlyContinue
-            $who = if ($from.username) { "@$($from.username)" } else { [string]$from.first_name }
-            try { $null = Invoke-TgWith $p.token 'sendMessage' ([ordered]@{ chat_id = $hit.message.chat.id; text = "Connected to Open Cruise Control on $env:COMPUTERNAME. Notices come here, and in away mode only you ($who) can answer." }) 15 } catch { }
-            return [ordered]@{ ok = $true; done = $true; message = "Connected: $who gets notices and answers away mode. A hello is on its way to Telegram." }
+            if ($bad.Count -ge 5) {
+                Remove-Item $st.file, (Join-Path $AwayDir 'pair.json'), (Join-Path $AwayDir 'tg-candidate.json') -Force -ErrorAction SilentlyContinue
+                return [ordered]@{ ok = $false; done = $false; message = 'Five wrong codes were sent to the bot, so that code is cancelled. Press the button again for a new one.' }
+            }
+            $who = @(Get-TgCandidates $st | ForEach-Object { [ordered]@{ id = $_.id; name = $_.name; username = $_.username } })
+            if ($who.Count) {
+                return [ordered]@{ ok = $true; done = $false; seen = $who.Count; who = $who; code = $p.code; bot = "@$($p.bot)"
+                                   message = 'Someone messaged your bot. If it''s you, press Connect.' }
+            }
+            return [ordered]@{ ok = $true; done = $false; seen = 0; code = $p.code; bot = "@$($p.bot)"; message = 'Waiting for you to tap Start in Telegram...' }
+        }
+        '^/api/telegram/confirm$' {
+            # The owner pressed Connect next to a name: only someone who messaged the bot during this attempt can be picked.
+            $st = Get-TgConnectState
+            if ($st.done) { return $st.done }
+            $pick = [string]$in.id
+            $c = @(Get-TgCandidates $st) | Where-Object { [string]$_.id -eq $pick } | Select-Object -First 1
+            if (-not $c) { return [ordered]@{ ok = $false; done = $false; message = 'That message is gone. Send the bot any message and try again.' } }
+            return (Complete-TgConnect $st.p $c.msg $st.ups)
         }
         '^/api/away/answer$' {
             if (-not [string]$in.id) { return [ordered]@{ ok = $false; message = 'Which choice?' } }

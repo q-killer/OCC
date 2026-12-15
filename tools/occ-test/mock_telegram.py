@@ -1,7 +1,8 @@
 """mock_telegram.py - (tools/occ-test) a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect. Written by Claude.
 Knows one bot token. getUpdates returns a "/start <code>" message once tap.txt (written by the test, like a phone
-tapping Start) holds the text. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
-import json, os, sys, time
+tapping Start) holds the text. Several messages: one per line as "<update id> <sender> <text>", sender "jon" (the owner)
+or any other name (a stranger); updates below the asked offset are left out, like Telegram. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
+import json, os, re, sys, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = sys.argv[2] if len(sys.argv) > 2 else HERE
@@ -24,11 +25,17 @@ class H(BaseHTTPRequestHandler):
         if method == 'getMe': return self.reply(200, {'ok': True, 'result': {'id': 123456789, 'is_bot': True, 'first_name': 'OCC Test', 'username': 'occ_test_bot'}})
         if method == 'getUpdates':
             off = int(body.get('offset') or 0); tap = os.path.join(STATE, 'tap.txt'); ups = []
-            if os.path.exists(tap) and off <= 1001:
-                text = open(tap, encoding='utf-8-sig').read().strip()   # -sig: a byte-order mark is not part of the message
-                ups = [{'update_id': 1001, 'message': {'message_id': 7, 'date': int(time.time()), 'text': text,
-                        'chat': {'id': 555000111, 'type': 'private', 'first_name': 'Jon'},
-                        'from': {'id': 555000111, 'is_bot': False, 'first_name': 'Jon', 'username': 'jon_test'}}}]
+            if os.path.exists(tap):
+                raw = open(tap, encoding='utf-8-sig').read().strip()   # -sig: a byte-order mark is not part of the message
+                lines = [l for l in raw.splitlines() if l.strip()]
+                multi = lines and all(re.match(r'^\d+ \w+ ', l) for l in lines)
+                for l in (lines if multi else [raw]):
+                    uid, who, text = (int(l.split(' ', 2)[0]), l.split(' ', 2)[1], l.split(' ', 2)[2]) if multi else (1001, 'jon', l)
+                    if uid < off: continue
+                    uidn, first, user = (555000111, 'Jon', 'jon_test') if who == 'jon' else (777000000 + len(who), who.title(), who)
+                    ups.append({'update_id': uid, 'message': {'message_id': uid, 'date': int(time.time()), 'text': text,
+                                'chat': {'id': uidn, 'type': 'private', 'first_name': first},
+                                'from': {'id': uidn, 'is_bot': False, 'first_name': first, 'username': user}}})
             return self.reply(200, {'ok': True, 'result': ups})
         if method == 'sendMessage':
             log('sent.jsonl', body); return self.reply(200, {'ok': True, 'result': {'message_id': 8}})

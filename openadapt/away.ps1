@@ -345,6 +345,15 @@ function Receive-Phone([int]$Wait) {
         $tg.offset = [long]$u.update_id + 1; Save-Json 'tg.json' $tg
         $m = if ($u.callback_query) { $u.callback_query.message } else { $u.message }
         $from = if ($u.callback_query) { $u.callback_query.from } else { $u.message.from }
+        # The page is connecting a phone: leave who wrote for it to show ("Is this you?"), since this loop reads the bot first.
+        if ($u.message -and $u.message.chat.type -eq 'private' -and $u.message.from -and -not $u.message.from.is_bot) {
+            $tc = Read-Json 'tg-connect.json' $null
+            if ($tc -and (Get-Date) -lt (ConvertTo-AwayTime $tc.expires)) {
+                $cand = Read-Json 'tg-candidate.json' $null
+                $list = if ($cand -and [string]$cand.code -eq [string]$tc.code) { @($cand.messages | Where-Object { [string]$_.from.id -ne [string]$u.message.from.id }) } else { @() }
+                Save-Json 'tg-candidate.json' ([ordered]@{ code = [string]$tc.code; messages = @(@($list | Select-Object -Last 4) + $u.message) })
+            }
+        }
         if (-not $m -or [string]$m.chat.id -ne $chat) { continue }
         $text = [string]$u.message.text
         # Pairing: once, with the code shown on the page; after that only that Telegram account is listened to.
@@ -504,7 +513,7 @@ if ($S.directives.messages -and -not $NoWatcher) {
     }
 }
 $hello = "Away mode is on. Watching: $($on -join ', ').$(if ($S.CanSendAsMe) { ' It may send replies as you when you pick one.' })"
-if ($tgOk -and -not $tg.user_id) { $hello += "`nNot paired yet: on the page, AWAY MODE > Pair my phone, then scan the code it shows (or send me the /pair code), so I can take your answers." }
+if ($tgOk -and -not $tg.user_id) { $hello += "`nNot paired yet: on the page, Modules > Phone notices > Connect Telegram, then send me any message and press Connect on the page, so I can take your answers." }
 $null = Say "$hello`n/help for commands."
 Write-Host $hello -ForegroundColor Cyan
 if (-not $tgOk) { Write-Host 'No Telegram address in notify.urls: choices are only on the page (AWAY panel).' -ForegroundColor Yellow }

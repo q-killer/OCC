@@ -59,6 +59,24 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.7: Telegram connects without a code to type, and the bot always answers
+
+Found 2026-12-15: connecting Telegram ended on "send the bot this code" with a 10-letter code, because tapping
+Start carried nothing (the chat with the bot already existed, so Telegram showed no Start button); and once
+connected, the bot said nothing back unless away mode was on.
+
+- Connect: any message to the bot during connecting shows *Is this you? Name (@username)* on the page with a
+  **Connect** button, like a sign-in prompt; pressing it pairs that account (frontdoor.ps1 /api/telegram/confirm).
+  Only people who messaged the bot during this attempt can be picked; the page gets names only, not the messages.
+- The fallback code is 6 digits (was 10 letters and digits). 5 wrong codes sent to the bot cancel it.
+- Away mode, if it's on while connecting, reads the bot first: it leaves the senders in logs\away\tg-candidate.json
+  for the page instead of dropping them. Its "not paired yet" hello now points to Modules > Phone notices.
+- The bot answers while away mode is off: the tray icon checks it every 10 seconds (openadapt\tg-doorman.ps1) and
+  answers the paired account only: /status, /away (turns away mode on), /help for anything else. Outbound HTTPS
+  only; it stays out of the way while away mode is on or the page is connecting a phone.
+- Test: tools\occ-test\tg-connect-test.ps1 (a stand-in Telegram on 127.0.0.1, against a copy of the kit; it refuses
+  to run on Q:\OCC itself). mock_telegram.py takes several messages and senders.
+
 ## v7.10.6: Names it writes must be ones it read; no reopening a result that's already written
 
 Page fix (found 2026-12-14: Settings and Phone notices stayed on "Checking" for good):

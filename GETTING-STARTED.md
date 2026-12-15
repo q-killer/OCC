@@ -108,6 +108,11 @@ OCC can tell you on your phone, through Telegram, when something needs you. Noth
    **Next**. Tip: open [web.telegram.org](https://web.telegram.org) on the PC to copy it easily.
 4. **Scan the second QR code** and tap **Start** in Telegram. That's it: the page says *Connected* and your phone
    gets a hello message. Only your account is connected; nobody else can talk to it.
+   No Start button (you had already opened the bot)? Send the bot any message, like "hi". The page shows
+   *Is this you?* with your Telegram name: press **Connect**. Or send the 6-digit code the page shows.
+
+Your bot always answers while the tray icon is running: `/status` (what OCC is doing), `/away` (turn on away mode
+from your phone), `/help`. With away mode on it does more: picking replies, `/do <request>` and the rest.
 
 ## Things worth knowing
 

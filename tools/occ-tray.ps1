@@ -13,6 +13,8 @@
   if you got "restart pending" and no "back", the PC is waiting at the sign-in screen.
   Watchdog: if the model engine (Ollama) was running and stops, it starts it again (at most every 10 minutes) and says
   so; once a day it warns when the drive holding the models has under 10 GB free.
+  Telegram: while away mode is off, it answers your bot every 10 seconds (/help, /status, /away) so the bot never
+  goes quiet (openadapt\tg-doorman.ps1; only the paired Telegram account, outbound HTTPS only).
   What it is NOT: no network listener, no keyboard or mouse hook, no admin; it reads process names, two registry keys
   and OCC's own logs. Log: logs\occ-tray.txt, state: logs\occ-tray-state.json.
 #>
@@ -22,6 +24,7 @@ $Kit = Split-Path $PSScriptRoot -Parent
 $Oa = Join-Path $Kit 'openadapt'
 . (Join-Path $Oa 'status.ps1')
 . (Join-Path $Oa 'agent-run.ps1')      # Start-KitModelEngine (the watchdog restarts a stopped engine)
+. (Join-Path $Oa 'tg-doorman.ps1')     # answers the Telegram bot while away mode is off
 $Logs = Join-Path $Oa 'logs'; New-Item -ItemType Directory -Force $Logs | Out-Null
 $LogFile = Join-Path $Logs 'occ-tray.txt'; $StateFile = Join-Path $Logs 'occ-tray-state.json'
 $Lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Open Cruise Control (tray).lnk'
@@ -179,5 +182,14 @@ $tick.add_Tick({
     if ((++$script:n % 5) -eq 0) { Show-Balloon (Invoke-RestartCheck); Show-Balloon (Invoke-DiskCheck) }   # every 5 minutes
 })
 $tick.Start()
+$script:tgErr = ''
+$tgTick = New-Object System.Windows.Forms.Timer; $tgTick.Interval = 10000
+$tgTick.add_Tick({
+    $tgTick.Stop()
+    try { $n = Invoke-TgDoorman; if ($n) { Log "Telegram: answered $n message(s)" }; $script:tgErr = '' }
+    catch { $e = $_.Exception.Message; if ($e -ne $script:tgErr) { Log "Telegram: $e" }; $script:tgErr = $e }   # each new error once
+    finally { $tgTick.Start() }
+})
+$tgTick.Start()
 try { [System.Windows.Forms.Application]::Run() }
 finally { $icon.Visible = $false; $icon.Dispose(); Log 'stopped'; $mutex.ReleaseMutex() }
