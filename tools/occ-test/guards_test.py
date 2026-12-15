@@ -286,6 +286,53 @@ async def arrows():
           r0.get('x') == 30 and r0.get('w') == 1140 and r0.get('y', 0) > 100 and r0.get('y', 0) + r0.get('h', 0) <= 1900)
 asyncio.run(arrows())
 
+print('== run 11 of 2026-12-13: names it never read; reopening a result already written')
+a = screen_agent(True); a.looked_up = True; a.a.task = 'Find a Prius. Columns: year | price | miles | city | link'
+a.seen = ['[60] Text "Listed 2 hours ago in Waukegan, IL"\n[68] Text "Driven 195,650 miles"']
+row = '2006 | $4,500 | 195,650 | no (cloth) | photo 5 | {} | https://www.facebook.com/marketplace/item/4780821428842128/'
+check('a city it read passes', a.unread_names(row.format('Waukegan, IL')) == '')
+check('a city it never read is refused', 'San Jose' in a.unread_names(row.format('San Jose')))
+check('... with or without the state', 'San Jose, CA' in a.unread_names(row.format('San Jose, CA')))
+check('plain words and a capitalised header are not names to check',
+      a.unread_names('Year | Price | City | Link') == '' and a.unread_names(row.format('not stated')) == '')
+check('a sentence (not a table line) is not checked', a.unread_names('I found one in San Jose.') == '')
+async def reopen():
+    a = screen_agent(True); a.looked_up = True; a.work = tempfile.mkdtemp(); a.a.task = 'Find a Prius.'
+    a.seen = ['2006 Toyota prius, $4,500, Waukegan, IL, Driven 195,650 miles']
+    a.urls = ['https://www.facebook.com/marketplace/item/4780821428842128/?ref=x']
+    a.name_page = {'just listed, 2006 toyota prius hatchback 4d, $4,500, waukegan': a.link_key(a.urls[0])}
+    r = await a._do(1, 'append_file', '2006 | $4,500 | 195,650 | Waukegan, IL | https://www.facebook.com/marketplace/item/4780821428842128/', 0, '', {'path': 'r.txt'})
+    check('the line goes in', 'added to' in str(r))
+    a.els = [{'n': 1, 'name': 'Just listed, 2006 Toyota prius Hatchback 4D, $4,500, Waukegan', 'ctrl': 'Hyperlink', 'x': 10, 'y': 10}]
+    r = await a._do(2, 'click', '', 1, '', {'action': 'click', 'target': 1})
+    check('reopening that listing is refused, with what to do instead', 'its line is in the file' in str(r) and 'Scroll down' in str(r))
+asyncio.run(reopen())
+
+print('== run 12 of 2026-12-13: {page} for the link; the duplicate names the page in front; cite the photos found')
+async def page12():
+    a = screen_agent(True); a.looked_up = True; a.work = tempfile.mkdtemp(); a.a.task = 'Find a Prius.'
+    a.seen = ['2006 Toyota prius, $2,200, Listed in Chicago, IL, Driven 145,000 miles',
+              '2006 Toyota prius, $4,500, Listed in Waukegan, IL, Driven 195,650 miles']
+    chi = 'https://www.facebook.com/marketplace/item/1223073290351361/'
+    wau = 'https://www.facebook.com/marketplace/item/4780821428842128/'
+    a.urls = [chi + '?ref=search', wau + '?ref=search']
+    a.front_url = chi + '?ref=search&tracking=x'
+    a.photo_checked = {a.link_key(chi): {3, 5, 6}}; a.photo_views = {a.link_key(chi): 8}
+    a.page_prices = {a.link_key(chi): {'2200.00'}, a.link_key(wau): {'4500.00'}}   # what each page showed (look fills it)
+    r = await a._do(1, 'append_file', "2006 | $2,200 | 145,000 | can't tell | description | Chicago, IL | {page}", 0, '', {'path': 'r.txt'})
+    check('a line that ignores the photos check_photos found is held once', 'photo(s) 3, 5, 6' in str(r))
+    r = await a._do(2, 'append_file', '2006 | $2,200 | 145,000 | no (cloth) | photo 3 | Chicago, IL | {page}', 0, '', {'path': 'r.txt'})
+    body = open(os.path.join(a.work, 'r.txt'), encoding='utf-8').read()
+    check('{page} becomes the exact address of the page in front, without the tracking part',
+          'added to' in str(r) and chi.rstrip('/') in body and '{page}' not in body and '?ref' not in body)
+    a.front_url = wau
+    r = await a._do(3, 'append_file', '2006 | $4,500 | 195,650 | no (cloth) | description | Waukegan, IL | ' + chi, 0, '', {'path': 'r.txt'})
+    check('the last link copied onto the next listing: told the page in front is another and to use {page}',
+          'already in the file' in str(r) and '4780821428842128' in str(r) and '{page}' in str(r))
+    r = await a._do(4, 'append_file', '2006 | $4,500 | 195,650 | no (cloth) | description | Waukegan, IL | {page}', 0, '', {'path': 'r.txt'})
+    check('... and with {page} it goes in', 'added to' in str(r))
+asyncio.run(page12())
+
 async def appends():
     a = screen_agent(True)
     a.work = tempfile.mkdtemp(); a.looked_up = True; a.urls = ['https://www.facebook.com/marketplace/item/111/']

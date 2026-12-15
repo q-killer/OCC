@@ -362,7 +362,8 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
   python       text = a Python 3.12 script to run (saved to a work folder; print what you need to see).
   write_file   path = where (relative = the run's work folder), text = the whole content.
   append_file  path = a file, text = lines to add at its end (the rest stays as it is). For results gathered one at a
-               time, add each when you have it instead of rewriting the file from memory.
+               time, add each when you have it instead of rewriting the file from memory. Write {page} where the
+               link of the web page in front goes: the kit puts in its exact address (no long links to copy).
   use_task     task = a ready-made task's id (list below), params = [{name, value}] for its settings. Recorded
                tasks replay exactly; if one stops at a step, you get the screen and finish that part yourself.
   look         see the front window now: a numbered list of its buttons, fields and text (and a picture with the
@@ -910,7 +911,11 @@ class Agent:
             try:
                 site = await self.hcall('browser_site', 20)
                 u = (site.get('url') or '').strip()
+                if u: self.front_url = u
                 if u and u not in self.urls: self.urls.append(u)
+                if u and getattr(self, 'pending_link', None):           # the page the link just clicked opened
+                    self.name_page = getattr(self, 'name_page', {}); self.name_page[self.pending_link] = self.link_key(u)
+                    self.pending_link = None
                 if u:                                          # prices shown on this page, so a result row that links
                     pp = getattr(self, 'page_prices', {}); self.page_prices = pp   # to it may carry them (unread_prices)
                     pp.setdefault(self.link_key(u), set()).update(
@@ -1178,11 +1183,13 @@ class Agent:
         if act in ('type', 'scroll') and tgt and not el:
             return f'there is no element {tgt} in the latest look'
         if act == 'done':
+            text = self.fill_page(text)
+            if text.startswith('NOT added'): return text
             links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
             if links: return self.unseen_note(links, 'answer')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'answer')
-            nums = self.unread_numbers(text)
+            nums = self.unread_numbers(text) or self.unread_names(text)
             if nums: return nums
             seen_photos = self.unseen_photos(text)
             if seen_photos: return seen_photos
@@ -1313,11 +1320,13 @@ class Agent:
                                                               or re.fullmatch(r'[A-Za-z]:\\\S.*|\S*[\\/]\S+\.\w{1,5}', t))):
                 return ('NOT written: text must be the whole content of the file, and you gave ' + ('nothing' if not t else 'a file path')
                         + '. Put the complete content in text and the path in path.')
+            text = self.fill_page(text)
+            if text.startswith('NOT added'): return text
             links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
             if links: return self.unseen_note(links, 'file')
             bad = self.unread_prices(text)
             if bad: return self.unread_note(bad, 'file')
-            nums = self.unread_numbers(text)
+            nums = self.unread_numbers(text) or self.unread_names(text)
             if nums: return nums
             seen_photos = self.unseen_photos(text)
             if seen_photos: return seen_photos
@@ -1331,25 +1340,33 @@ class Agent:
             p = self.path(dec.get('path') or '')
             if not (dec.get('path') or '').strip(): return 'append_file needs a path'
             if not text.strip(): return 'NOT added: text is empty. Put the lines to add in text.'
-            links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
-            if links: return self.unseen_note(links, 'file')
-            bad = self.unread_prices(text)
-            if bad: return self.unread_note(bad, 'file')
-            nums = self.unread_numbers(text)
-            if nums: return nums
-            seen_photos = self.unseen_photos(text)
-            if seen_photos: return seen_photos
-            existed = os.path.exists(p)
-            if existed:
+            text = self.fill_page(text)
+            if text.startswith('NOT added'): return text
+            if os.path.exists(p):                      # the same result twice: said first, it is the likeliest slip
                 with open(p, encoding='utf-8-sig', errors='replace') as f: have = f.read().splitlines()
                 # the same result twice (seen 2026-12-09: one listing added twice, reopened four times)
                 had = {self.link_key(m.group(0)): i + 1 for i, l in enumerate(have) for m in self.URL.finditer(l)}
                 dup = [m.group(0) for m in self.URL.finditer(text) if self.link_key(m.group(0)) in had and '/' in self.link_key(m.group(0))]
                 if dup:
                     io.emit('fail', f'refused: already in the file ({dup[0]})')
-                    return (f'NOT added: {dup[0]} is already in the file (line {had[self.link_key(dup[0])]}). You have checked that '
-                            'one: key alt+left to go back to the results, scroll down past the ones already in the file, and open the next '
-                            'one that fits. If none is left, finish and say so.')
+                    front = self.link_key(getattr(self, 'front_url', '') or '')
+                    here = ('' if not front or front == self.link_key(dup[0]) else
+                            f' The page in front is a different one (https://{front}): if this line is about it, write {{page}} '
+                            'as its link instead of copying one.')
+                    return (f'NOT added: {dup[0]} is already in the file (line {had[self.link_key(dup[0])]}).{here} If you have '
+                            'checked that one: key alt+left to go back to the results, scroll down past the ones already in the '
+                            'file, and open the next one that fits. If none is left, finish and say so.')
+            links = self.unseen_links(text)            # a mistyped link first: it also makes the price look unread
+            if links: return self.unseen_note(links, 'file')
+            bad = self.unread_prices(text)
+            if bad: return self.unread_note(bad, 'file')
+            nums = self.unread_numbers(text) or self.unread_names(text)
+            if nums: return nums
+            seen_photos = self.unseen_photos(text) or self.uncited_photos(text)
+            if seen_photos: return seen_photos
+            existed = os.path.exists(p)
+            if existed:
+                with open(p, encoding='utf-8-sig', errors='replace') as f: have = f.read().splitlines()
                 # a table with a header: every line fills every column (seen: a line one column short)
                 cols = have[0].count('|') if have else 0
                 short = [l for l in text.strip().splitlines() if cols >= 2 and l.count('|') != cols]
@@ -1364,6 +1381,7 @@ class Agent:
                 f.write(text.rstrip('\n') + '\n')
             if not existed: self.wrote.add(os.path.abspath(p).lower())
             n_lines = sum(1 for _ in open(p, encoding='utf-8', errors='replace'))
+            self.done_keys = getattr(self, 'done_keys', set()) | {self.link_key(u.group(0)) for u in self.URL.finditer(text)}
             self.steps.append({'action': act, 'path': p}); io.emit('ok', f'added {len(text.strip().splitlines())} line(s) to {p} (now {n_lines})')
             return f'added to {p}; it has {n_lines} lines now'
         if act == 'use_task' and task.get('macro'):
@@ -1407,7 +1425,16 @@ class Agent:
             k = self.link_key(self.urls[-1]) if self.urls else ''
             pv[k] = pv.get(k, 0) + 1
         if act in ('click', 'double_click') and el and el.get('ctrl') == 'Hyperlink':
-            self.opened.add(re.sub(r'\s+', ' ', el['name'].strip().lower())[:80])
+            nm = re.sub(r'\s+', ' ', el['name'].strip().lower())[:80]
+            # Reopening a result whose line is already written (seen 2026-12-13: the same listing, five times over,
+            # while the rest of the results went unread): say so before going there again.
+            page = getattr(self, 'name_page', {}).get(nm)
+            if page and page in getattr(self, 'done_keys', set()):
+                io.emit('fail', f'refused: "{el["name"][:40]}" is already in the file')
+                return (f'NOT clicked: you already opened "{el["name"][:60]}" and its line is in the file. Scroll down the '
+                        'results (scroll down, then look) and open one you have not opened yet. If there are no more, finish '
+                        'and say so.')
+            self.opened.add(nm); self.pending_link = nm
         if act in ('click', 'double_click', 'right_click') and el and not re.search(r'\w', el.get('name') or ''):
             # No name, no label: what it does is a guess (ElegooSlicer: unnamed icons opened windows nobody wanted).
             # With no picture of the screen the model can't even see it: refuse. With one, allow two guesses per window.
@@ -1618,6 +1645,51 @@ class Agent:
         self.io.emit('fail', f'refused: numbers it never read ({", ".join(bad[:3])})')
         return (f'NOT accepted: {", ".join(bad[:5])} is not on any page you read. Copy numbers (miles, counts) exactly as the '
                 'page shows them, from the page of that item; if the page doesn\'t say, write "not stated".')
+
+    NAME_CELL = re.compile(r"^[A-Z][A-Za-z.'\-]+(?: [A-Z][A-Za-z.'\-]+){0,3}(?:, ?[A-Z]{2})?$")
+    NAME_OK = {'yes', 'no', 'none', 'n/a', 'unknown', 'not stated', 'cloth', 'leather', 'description', 'see listing'}
+
+    def unread_names(self, text):
+        """A table cell that is just a name (a city like "Waukegan, IL", a person, a shop) must be one it read.
+        Seen 2026-12-13: a listing "in Waukegan, IL" was written down as San Jose, three runs running."""
+        if not self.looked_up: return ''
+        read = ' '.join(re.sub(r'\s+', ' ', str(t)) for t in self.seen + [self.a.task]).lower()
+        bad = []
+        for line in (text or '').splitlines():
+            if line.count('|') < 2: continue
+            for cell in (c.strip() for c in re.sub(r'https?://\S+', ' ', line).split('|')):
+                if not self.NAME_CELL.match(cell) or cell.lower() in self.NAME_OK: continue
+                town = cell.split(',')[0].strip().lower()
+                if town not in read and cell not in bad: bad.append(cell)
+        if not bad: return ''
+        self.io.emit('fail', f'refused: names it never read ({", ".join(bad[:3])})')
+        return (f'NOT accepted: {", ".join(bad[:4])} is not on any page you read. Copy names (the city, the seller) as that '
+                'item\'s page shows them (Marketplace: "Listed ... in <city>, <state>" under the price); if it doesn\'t say, '
+                'write "not stated".')
+
+    def fill_page(self, text):
+        """{page} in a line = the exact address of the web page in front. Copying long links is where the model slips
+        (seen 2026-12-13: 16-digit listing ids mistyped, or the last listing's link copied onto the next one)."""
+        if '{page}' not in text: return text
+        u = getattr(self, 'front_url', '')
+        if not u: return 'NOT added: {page} needs a web page in front that you have looked at. Look first.'
+        return text.replace('{page}', re.split(r'[?#]', u.strip(), 1)[0])
+
+    def uncited_photos(self, text):
+        """check_photos found the answer in some photos, and a line about that page cites none of them (seen
+        2026-12-13: photos 3, 5 and 6 showed cloth seats; the line said "can't tell", from "description"). Said once per
+        page: if the description really says it, the same line goes in when sent again."""
+        pc = getattr(self, 'photo_checked', {}); nag = getattr(self, 'photo_nag', set()); self.photo_nag = nag
+        for line in (text or '').splitlines():
+            for k in [self.link_key(u.group(0)) for u in self.URL.finditer(line)]:
+                if pc.get(k) and not re.search(r'\b(photo|picture|image)s?\b', line, re.I) and k not in nag:
+                    nag.add(k)
+                    shown = ', '.join(map(str, sorted(pc[k])))
+                    self.io.emit('fail', f'refused once: check_photos found it in photo(s) {shown}, and this line cites none')
+                    return (f'NOT added (yet): check_photos found the answer in photo(s) {shown} of that page, and this line '
+                            'cites no photo. Use what it found and write "photo N" in the line. If the seller\'s description '
+                            'itself says it, send the same line again and it goes in.')
+        return ''
 
     PHOTO_CLAIM = re.compile(r'\b(photo|picture|image|pic)s?\s*#?\s*\d+\b|\b(photos?|pictures?) show|'
                              r'\bno\b[\w ]{0,20}\b(photos?|pictures?|images?)\b', re.I)   # "no seat photos" is a claim about them too

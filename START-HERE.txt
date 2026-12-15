@@ -174,7 +174,7 @@ Updates
   Every downloaded file is checked against the download's MANIFEST.txt; a copy of the old files is kept in _backup\.
 
 Telegram on your phone
-  Setup > Connect Telegram: scan a QR code to make your bot with BotFather, paste the token it sends, then scan the
+  Modules > Phone notices > Connect Telegram: scan a QR code to make your bot with BotFather, paste the token it sends, then scan the
   second QR code and tap Start. That pairs your account; nothing else to type. AWAY MODE > Pair my phone does the
   second half again for a new phone.
 

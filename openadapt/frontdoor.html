@@ -244,10 +244,16 @@ const TOKEN = '__TOKEN__';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
+// OCC's helper (frontdoor.ps1) answers one request at a time. If it stops answering (seen 2026-12-14: Settings and
+// Phone notices spun on "Checking" for good), say so instead of spinning: reads give up after 60 seconds.
+const DEAD = { ok: false, dead: true, message: 'OCC isn\'t answering. Close this tab and open OCC again (tray icon > Open OCC, or the desktop icon).' };
 async function api(path, body) {
   const opt = { method: body ? 'POST' : 'GET', headers: { 'X-Kit-Token': TOKEN } };
   if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-  const r = await fetch(path, opt);
+  const ac = body ? null : new AbortController(), timer = ac && setTimeout(() => ac.abort(), 60000);
+  if (ac) opt.signal = ac.signal;
+  let r;
+  try { r = await fetch(path, opt); } catch { return DEAD; } finally { if (timer) clearTimeout(timer); }
   try { return await r.json(); } catch { return { ok: false, message: `The app answered ${r.status} without data.` }; }
 }
 const note = r => `<div class="note ${r.ok ? 'good' : 'danger'}">${esc(r.message)}</div>`;
@@ -335,6 +341,7 @@ let ST = null;
 async function status() {
   try {
     ST = await api('/api/status');
+    if (ST.dead) { $('status').innerHTML = '<span class="light bad"></span><span>not responding: open OCC again from its icon</span>'; $('status').title = DEAD.message; return ST; }
     show('recBtn', !!(ST.agent && ST.agent.screen));
     show('adminBtn', !!(ST.agent && ST.agent.admin));
     if (ST.managed) { $('managed').textContent = 'MANAGED'; $('managed').title = ST.policyMessage || ''; show('managed'); }
@@ -701,6 +708,7 @@ let SETUP = null;
 async function openSetup() {
   $('sBody').innerHTML = '<p><span class="spin"></span>Checking this computer…</p>';
   const [W, S] = await Promise.all([api('/api/setup'), status()]);
+  if (!W || !W.steps) { $('sBody').innerHTML = note(W && W.message ? W : DEAD); return; }
   SETUP = W; setupBar(W, S);
   const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {};
   const scr = W.addons.find(x => x.id === 'agent'), inst = W.installing;
@@ -759,7 +767,9 @@ async function watchInstall() {
 
 // ---- modules: phone notices, voice, add-ons (the others draw into their own boxes below) ----
 async function loadPhone() {
-  const W = SETUP = await api('/api/setup'), nt = W.steps.find(s => s.id === 'notify') || {};
+  const W = await api('/api/setup');
+  if (!W || !W.steps) { $('phone').innerHTML = note(W && W.message ? W : DEAD); return; }
+  SETUP = W; const nt = W.steps.find(s => s.id === 'notify') || {};
   tile('phone', nt.ok ? 'Connected' : 'Not connected', nt.ok ? 'st-ok' : '');
   $('phone').innerHTML = `<p class="hint" style="margin-top:0">Notices for things that need you while you're away: a question, a finished task, a problem.</p>
     ${chk(nt.ok, nt.ok ? 'Connected' : 'Not connected yet', esc(nt.detail || ''), `<button class="small ${nt.ok ? 'quiet' : 'go'}" id="tgBtn">${nt.ok ? 'Connect Telegram again' : 'Connect Telegram'}</button><div id="tgBox"></div>`)}

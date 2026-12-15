@@ -38,7 +38,7 @@ anything that can't be undone, like deleting or overwriting a file.
      from the internet.
    - Don't right-click and "Run as administrator". It's meant to run as you.
 4. **Connect your phone while it downloads.** As soon as its files are in place (a minute or two), Open Cruise
-   Control's setup page opens with **Connect Telegram** at the top: do that now (see *Notices on your phone* below).
+   Control's page opens: connect Telegram now under **Modules > Phone notices** (see *Get notices on your phone* below).
    Meanwhile it downloads the model engine (Ollama), a small Python and the AI models that fit your PC; the setup
    page shows how far along it is. This is the 15-60 minute part. You can use your PC meanwhile.
 5. When it's done there's an **Open Cruise Control** icon on your desktop and in the Start menu, the setup page fills
@@ -101,7 +101,7 @@ a text or an authenticator app still come to you. Remove a sign-in the same way,
 
 OCC can tell you on your phone, through Telegram, when something needs you. Nothing to type except one paste:
 
-1. Open **Setup** (top right) and press **Connect Telegram**.
+1. Open **Modules** (the tab at the top), find the **Phone notices** card and press **Connect Telegram**.
 2. **Scan the first QR code** with your phone's camera. It opens BotFather in Telegram (install Telegram first if
    you don't have it). Tap **Start**, send `/newbot`, give your bot any name, then a username that ends in `bot`.
 3. BotFather replies with a **token** (numbers, a colon, then letters). Copy it to the box on the page and press

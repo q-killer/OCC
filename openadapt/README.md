@@ -59,6 +59,27 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.6: Names it writes must be ones it read; no reopening a result that's already written
+
+Page fix (found 2026-12-14: Settings and Phone notices stayed on "Checking" for good):
+- /api/away never answered once an away-mode briefing existed: the briefing was read with Get-Content, whose text in
+  Windows PowerShell 5.1 carries PSPath/PSDrive/PSProvider, and ConvertTo-Json -Depth 8 walked those object trees
+  without end. The page helper answers one request at a time, so every card after it spun. Now read as plain text.
+- The page gives up on a read after 60 seconds and says "OCC isn't answering - open it again" instead of spinning.
+- logs\ui\requests.log: every request the helper handles (start, done, ms), so a hang names its request.
+- A browser's spare connection that sends nothing is dropped after 2 seconds (was 5): it held every other request.
+
+From the Prius run that released 7.10.5:
+- A table cell that is just a name (a city such as "Waukegan, IL", a seller, a shop) must appear on a page it read. A
+  listing in Waukegan, IL had been written down as San Jose three runs running.
+- Clicking a result whose line is already in the file is refused, with "scroll down and open one you haven't opened"
+  (it reopened the same listing five times while the rest of the results went unread).
+- {page} in a line it writes becomes the exact address of the web page in front (tracking part dropped), so it never
+  has to copy a long link: it had mistyped 16-digit listing ids and copied the last listing's link onto the next one.
+  A line whose link is already in the file is caught first, and told which page is actually in front.
+- After check_photos found the answer in some photos, a line about that page that cites none of them is held once
+  ("photos 3, 5 and 6 showed cloth seats" had been written as "can't tell").
+
 ## v7.10.5: Numbers it writes must be ones it read; check_photos pictures just the photo
 
 From the live run that released 7.10.4 (check_photos found the seats in photos 3, 5 and 6, rightly cloth):

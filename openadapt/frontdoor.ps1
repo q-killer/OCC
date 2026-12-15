@@ -478,7 +478,9 @@ function Get-AwayView {
     $recent = @(Get-Content $jf -Tail 15 -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { try { $e = $_ | ConvertFrom-Json; [ordered]@{ time = (Format-AwayTime $e.time); kind = $e.kind; text = $e.text } } catch { } })
     [array]::Reverse($recent)
     $chain = Test-AwayJournal
-    $brief = if ($st.lastBriefing -and (Test-Path $st.lastBriefing)) { Get-Content $st.lastBriefing -Raw -Encoding UTF8 } else { '' }
+    # [IO.File], not Get-Content: in Windows PowerShell 5.1 Get-Content's text carries PSPath/PSDrive/PSProvider, and
+    # ConvertTo-Json -Depth 8 walks those whole object trees, for good: /api/away hung the page (2026-12-14).
+    $brief = if ($st.lastBriefing -and (Test-Path $st.lastBriefing)) { [IO.File]::ReadAllText($st.lastBriefing, [Text.Encoding]::UTF8) } else { '' }
     [ordered]@{ on = $alive; since = (Format-AwayTime $st.since); telegram = [bool](Get-TgConfig); paired = [bool]($tg -and $tg.user_id); pairedAs = $(if ($tg) { [string]$tg.username } else { '' })
                 settings = [ordered]@{ directives = $S.directives; mention = $S.mention; important_senders = @($S.important_senders); share_text = [bool]$S.share_text
                                        send_as_me = [bool]$S.CanSendAsMe; risk_accepted = (Format-AwayTime $S.risk_accepted); reply_footer = $S.reply_footer
@@ -547,6 +549,13 @@ function Send-Response($stream, [int]$code, [string]$type, [string]$text) {
            "X-Content-Type-Options: nosniff`r`nReferrer-Policy: no-referrer`r`nX-Frame-Options: DENY`r`nConnection: close`r`n`r`n"
     $hb = [Text.Encoding]::ASCII.GetBytes($hdr)
     $stream.Write($hb, 0, $hb.Length); $stream.Write($b, 0, $b.Length); $stream.Flush()
+}
+$ReqLog = Join-Path $UiLog 'requests.log'
+function Write-ReqLog([string]$t) {
+    try {
+        if ((Test-Path $ReqLog) -and (Get-Item $ReqLog).Length -gt 512KB) { Move-Item $ReqLog "$ReqLog.old" -Force }
+        Add-Content -Path $ReqLog -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff') [$PID] $t" -Encoding UTF8
+    } catch { }
 }
 function To-Json($o) { ConvertTo-Json -InputObject $o -Depth 8 -Compress }   # -InputObject: a one-item list stays a list
 function Write-JLog([hashtable]$e) { $e.time = (Get-Date).ToString('o'); ($e | ConvertTo-Json -Compress -Depth 6) | Add-Content -Encoding UTF8 $JLog }
@@ -944,7 +953,9 @@ try {
         }
         $client = $listener.AcceptTcpClient(); $last = Get-Date
         try {
-            $client.ReceiveTimeout = 5000
+            # Browsers open spare connections and send nothing on them; one answers at a time, so each would hold every
+            # other request for the whole wait (measured 2026-12-15: 4.3 s). A real request from this PC arrives in ms.
+            $client.ReceiveTimeout = 2000; $client.SendTimeout = 10000      # a client that stops reading can't hold it either
             $s = $client.GetStream()
             $req = Read-Request $s
             if (-not $req) { continue }
@@ -957,11 +968,15 @@ try {
             if ($route -like '/api/*') {
                 if ($req.Headers['x-kit-token'] -ne $Token) { Send-Response $s 403 'application/json' '{"ok":false,"message":"bad token"}'; continue }
                 if ($req.Method -ne 'GET' -and $req.Headers['content-type'] -notlike 'application/json*') { Send-Response $s 400 'application/json' '{"ok":false}'; continue }
+                # Each request in logs\ui\requests.log: one answers at a time, so if the page ever hangs again (2026-12-14:
+                # Settings and Phone notices spun for good) the last "start" with no "done" names the request that hung.
+                $t0 = Get-Date; Write-ReqLog "start $($req.Method) $route"
                 try {
                     $r = Invoke-Api $req
                     if ($null -eq $r) { Send-Response $s 404 'application/json' '{"ok":false,"message":"not found"}' }
                     else { Send-Response $s 200 'application/json' (To-Json $r) }
-                } catch { Send-Response $s 500 'application/json' (To-Json ([ordered]@{ ok = $false; message = $_.Exception.Message })) }
+                } catch { Write-ReqLog "error $route $($_.Exception.Message)"; Send-Response $s 500 'application/json' (To-Json ([ordered]@{ ok = $false; message = $_.Exception.Message })) }
+                Write-ReqLog ("done  {0} {1:n0} ms" -f $route, ((Get-Date) - $t0).TotalMilliseconds)
                 continue
             }
             Send-Response $s 404 'text/plain' 'Not found'
