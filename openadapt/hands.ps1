@@ -1130,6 +1130,7 @@ function Invoke-SelfTest {
         Check 'Record: clicks, and what a box holds when you leave it' {
             Close-Form; Open-Form
             $rd = Join-Path $tmp 'rec'
+            New-Item -ItemType Directory -Force $rd | Out-Null                      # own the folder first, so the stop signal below can't race the recorder's own mkdir on a slow start
             $rec = Start-Process $ps -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Record -Out `"$rd`"" -PassThru
             Start-Sleep -Seconds 3                                                  # the recorder starting up
             $to = (Find-Target @{ window = $W; type = 'Edit'; anchor = @{ name = 'To'; dx = 200; dy = 0 } } 3).el; $c = Get-Center $to

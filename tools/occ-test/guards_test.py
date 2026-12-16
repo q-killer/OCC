@@ -392,5 +392,35 @@ check('free answers need some confidence', FakeVoice('{"text":"the blue one","co
 check('spoken text skips paths and links', m.spoken('done', r'Saved C:\x\y.txt from https://a.b/c') == 'Saved a file from a link')
 check('approvals are read as a question', m.spoken('approve', 'Run the script.') == 'May I run the script?')
 
+print('== stuck detector: notice fast and ask, instead of thrashing to the step budget')
+SAME = 'SCREEN NOW\n[1] Hyperlink "Train Tickets, Schedules & Routes | Amtrak"'
+def det(front_app='chrome', url='https://www.amtrak.com', els=3):
+    a = object.__new__(m.Agent)
+    a._stuck, a._last_sig, a._last_url = 0, None, url                 # url baseline set, so a step isn't "navigating" by default
+    a.front_title, a.front_app, a.front_url = 'Amtrak', front_app, url
+    a.els = [{'name': f'control {i}'} for i in range(els)]
+    return a
+d = det()
+thrash = [d.note_progress('click', SAME) for _ in range(6)]           # one call sets the baseline, then 5 that change nothing
+check('a thrash on an unchanging page asks after 5 stuck steps', thrash[:5] == [False] * 5 and thrash[5] is True, str(thrash))
+d = det()
+check('a run of waits never trips it (patient on loading)', not any(d.note_progress('wait', '') for _ in range(10)))
+d = det(); nav = []
+for i in range(8):
+    d.front_url = f'https://www.amtrak.com/step{i}'                   # the address keeps changing: a page is loading each time
+    nav.append(d.note_progress('click', SAME))
+check('a page that keeps navigating is given time, not called stuck', not any(nav), str(nav))
+d = det()
+ref = [d.note_progress('click', 'NOT clicked: you already pressed that control') for _ in range(5)]
+check('five refusals in a row ask', ref[:4] == [False] * 4 and ref[4] is True, str(ref))
+d = det()
+for _ in range(4): d.note_progress('click', SAME)                    # baseline + 3 stalls
+d.note_progress('use_task', 'web-search found 12 results')           # a tool returned something: progress
+check('a useful step resets the stuck counter', d._stuck == 0)
+d = det()
+for _ in range(4): d.note_progress('click', SAME)
+d.front_url = 'https://www.amtrak.com/tickets/departure.html'        # it finally navigated somewhere new
+check('navigating after stalls clears the stall (loading, not stuck)', d.note_progress('click', SAME) is False)
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

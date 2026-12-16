@@ -59,6 +59,22 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.13: the agent notices when it's stuck and asks, and the phone runs what you tell it
+
+Asked 2026-12-16, after the agent spent its whole step budget clicking a page title on Amtrak's booking form (a
+custom web widget its screen reader could barely see) instead of stopping to say it was stuck, and after the phone
+replied "I'll check that" to a request but never actually started the run.
+- occ_agent.py gained a no-progress detector: after 5 steps with no change on screen (or 5 refusals in a row), the
+  run stops and asks you what to use, to try another way, or to stop, instead of thrashing to the budget. It is
+  patient where loading is the cause: a wait, an app or page opening, or a page whose address just changed counts as
+  neither progress nor a stall, so a slow site is given time. A screen that moves, or a tool that returns something,
+  resets the count. On a browser page it can barely read it says so, naming how few controls it can see.
+- tg-chat.ps1: a filled task now runs even when the small model mislabels it "answer". It had been sending the
+  chatty reply and starting nothing, so OCC looked busy while doing nothing (seen twice, 2026-12-16).
+- guards_test.py covers both: a thrash asks at 5, waits and navigation stay patient, a useful step resets the count.
+- hands.ps1 self-test: the recorder check now creates its own output folder before signalling stop, so a slow recorder
+  start can't make the stop write race the recorder's mkdir (a flaky release-check failure, not a shipped bug).
+
 ## v7.10.12: Smart App Control detection, and less unsigned code to carry
 
 Asked 2026-12-16, after mapping every feature to its code (see FEATURES.md). On a Windows 11 PC with Smart App

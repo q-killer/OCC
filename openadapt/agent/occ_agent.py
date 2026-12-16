@@ -788,6 +788,7 @@ class Agent:
         self.nameless = {}          # window -> steps that clicked a control with no name there (a guess each time)
         self.urls, self.opened, self.short_refused = [], set(), 0   # page addresses seen; links clicked; early finishes turned back
         self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
+        self._stuck, self._last_sig, self._last_url = 0, None, ''    # no-progress detector (ask for help instead of thrashing)
         if a.tasks:
             try:
                 with open(a.tasks, encoding='utf-8-sig') as f: self.tasks = json.load(f)
@@ -1067,6 +1068,40 @@ class Agent:
         p = os.path.expandvars(os.path.expanduser(p.strip().strip('"')))
         return p if os.path.isabs(p) else os.path.join(self.work, p)
 
+    # -- no-progress detector: notice fast when a step isn't getting anywhere, so the run can ask for help instead of
+    #    thrashing until the step budget runs out (what happened on Amtrak's booking form: 21 steps clicking a page
+    #    title that was the only control its screen reader could see on a page built as a custom web widget).
+    def _screen_sig(self):
+        """A cheap fingerprint of what's on screen now: the front window, its address, and its control names."""
+        names = tuple(sorted((e.get('name') or '')[:40] for e in (self.els or []))[:80])
+        return (getattr(self, 'front_title', '') or '', getattr(self, 'front_url', '') or '', names)
+
+    SCREEN_ACTS = {'click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'switch_to', 'open_app', 'sign_in'}
+    PROGRESS_ACTS = {'use_task', 'write_file', 'append_file', 'remember', 'read'}
+
+    def note_progress(self, act, res):
+        """Update the stuck counter from one finished step. Returns True once it has stalled (>= 5 steps with no
+        progress) and the run should stop and ask for help. Patient where loading is the cause: a wait, an app or
+        page opening, or a browser page that just changed address counts as neither progress nor a stall, so a slow
+        load is given time instead of being mistaken for being stuck."""
+        produced = isinstance(res, str) and 'SCREEN NOW' in res
+        refused = isinstance(res, str) and res.lstrip().startswith('NOT ')
+        sig = self._screen_sig() if produced else None
+        prev = self._last_sig
+        url = getattr(self, 'front_url', '') or ''
+        navigated = bool(url) and url != self._last_url
+        loading = act in ('wait', 'open_app', 'switch_to') or navigated      # a load is in flight: be patient
+        if produced:
+            self._last_sig = sig
+        self._last_url = url
+        if loading:
+            pass                                                              # neither helped nor stalled
+        elif refused or (act in self.SCREEN_ACTS and produced and sig == prev):
+            self._stuck += 1                                                  # a screen action changed nothing, or was refused
+        elif (produced and sig != prev) or act in self.PROGRESS_ACTS:
+            self._stuck = 0                                                   # the screen moved, or a tool returned something
+        return self._stuck >= 5
+
     # -- the loop
     async def run(self):
         io = self.io
@@ -1147,6 +1182,17 @@ class Agent:
             entry = {'n': n, 'do': describe(dec), 'result': res}
             if res.startswith('SCREEN NOW') or '\nSCREEN NOW' in res: entry['screen'] = self.look_n
             self.log.append(entry)
+            if self.note_progress(act, res):            # several steps with no progress: ask, don't thrash to the budget
+                thin = (getattr(self, 'front_app', '') or '').lower() in BROWSERS and len(self.els) < 8
+                where = (self.front_title or '')[:50]
+                detail = (f'The page in {self.front_app} is only giving me {len(self.els)} controls to work with, so I may not be able to '
+                          f'read it. ' if thin else f'I\'ve taken several steps without getting anywhere{f" on \"{where}\"" if where else ""}. ')
+                ans = io.ask('ask', detail + 'What should I do \u2014 tell me the value to use, point me another way, or stop?',
+                             ['Tell you what to use', 'Try another way', 'Stop'])
+                if not ans: return self.finish('gave_up', 'Stuck, and nobody answered. ' + detail)
+                if ans.strip().lower() in ('stop', 'stop here'): return self.finish('stopped', 'You asked me to stop. ' + detail)
+                self.qa.append({'q': 'stuck', 'a': ans}); self.log.append({'n': n, 'do': 'asked for help (stuck)', 'result': f'the person says: {ans}'})
+                self._stuck = 0
 
     async def replay_first(self):
         """--macro: replay the recording exactly. Only if a step fails does the model take over (with the description,

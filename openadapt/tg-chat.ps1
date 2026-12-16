@@ -107,10 +107,14 @@ $background
         $null = Send-Phone "$(if ($reply) { $reply } else { 'Passed that on.' })`n(Told the run in progress: $task)"
         return
     }
-    if ($r.kind -notin 'task', 'tell_run' -or -not $task) {
+    if (-not $task) {                                        # a real answer: nothing to run
         $null = Send-Phone $(if ($reply) { $reply } else { 'Sorry, I didn''t get an answer from the model. Try again in a moment.' })
         return
     }
+    # A non-empty task means the model means to DO something. The small model sometimes labels that "answer" while
+    # still filling task (seen 2026-12-16: it said "I will check your Wi-Fi adapter" but kind=answer, so nothing ran
+    # and OCC looked like it was working when it wasn't). A filled task runs, whatever the label says.
+    if ($r.kind -eq 'answer') { Note "model labelled it 'answer' but filled a task; running it: $task" }
     $background = Get-PhoneBackground 3                       # again: it may have just learned something
     # A taught task? Only one the model named exactly, with every required value filled in.
     $j = $null; $vals = [ordered]@{}; $trust = $null
