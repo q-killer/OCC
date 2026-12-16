@@ -4,8 +4,10 @@
 #   1. the code is 6 digits; any message to the bot shows "Is this you?" and Connect pairs that person
 #   2. Connect for someone who didn't write is refused; 5 wrong codes cancel the code; the code itself still works
 #   3. the tray's doorman (tg-doorman.ps1): /status; strangers ignored; plain words answered by the model (a stand-in
-#      Ollama); a request comes back as a task with Run it / Cancel and runs only on Run it; a run's questions come
-#      with buttons (tg-relay.ps1) and a typed reply answers them; /stop; the result; quiet while the page connects
+#      Ollama); a request runs at once, but one that sends, replies as you, deletes, buys or submits waits for Run it
+#      (the model's flag or the plan's words); trusted taught tasks run at once, irreversible ones wait; a run's
+#      questions come with buttons (tg-relay.ps1) and a typed reply answers them; /stop; the result; quiet while the
+#      page connects
 param([Parameter(Mandatory)][string]$Kit, [string]$Out = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'occ-tests'),
       [string]$Py = 'Q:\OCC\openadapt\python\python.exe', [int]$TgPort = 18771)
 $ErrorActionPreference = 'Stop'
@@ -102,30 +104,69 @@ Invoke-TgDoorman
     $n = Door
     Check 'nothing answered twice' ($n -eq '0') "handled $n"
 
-    # a request: comes back as a task with Run it / Cancel, and nothing runs until Run it
-    Tap @('1040 jon find me a prius on marketplace')
-    $null = Door
-    $prop = WaitSent { $_.text -match 'Task: Search Facebook Marketplace' -and $_.reply_markup }
-    $btn = if ($prop) { @($prop.reply_markup.inline_keyboard[0] | ForEach-Object { $_.callback_data }) } else { @() }
-    Check 'a request becomes a task with Run it / Cancel' ($btn.Count -eq 2 -and $btn[0] -match '^p:[a-z0-9]{8}:run$' -and $btn[1] -match ':no$') ($btn -join ' ')
+    # requests: run at once, unless the plan would send, reply as the owner, delete, buy or submit
+    # (this copy has no Python, so a run that starts says "Couldn't start it ... Python": that is the run-now path)
+    $wl = Join-Path $away 'phone\chat-worker.log'
+    function LastDecision { (@(Get-Content $wl -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'decision:' }) | Select-Object -Last 1) -replace '^.*decision:\s*', '' }
+    function Ask([int]$id, [string]$text) {
+        $before = @(Get-Content $wl -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'decision:' }).Count
+        Tap @("$id jon $text"); $null = Door
+        for ($i = 0; $i -lt 90; $i++) { if (@(Get-Content $wl -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'decision:' }).Count -gt $before) { break }; Start-Sleep 1 }
+        Start-Sleep 1; LastDecision
+    }
+    # taught tasks in this copy, each with 8 clean runs in its record (the trust ladder's "auto"), except that one
+    # marked irreversible never gets past preview however clean its record
+    $jl = Join-Path $oa 'logs\journeys.jsonl'; New-Item -ItemType Directory -Force (Split-Path $jl) | Out-Null
+    foreach ($id in 'learned-test', 'learned-send', 'learned-new') {
+        foreach ($k in 1..8) { Add-Content $jl ([ordered]@{ time = "2026-12-0$k`T10:00:00"; journey = $id; outcome = 'ok'; run = "test-$k" } | ConvertTo-Json -Compress) -Encoding UTF8 }
+    }
+    foreach ($t in @(@('learned-test', 'Check the test page', 'read'), @('learned-send', 'Send the weekly report', 'reversible'), @('learned-new', 'Do the new trick', 'irreversible'))) {
+        $jd = Join-Path $oa "journeys\$($t[0])"; New-Item -ItemType Directory -Force $jd | Out-Null
+        [IO.File]::WriteAllText((Join-Path $jd 'journey.json'), ([ordered]@{ id = $t[0]; title = $t[1]; learned = $true; risk = $t[2]; description = $t[1]; params = @() } | ConvertTo-Json))
+    }
+
+    $d = Ask 1040 'find me a prius on marketplace'
+    Check 'a plain look-up runs at once' ($d -eq 'run now') $d
+    $r = WaitSent { $_.text -like 'Couldn''t start it*' } 10
+    Check '  ...and says so (no buttons)' ([bool]($r -and $r.text -match 'Python' -and -not $r.reply_markup)) $(if ($r) { $r.text } else { 'nothing' })
     Check 'the conversation so far went to the model' ([bool](@(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Last 1 | ConvertFrom-Json).messages[1].content -match 'Conversation so far')) ''
+    Check 'the model was shown the taught tasks' ([bool](@(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Last 1 | ConvertFrom-Json).messages[0].content -match 'learned-send: Send the weekly report')) ''
+
+    $d = Ask 1041 'message the seller'
+    Check 'sending a message waits for Run it' ($d -match '^ask first' -and $d -match 'model flagged') $d
+    $prop = WaitSent { $_.text -match 'Task: Message the seller' -and $_.reply_markup } 10
+    $btn = if ($prop) { @($prop.reply_markup.inline_keyboard[0] | ForEach-Object { $_.callback_data }) } else { @() }
+    Check '  ...with Run it / Cancel' ($btn.Count -eq 2 -and $btn[0] -match '^p:[a-z0-9]{8}:run$' -and $btn[1] -match ':no$') ($btn -join ' ')
+    Check '  ...and says why' ([bool]($prop -and $prop.text -match 'waits for you')) ''
+
+    $d = Ask 1042 'clean up my downloads'
+    Check 'deleting waits even when the model misses it (the words catch it)' ($d -match '^ask first' -and $d -match "it says 'Delete'" -and $d -notmatch 'model flagged') $d
+
+    $d = Ask 1043 'run the test page check'
+    Check 'a trusted taught task runs at once' ($d -match '^run now; taught task learned-test, trust auto') $d
+    $d = Ask 1044 'do the weekly report'
+    Check 'a trusted taught task runs at once even when it sends' ($d -match '^run now; taught task learned-send, trust auto') $d
+    $r = WaitSent { $_.text -like 'Couldn''t start it*' -and $_._message_id -gt $prop._message_id } 10
+    Check '  ...(it tried to start)' ([bool]$r) ''
+    $d = Ask 1045 'show me the new trick'
+    Check 'a taught task marked irreversible waits for Run it' ($d -match '^ask first' -and $d -match 'irreversible' -and $d -match 'trust preview') $d
+
     if ($btn.Count -eq 2) {
-        Tap @("1041 jon !cb:$($btn[1])")
+        Tap @("1046 jon !cb:$($btn[1])")
         $null = Door
         Check 'Cancel cancels' ([bool](WaitSent { $_.text -eq 'Cancelled.' } 5)) ''
-        Tap @("1042 jon !cb:$($btn[0])")
+        Tap @("1047 jon !cb:$($btn[0])")
         $null = Door
         Check 'Run it after Cancel: that one is gone' ([bool](@(Get-Content (Join-Path $tgs 'edits.jsonl') -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }) | Where-Object { $_.method -eq 'answerCallbackQuery' -and $_.text -eq 'That one is gone.' })) ''
     }
-    Tap @('1050 jon look on marketplace for a prius please')
-    $null = Door
-    $prop = WaitSent { $_.text -match 'Task: Search' -and $_.reply_markup -and $_._message_id -gt $prop._message_id }
-    if ($prop) {
-        Tap @("1051 jon !cb:$(@($prop.reply_markup.inline_keyboard[0])[0].callback_data)")
+    $trick = WaitSent { $_.text -match 'Taught task: Do the new trick' -and $_.reply_markup } 5
+    if ($trick) {
+        $before = @(Sent).Count
+        Tap @("1048 jon !cb:$(@($trick.reply_markup.inline_keyboard[0])[0].callback_data)")
         $null = Door
-        $r = WaitSent { $_.text -like 'Couldn''t start it*' -or $_.text -like 'Started:*' } 10
-        Check 'Run it starts the agent, or says why not (this copy has no Python)' ([bool]($r -and $r.text -match 'Python')) $(if ($r) { $r.text } else { 'no reply' })
-    } else { Check 'second task proposal' $false 'none' }
+        $r = WaitSent { $_.text -like 'Couldn''t start it*' } 10
+        Check 'Run it starts it (or says why not: no Python in this copy)' ([bool](@(Sent | Select-Object -Skip $before) | Where-Object { $_.text -like 'Couldn''t start it*Python*' })) ''
+    } else { Check 'taught-task proposal' $false 'none' }
 
     # a run's questions on the phone (tg-relay.ps1), with a stand-in run folder
     $rd = Join-Path $oa ('logs\agent\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-phone-test-run'); New-Item -ItemType Directory -Force $rd | Out-Null

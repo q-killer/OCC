@@ -112,10 +112,12 @@ OCC can tell you on your phone, through Telegram, when something needs you. Noth
    *Is this you?* with your Telegram name: press **Connect**. Or send the 6-digit code the page shows.
 
 Then just write to your bot in plain words (the tray icon has to be running). Questions get an answer from OCC's
-local model. Ask it to do something ("check Marketplace for a Prius with leather seats") and it shows you the task
-with **Run it** and **Cancel**: nothing happens on the PC until you press Run it. While it runs, its questions come
-with buttons (or just type the answer), and the result comes when it's done. `/status`, `/stop` and `/away` (turn
-on away mode, which also watches your messages) work too.
+local model. Ask it to do something ("check Marketplace for a Prius with leather seats") and it starts right away.
+Anything that would send a message, reply as you, delete, buy or submit something comes back first with **Run it**
+and **Cancel**, and nothing happens until you press Run it. Tasks you taught it that have earned "automatic" on the
+trust ladder run right away too. While it runs, its questions come with buttons (or just type the answer), with a
+line every 5 minutes and the result at the end. `/stop` stops it; `/status` and `/away` (turn on away mode, which
+also watches your messages) work too.
 
 ## Things worth knowing
 

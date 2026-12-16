@@ -67,11 +67,13 @@ function Start-PhoneHelper([string]$Script, [string[]]$ScriptArgs) {
     Start-Process @sp
 }
 
-# A run of the agent for a task the owner OK'd on the phone: the same run folder and arguments as the page's own runs
+# A run of the agent for a task asked for on the phone: the same run folder and arguments as the page's own runs
 # (frontdoor.ps1 Start-Agent), so the page lists it; its questions go to the phone (tg-relay.ps1). -> run dir, or an error.
-function Start-PhoneRun([string]$Task) {
+#   -Journey  a taught task (journeys\learned-* or a recorded macro-*) to follow, with -Values for a recorded one
+function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null) {
     if (-not (Get-KitPolicy).unattended) { throw 'Your organization has switched off unattended runs.' }
-    if (-not (Test-PolicyTask 'figure-it-out')) { throw 'Your organization has switched off the agent (policy.json).' }
+    $macro = $Journey -and (Get-MacroCommand $Journey)
+    if (-not $macro -and -not (Test-PolicyTask 'figure-it-out')) { throw 'Your organization has switched off the agent (policy.json).' }
     $py = Get-KitPython
     if (-not $py) { throw 'The kit''s Python isn''t installed yet (Setup > Python engine on the page).' }
     if (-not (Start-KitModelEngine)) { throw 'The model engine (Ollama) would not start.' }
@@ -88,6 +90,13 @@ function Start-PhoneRun([string]$Task) {
            '--tasks', $tasks, '--ollama', $url, '--approve', $approve, '--max-steps', [string]$(if ($s.max_steps) { [int]$s.max_steps } else { 30 }))
     if ($s.context) { $a += '--ctx', [string][int]$s.context }
     if ($s.model) { $a += '--model', [string]$s.model }
+    if ($Journey -and $macro) {                                   # a recorded task: replayed, values from the phone
+        $vals = [ordered]@{}; if ($Values) { foreach ($k in @($Values.Keys)) { $vals[$k] = [string]$Values[$k] } }
+        $pf = Join-Path $dir 'params.json'
+        [IO.File]::WriteAllText($pf, (ConvertTo-Json -InputObject $vals -Compress), (New-Object Text.UTF8Encoding($false)))
+        $a += '--macro', $Journey.dir, '--params', "@$pf", '--log-journey'
+        if (-not (Test-PolicyTask 'figure-it-out')) { $a += '--unattended' }
+    } elseif ($Journey) { $a += '--learned', $Journey.dir }      # a task the agent worked out and saved
     $in = Join-Path $dir 'stdin.txt'; [IO.File]::WriteAllText($in, '')
     $q = { param($x) if ($x -eq '') { '""' } elseif ($x -notmatch '[\s"]') { $x } else { '"' + ($x -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } }
     $sp = @{ FilePath = $py; ArgumentList = (($a | ForEach-Object { & $q $_ }) -join ' '); PassThru = $true; WorkingDirectory = $dir
@@ -113,4 +122,18 @@ function Get-PhoneRuns {
 function Send-RunAnswer([string]$Dir, [string]$Qid, [string]$Text) {
     $line = ([ordered]@{ id = $Qid; text = $Text; t = (Get-Date).ToString('s') } | ConvertTo-Json -Compress) + "`n"
     [IO.File]::AppendAllText((Join-Path $Dir 'inbox.jsonl'), $line, (New-Object Text.UTF8Encoding($false)))
+}
+
+# Would this plan send something, reply as the owner, delete, buy or submit? Then it waits for Run it on the phone.
+# The model's own flag counts, the wording of the plan itself counts (either one is enough), and so does a taught task
+# marked irreversible. Words as well as the flag: a small model can miss it, and a needless button only costs a tap.
+$script:PhoneConsequential = '(?i)\b(send|sends|sending|e-?mail (?:it|them|him|her|back)|reply|replies|respond|forward|post|publish|tweet|' +
+    'message (?:him|her|them|the seller|the buyer|back)|text (?:him|her|them)|delete|deletes|remove|erase|wipe|trash|empty the|uninstall|format|' +
+    'buy|purchase|order|pay|payment|checkout|check out|subscribe|book|reserve|submit|apply|sign up|register|transfer|donate|bid|accept the offer)\b'
+function Test-PhoneConsequential([string]$Task, [bool]$ModelSays, $Journey = $null) {
+    $why = @()
+    if ($ModelSays) { $why += 'the model flagged it' }
+    if ($Task -match $script:PhoneConsequential) { $why += "it says '$($Matches[1])'" }
+    if ($Journey -and [string]$Journey.risk -eq 'irreversible') { $why += 'that taught task is marked irreversible' }
+    $why -join '; '
 }

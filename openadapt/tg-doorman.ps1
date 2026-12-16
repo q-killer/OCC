@@ -2,16 +2,18 @@
 # The tray icon calls Invoke-TgDoorman every 10 seconds. Outbound HTTPS only (getUpdates with no wait): nothing listens.
 # It stays out of the way while away mode is on (away.ps1 reads the bot then) or while the page is connecting a phone.
 # Only the paired Telegram account gets answers; anyone else is ignored.
-#   plain words     answered by the local model (tg-chat.ps1, in the background); a request to do something comes back
-#                   as a task with Run it / Cancel, and runs only when you press Run it (the agent, like the page's runs)
+#   plain words     answered by the local model (tg-chat.ps1, in the background); a request to do something runs at
+#                   once as an agent run (like the page's runs), except one that would send, reply as you, delete, buy
+#                   or submit: that comes back with Run it / Cancel. Taught tasks trusted for auto mode run at once.
 #   while a run asks something: its question comes with buttons (tg-relay.ps1); a typed reply answers it too
 #   /status  what OCC is doing     /stop  stop what you started from the phone     /away  turn on away mode     /help
 if (-not (Get-Command Read-PhoneJson -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'tg-phone.ps1') }
 
 function Get-DoormanHelp {
     "This is Open Cruise Control on $env:COMPUTERNAME. Just write what you want, in plain words: ask a question, or ask me to " +
-    "do something on the PC (look something up, check a site, find a file). For anything that uses the PC I'll show you the " +
-    "task first, and it only runs when you press Run it. While it runs, its questions come here with buttons.`n" +
+    "do something on the PC (look something up, check a site, find a file) and I start on it. Anything that would send, reply " +
+    "as you, delete, buy or submit waits for your Run it first. While it runs, its questions come here with buttons, plus a " +
+    "line every 5 minutes and the result.`n" +
     "/status  what OCC is doing`n/stop  stop what you started from here`n/away  turn on away mode (it also watches your messages)`n/help  this"
 }
 
@@ -86,7 +88,9 @@ function Invoke-DoormanButton($Cfg, $Cb) {
             Clear-PhoneButtons ([long]$p.message)
             if ($Matches[2] -eq 'no') { $toast = 'Cancelled.'; $say = 'Cancelled.' }
             else {
-                try { $null = Start-PhoneRun ([string]$p.task); $toast = 'Started.'; $say = "Started: $($p.task)`nI'll tell you when it's done, and send any question it has. /stop stops it." }
+                $j = if ([string]$p.journey) { Get-KitJourneys $PSScriptRoot | Where-Object { $_.id -eq [string]$p.journey } | Select-Object -First 1 } else { $null }
+                $vals = [ordered]@{}; if ($p.values) { foreach ($v in $p.values.PSObject.Properties) { $vals[$v.Name] = [string]$v.Value } }
+                try { $null = Start-PhoneRun ([string]$p.task) $j $vals; $toast = 'Started.'; $say = "Started: $($p.task)`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it." }
                 catch { $toast = 'Could not start.'; $say = "Couldn't start it: $($_.Exception.Message)" }
             }
         }

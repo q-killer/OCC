@@ -59,6 +59,22 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.9: Telegram requests run without a button unless they send, reply, delete, buy or submit
+
+Asked 2026-12-15: in 7.10.8 every request waited for Run it. Now (tg-chat.ps1):
+- A request runs at once (an ordinary agent run; its own approval setting still sends its "OK to do this?" questions
+  to the phone as buttons).
+- It waits for Run it / Cancel when the plan would send something, reply or post as you, delete, buy or submit
+  (Test-PhoneConsequential in tg-phone.ps1): the model's own "consequential" flag, or the plan's words (send, reply,
+  delete, buy, order, pay, submit, ...), or a taught task marked irreversible. Either one is enough; the message says
+  which.
+- Taught tasks (journeys\learned-* and recorded macro-*) that the trust ladder (trust.ps1) rates "auto" run at once,
+  whatever they do; the model names one with saved_task and fills its values (a missing required value: it runs as an
+  ordinary agent task instead). Irreversible tasks never reach auto, so they always wait.
+- /stop and the progress lines (every 5 minutes, and the result) as before.
+- Test: tg-connect-test.ps1 covers each case (look-up runs, a message to a seller waits, "delete" waits even when the
+  model misses it, trusted taught tasks run even one that sends, an irreversible taught task waits).
+
 ## v7.10.8: Talk to OCC on Telegram in plain words
 
 Found the same evening: 7.10.7's bot only knew three commands and answered everything else with the help text.
@@ -66,8 +82,8 @@ Now, while away mode is off, the tray icon reads the bot every 10 seconds (opena
 paired account only:
 - a message goes to tg-chat.ps1 in the background: the local model, told this PC's status, the saved tasks, the last
   runs and the conversation so far, either answers or turns it into a task for the agent;
-- a task comes with Run it / Cancel and nothing runs before Run it; then it is an ordinary agent run (logs\agent\
-  <time>-phone-..., listed on the page) with the agent's own approval setting;
+- a task comes with Run it / Cancel and nothing runs before Run it (7.10.9 runs most at once); then it is an ordinary
+  agent run (logs\agent\<time>-phone-..., listed on the page) with the agent's own approval setting;
 - tg-relay.ps1 sends that run's questions and approvals as buttons (a typed reply answers the open question too) and
   its result when it ends, plus a "still working" line every 5 minutes;
 - /status, /stop (runs started from the phone), /away (turns away mode on), /help.

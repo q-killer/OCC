@@ -3,7 +3,8 @@ Knows one bot token. getUpdates returns a "/start <code>" message once tap.txt (
 tapping Start) holds the text. Several messages: one per line as "<update id> <sender> <text>", sender "jon" (the owner)
 or any other name (a stranger); updates below the asked offset are left out, like Telegram. A text of "!cb:<data>" is a
 button press (callback_query) instead. Also stands in for Ollama (/api/tags, /api/chat): a message mentioning
-"marketplace" comes back as a task, anything else as an answer; every chat request is logged to llm.jsonl. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
+"marketplace", "seller", "clean up", "test page", "weekly report" or "new trick" comes back as a task (see below),
+anything else as an answer; every chat request is logged to llm.jsonl. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
 import json, os, re, sys, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,8 +27,14 @@ class H(BaseHTTPRequestHandler):
             if self.path.startswith('/api/chat'):
                 log('llm.jsonl', body); user = (body.get('messages') or [{}])[-1].get('content', '')
                 new = user.rsplit('message from the owner:', 1)[-1].lower() if 'message from the owner:' in user.lower() else user.lower()
-                out = ({'kind': 'task', 'reply': 'I will look on Facebook Marketplace.', 'task': 'Search Facebook Marketplace for a 2008 Prius with leather seats'}
-                       if 'marketplace' in new else {'kind': 'answer', 'reply': 'Mock answer: ' + new.strip()[:60], 'task': ''})
+                def task(t, cons=False, saved='', reply='On it.'): return {'kind': 'task', 'reply': reply, 'task': t, 'consequential': cons, 'saved_task': saved, 'values': []}
+                if 'seller' in new: out = task('Message the seller of the 2008 Prius on Facebook Marketplace to ask if it is still available', True)
+                elif 'marketplace' in new: out = task('Search Facebook Marketplace for a 2008 Prius with leather seats', reply='I will look on Facebook Marketplace.')
+                elif 'clean up' in new: out = task('Delete the old installers in Downloads')        # the model misses it; the words don't
+                elif 'test page' in new: out = task('Check the test page', saved='learned-test')
+                elif 'weekly report' in new: out = task('Send the weekly report', True, saved='learned-send')
+                elif 'new trick' in new: out = task('Do the new trick', saved='learned-new')
+                else: out = {'kind': 'answer', 'reply': 'Mock answer: ' + new.strip()[:60], 'task': '', 'consequential': False, 'saved_task': '', 'values': []}
                 return self.reply(200, {'model': body.get('model'), 'message': {'role': 'assistant', 'content': json.dumps(out)}, 'done': True, 'done_reason': 'stop'})
             return self.reply(404, {'error': 'not found'})
         parts = self.path.strip('/').split('/')

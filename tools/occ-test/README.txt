@@ -56,7 +56,8 @@ Telegram connect and the always-answering bot
   powershell -ExecutionPolicy Bypass -File tools\occ-test\tg-connect-test.ps1 -Kit <a COPY of the kit>
 Against a stand-in Telegram (127.0.0.1 only) and the copy's own page: the 6-digit code; "Is this you?" + Connect after
 any message (and refused for someone who didn't write); 5 wrong codes cancel; the tray's doorman: plain words answered
-by a stand-in model, a request becomes Run it / Cancel, a run's questions come with buttons and a typed reply answers
+by a stand-in model, a request runs at once unless it sends, replies, deletes, buys or submits (then Run it / Cancel),
+trusted taught tasks run at once and irreversible ones wait, a run's questions come with buttons and a typed reply answers
 them, /stop, the result, strangers ignored, quiet while the page connects. It refuses to run on Q:\OCC itself, since it
 pairs a fake bot. Make the copy without bin, android, backups and downloads (robocopy /R:0 /W:0: OCC keeps some
 files open, and robocopy's default is to retry them for days). Results: Documents\occ-tests\tg-connect-test-result.txt.
