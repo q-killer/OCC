@@ -117,7 +117,9 @@ Anything that would send a message, reply as you, delete, buy or submit somethin
 and **Cancel**, and nothing happens until you press Run it. Tasks you taught it that have earned "automatic" on the
 trust ladder run right away too. While it runs, its questions come with buttons (or just type the answer), with a
 line every 5 minutes and the result at the end. `/stop` stops it; `/status` and `/away` (turn on away mode, which
-also watches your messages) work too.
+also watches your messages) work too. It remembers what you tell it (who's coming, dates, passes, "at least one free
+carry-on") and what it already found, so follow-ups like "so what's the total for two?" just work, and a correction
+while it's working goes to the task in progress.
 
 ## Things worth knowing
 

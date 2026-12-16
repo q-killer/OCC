@@ -27,6 +27,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $Root 'notify.ps1')
+. (Join-Path $Root 'logins.ps1')        # Get-BrowserPage: read the tab in front, not every open tab
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
@@ -59,7 +60,7 @@ function Get-PageText {
         $win = $AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) |
                Where-Object { $_.Current.Name -match 'Skiplagged' -and $_.Current.Name -match "\b$From\b.*\b$To\b" } | Select-Object -First 1
         if (-not $win) { continue }
-        $lines = @($win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCond) | ForEach-Object { ([string]$_.Current.Name).Trim() } | Where-Object { $_ })
+        $lines = @((Get-BrowserPage $win).FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCond) | ForEach-Object { ([string]$_.Current.Name).Trim() } | Where-Object { $_ })
         if ($lines -match '^\d[\d,]* flights? found$|^No flights' ) { Write-Host ' ok'; return $lines }
     }
     Write-Host ''

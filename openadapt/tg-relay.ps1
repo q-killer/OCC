@@ -9,7 +9,15 @@ $ErrorActionPreference = 'Stop'
 $ev = Join-Path $RunDir 'events.jsonl'
 $seen = 0; $open = @{}      # question id -> phone token
 $t0 = Get-Date; $lastNews = Get-Date; $lastStep = ''
-$task = try { ((Read-SharedText (Join-Path $RunDir 'request.txt')) -replace '\s+', ' ').Trim() } catch { 'the task' }
+$task = try { (((Read-SharedText (Join-Path $RunDir 'request.txt')) -split "`r?`n`r?`nBACKGROUND \(")[0] -replace '\s+', ' ').Trim() } catch { 'the task' }
+$asked = @{}                # question id -> when it was asked, and whether we reminded
+function Save-RunResult([string]$Outcome, [string]$Text) {   # for the next message and the next run (Get-PhoneBackground)
+    $runs = Read-PhoneJson 'runs.json'; $k = Split-Path $RunDir -Leaf
+    if (-not $runs.Contains($k)) { $runs[$k] = [ordered]@{ dir = $RunDir; task = $task; started = (Get-Date).ToString('o') } }
+    $r = $runs[$k]; if ($r -isnot [System.Collections.IDictionary]) { $h = [ordered]@{}; foreach ($p in $r.PSObject.Properties) { $h[$p.Name] = $p.Value }; $r = $h }
+    $r['outcome'] = $Outcome; $r['result'] = $(if ($Text.Length -gt 3000) { $Text.Substring(0, 3000) } else { $Text }); $r['ended'] = (Get-Date).ToString('o')
+    $runs[$k] = $r; Save-PhoneJson 'runs.json' $runs
+}
 function Close-Question([string]$Qid, [string]$Note) {
     $tok = $open[$Qid]; if (-not $tok) { return }
     $qs = Read-PhoneJson 'questions.json'
@@ -37,14 +45,16 @@ while ($true) {
                 $qs[$tok] = [ordered]@{ dir = $RunDir; qid = [string]$e.id; choices = $choices; message = $(if ($msg) { [long]$msg.message_id } else { 0 }); asked = (Get-Date).ToString('o') }
                 Save-PhoneJson 'questions.json' $qs
                 $open[[string]$e.id] = $tok
+                $asked[[string]$e.id] = @{ at = Get-Date; text = [string]$e.text; reminded = $false }
             }
-            'answer' { Close-Question ([string]$e.id) '' }
+            'answer' { Close-Question ([string]$e.id) ''; $asked.Remove([string]$e.id) }
             'act' { $lastStep = [string]$e.text }
             'end' {
                 $o = [string]$e.outcome
                 $head = switch ($o) { 'done' { 'Done' } 'stopped' { 'Stopped' } 'gave_up' { 'Gave up' } default { 'It ended' } }
                 $body = ([string]$e.text).Trim()
                 $null = Send-Phone "$head ($([int]$e.steps) steps): $task`n`n$(if ($body) { $body } else { '(no summary)' })"
+                try { Save-RunResult $o $body } catch { }
                 $ended = $true
             }
         }
@@ -52,9 +62,18 @@ while ($true) {
     if ($ended) { break }
     if (-not (Test-PhoneRunAlive $RunDir) -and ((Get-Date) - $t0).TotalSeconds -gt 60) {
         $null = Send-Phone "The run stopped without finishing: $task. The page (Agent runs) has its log."
+        try { Save-RunResult 'crashed' 'It stopped without finishing.' } catch { }
         break
     }
-    if (((Get-Date) - $lastNews).TotalMinutes -ge 5 -and $lastStep) {     # every 5 minutes: what it's on
+    $waiting = @($asked.Values | Sort-Object { $_.at })
+    if ($waiting) {                                                       # it is waiting for you, not working
+        $q = $waiting[0]
+        if (-not $q.reminded -and ((Get-Date) - $q.at).TotalMinutes -ge 5) {
+            $null = Send-Phone "Still waiting for your answer (it gives up after 30 minutes): $($q.text.Substring(0, [math]::Min(300, $q.text.Length)))"
+            $q.reminded = $true
+        }
+        $lastNews = Get-Date
+    } elseif (((Get-Date) - $lastNews).TotalMinutes -ge 5 -and $lastStep) {     # every 5 minutes: what it's on
         $null = Send-Phone "Still working on it: $($lastStep.Substring(0, [math]::Min(200, $lastStep.Length)))" -Quiet; $lastNews = Get-Date
     }
     Start-Sleep -Milliseconds 1500

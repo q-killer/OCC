@@ -72,6 +72,8 @@ function Invoke-DoormanText($Cfg, [string]$Chat, [string]$Text) {
     New-Item -ItemType Directory -Force $script:PhoneDir | Out-Null           # plain words: the model answers, in the background
     $f = Join-Path $script:PhoneDir ("in-" + (Get-Date -Format 'yyyyMMddHHmmssfff') + '.txt')
     [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding($false)))
+    # the newest message's worker answers everything since OCC last spoke; older workers still thinking step aside
+    [IO.File]::WriteAllText((Join-Path $script:PhoneDir 'latest.txt'), (Split-Path $f -Leaf))
     try { $null = Invoke-TgWith $Cfg.Token 'sendChatAction' ([ordered]@{ chat_id = $Chat; action = 'typing' }) 8 } catch { }
     $null = Start-PhoneHelper 'tg-chat.ps1' @('-MessageFile', $f)
     $null                                                                      # tg-chat.ps1 sends the answer
@@ -90,7 +92,7 @@ function Invoke-DoormanButton($Cfg, $Cb) {
             else {
                 $j = if ([string]$p.journey) { Get-KitJourneys $PSScriptRoot | Where-Object { $_.id -eq [string]$p.journey } | Select-Object -First 1 } else { $null }
                 $vals = [ordered]@{}; if ($p.values) { foreach ($v in $p.values.PSObject.Properties) { $vals[$v.Name] = [string]$v.Value } }
-                try { $null = Start-PhoneRun ([string]$p.task) $j $vals; $toast = 'Started.'; $say = "Started: $($p.task)`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it." }
+                try { $null = Start-PhoneRun ([string]$p.task) $j $vals $(if ($p.background) { [string]$p.background } else { Get-PhoneBackground 3 }); $toast = 'Started.'; $say = "Started: $($p.task)`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it." }
                 catch { $toast = 'Could not start.'; $say = "Couldn't start it: $($_.Exception.Message)" }
             }
         }
@@ -124,7 +126,7 @@ function Invoke-TgDoorman {
     if (-not $tg) { $tg = [pscustomobject]@{ offset = 0; user_id = $null; username = '' } }
     $ups = @(Invoke-TgWith $cfg.Token 'getUpdates' ([ordered]@{ offset = [long]$tg.offset; timeout = 0; allowed_updates = @('message', 'callback_query') }) 8)
     if (-not $ups.Count) { return 0 }
-    $n = 0
+    $n = 0; $plain = @()
     foreach ($u in $ups) {
         $tg.offset = [long]$u.update_id + 1
         $from = if ($u.callback_query) { $u.callback_query.from } else { $u.message.from }
@@ -141,7 +143,12 @@ function Invoke-TgDoorman {
         $text = [string]$u.message.text
         if (-not $text.Trim()) { $null = Send-Phone 'I can only read text for now.' -Quiet; continue }
         Add-PhoneChat 'owner' $text
+        if ($text.Trim() -notmatch '^/') { $plain += $text.Trim(); continue }    # plain words: together, after the loop
         $reply = Invoke-DoormanText $cfg $chat $text
+        if ($reply) { $null = Send-Phone $reply }
+    }
+    if ($plain) {                       # several messages in one round ("Yes please." "And it's for two people.") = one
+        $reply = Invoke-DoormanText $cfg $chat ($plain -join "`n")
         if ($reply) { $null = Send-Phone $reply }
     }
     New-Item -ItemType Directory -Force $script:AwayDir | Out-Null

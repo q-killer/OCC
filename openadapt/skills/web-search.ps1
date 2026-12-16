@@ -50,7 +50,7 @@ function Read-Page($w) {
         (New-Object System.Windows.Automation.PropertyCondition($AEl::ControlTypeProperty, $CT::Text)),
         (New-Object System.Windows.Automation.PropertyCondition($AEl::ControlTypeProperty, $CT::Hyperlink)))
     $text = New-Object System.Collections.Generic.List[string]; $links = New-Object System.Collections.Generic.List[string]
-    foreach ($e in $w.FindAll($TS::Descendants, $cond)) {
+    foreach ($e in (Get-BrowserPage $w).FindAll($TS::Descendants, $cond)) {   # the tab in front only (logins.ps1)
         $n = ([string]$e.Current.Name).Trim() -replace '\s+', ' '
         $n = ($n -replace '\b(Product Image|Local Inventory Icon|delivery truck|Save to wishlist)\b\s*', '' `
                  -replace 'Star Rating: ([\d.]+) out of 5\. [\d.]+ \u00B7 ', 'rated $1, reviews: ').Trim()
@@ -102,8 +102,12 @@ if ($target -match 'bing\.com/shop') {
     Write-Host 'To link a product from these results: https://www.bing.com/shop?q=<the product name, spaces as +> (the store links here are ad redirects).'
 }
 if (-not $Keep) {
-    # close the tab this opened, only if it is still the one in front
-    $h = [W.OccFg]::GetForegroundWindow()
-    if ($h -eq [IntPtr]$w.Current.NativeWindowHandle -and (Find-Page)) { [System.Windows.Forms.SendKeys]::SendWait('^w') }
+    # close the tab this opened: through the tab strip's Close button when it is still this window's tab in front (works
+    # with the browser in the background, as in a run), else Ctrl+W if it is the window in front. Left open, the tabs
+    # piled up run after run (17 of them by 2026-12-16).
+    $mine = (Find-Page)
+    $doc = if ($mine) { (Get-BrowserPage $mine).Current.Name } else { '' }
+    if ($mine -and $doc -and (Close-BrowserTab $mine $doc)) { }
+    elseif ($mine -and [W.OccFg]::GetForegroundWindow() -eq [IntPtr]$mine.Current.NativeWindowHandle) { [System.Windows.Forms.SendKeys]::SendWait('^w') }
     else { Write-Host '(left the tab open: it is no longer the one in front)' }
 }

@@ -77,7 +77,8 @@ function Start-PhoneHelper([string]$Script, [string[]]$ScriptArgs) {
 # A run of the agent for a task asked for on the phone: the same run folder and arguments as the page's own runs
 # (frontdoor.ps1 Start-Agent), so the page lists it; its questions go to the phone (tg-relay.ps1). -> run dir, or an error.
 #   -Journey  a taught task (journeys\learned-* or a recorded macro-*) to follow, with -Values for a recorded one
-function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null) {
+#   -Background  what it should know first (Get-PhoneBackground): goes into the run's request, after the task
+function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null, [string]$Background = '') {
     if (-not (Get-KitPolicy).unattended) { throw 'Your organization has switched off unattended runs.' }
     $macro = $Journey -and (Get-MacroCommand $Journey)
     if (-not $macro -and -not (Test-PolicyTask 'figure-it-out')) { throw 'Your organization has switched off the agent (policy.json).' }
@@ -88,7 +89,8 @@ function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null) {
     if (-not $slug) { $slug = 'task' }
     $dir = Join-Path $PSScriptRoot ('logs/agent/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + "-phone-$slug")
     New-Item -ItemType Directory -Force $dir | Out-Null
-    [IO.File]::WriteAllText((Join-Path $dir 'request.txt'), $Task, (New-Object Text.UTF8Encoding($false)))
+    $req = if ($Background) { "$Task`n`nBACKGROUND (from the conversation with the owner on Telegram):`n$Background" } else { $Task }
+    [IO.File]::WriteAllText((Join-Path $dir 'request.txt'), $req, (New-Object Text.UTF8Encoding($false)))
     $tasks = Join-Path $dir 'tasks.json'; $null = Export-AgentTasks $PSScriptRoot $tasks
     $s = try { ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'settings.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json).agent } catch { $null }
     $approve = if ($s -and $s.approve -in 'cant_undo', 'changes', 'never') { [string]$s.approve } else { 'cant_undo' }
@@ -143,4 +145,43 @@ function Test-PhoneConsequential([string]$Task, [bool]$ModelSays, $Journey = $nu
     if ($Task -match $script:PhoneConsequential) { $why += "it says '$($Matches[1])'" }
     if ($Journey -and [string]$Journey.risk -eq 'irreversible') { $why += 'that taught task is marked irreversible' }
     $why -join '; '
+}
+
+# ---- what OCC remembers between messages, like an assistant would -----------------------------------------------------
+# memory.jsonl: facts the owner told it (people, dates, passes, preferences, constraints), one per line, newest last.
+function Get-PhoneMemory([int]$Last = 40) {
+    $f = Join-Path $script:PhoneDir 'memory.jsonl'
+    if (-not (Test-Path $f)) { return @() }
+    @([IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8) | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.text } | Select-Object -Last $Last)
+}
+function Add-PhoneMemory([string[]]$Facts) {
+    $have = @(Get-PhoneMemory 200 | ForEach-Object { ([string]$_.text).Trim().ToLower() })
+    $new = @($Facts | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_.Length -le 300 -and $have -notcontains $_.ToLower() } | Select-Object -Unique)
+    if (-not $new) { return 0 }
+    New-Item -ItemType Directory -Force $script:PhoneDir | Out-Null
+    $f = Join-Path $script:PhoneDir 'memory.jsonl'
+    $lines = @($new | ForEach-Object { [ordered]@{ t = (Get-Date).ToString('s'); text = $_ } | ConvertTo-Json -Compress })
+    $old = @(if (Test-Path $f) { [IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8) })
+    [IO.File]::WriteAllLines($f, [string[]](@($old + $lines) | Select-Object -Last 200), (New-Object Text.UTF8Encoding($false)))
+    $new.Count
+}
+# Runs started from the phone, newest first, with what they found (tg-relay.ps1 saves the result when one ends).
+function Get-PhoneRunHistory([int]$Last = 4) {
+    $runs = Read-PhoneJson 'runs.json'
+    @($runs.Values | Where-Object { $_.dir } | Sort-Object { [string]$_.started } -Descending | Select-Object -First $Last | ForEach-Object {
+        [pscustomobject]@{ task = [string]$_.task; started = [string]$_.started; outcome = [string]$_.outcome; result = [string]$_.result
+                           dir = [string]$_.dir; alive = (Test-PhoneRunAlive ([string]$_.dir)) } })
+}
+# What a run (and the chat model) should know before it starts: today, the owner's facts, and what was found already.
+function Get-PhoneBackground([int]$Results = 3) {
+    $b = @("Today is $((Get-Date).ToString('dddd, MMMM d, yyyy')). Dates the owner gives without a year are the next such date.")
+    $mem = @(Get-PhoneMemory)
+    if ($mem) { $b += "What the owner has told you (keep to it):`n" + (@($mem | ForEach-Object { "- $($_.text)" }) -join "`n") }
+    $done = @(Get-PhoneRunHistory 8 | Where-Object { $_.result } | Select-Object -First $Results)
+    if ($done) {
+        $b += "What earlier runs found (newest first; build on it, don't redo it unless asked):`n" + (@($done | ForEach-Object {
+            $r = $_.result; if ($r.Length -gt 1500) { $r = $r.Substring(0, 1500) + '...' }
+            "- [$($_.started.Substring(0, 16).Replace('T', ' '))] $($_.task)`n  $($_.outcome): $($r -replace "`r?`n", "`n  ")" }) -join "`n")
+    }
+    $b -join "`n`n"
 }

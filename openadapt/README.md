@@ -59,6 +59,35 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.11: Searches read the right tab, and the phone assistant remembers
+
+Found 2026-12-16 on an Alaska Airlines open-jaw / companion-pass search from Telegram: eight searches in a row came
+back as "only flight listings", runs forgot what the owner had said (two travellers, the companion pass, the dates:
+one run made up June 2025), two quick messages started two runs, a follow-up started a parallel run instead of
+reaching the one working on it, and a run waited 30 minutes on a question while the phone said "Still working".
+- Searches read the wrong page. Chrome and Edge keep every open tab's page in the window's accessibility tree, all
+  reported on screen and full size, and skills\web-search.ps1 and skills\flight-search.ps1 read the whole window:
+  old tabs first (yesterday's Skiplagged results, driver ads), the new results buried 2276 lines down. Both now read
+  only the tab in front's page: Get-BrowserPage in logins.ps1 picks the page whose own address is the one in the
+  address bar. flight-search could mix flights from an older Skiplagged tab into its results the same way.
+- web-search closed its tab only when the browser was the window in front, which it never is during a run, so
+  tabs piled up (17 in one window by then). It now presses the tab's own Close button through UI Automation
+  (Close-BrowserTab in logins.ps1), which works in the background.
+- It remembers, like an assistant: the chat model writes down durable facts the owner states (people, dates, passes,
+  counts, constraints) in logs\away\phone\memory.jsonl and sees them every time; each phone run's result is kept
+  (runs.json, by tg-relay.ps1); a new run gets a BACKGROUND section in its request with today's date, the facts and
+  what earlier runs found (Get-PhoneBackground in tg-phone.ps1), and the chat model answers follow-ups about results
+  without a new run.
+- A message that adds to or corrects the run in progress goes to it (the agent's "say" inbox line, read at its next
+  step) instead of starting another run (kind "tell_run").
+- Messages close together get one answer: the doorman joins the ones that arrive in the same round, and a worker
+  that sees a newer message waiting (logs\away\phone\latest.txt) leaves the whole batch to that one's worker.
+- While a run waits for your answer, the phone says so ("Still waiting for your answer", once, after 5 minutes)
+  instead of "Still working on it".
+- Test: tg-connect-test.ps1 covers memory, results carried forward, the background, tell_run and both kinds of
+  batching. Checked live on the PC with the old tabs still open: the search read only its own tab (none of the old
+  tabs' text) and closed it afterwards.
+
 ## v7.10.10: Phone runs no longer crash, and the agent stops asking before every step
 
 Found 2026-12-15 on a driver-troubleshooting run from Telegram: it asked 14 questions in 16 minutes, then crashed.

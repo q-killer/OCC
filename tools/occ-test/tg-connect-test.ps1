@@ -172,6 +172,8 @@ Invoke-TgDoorman
     $rd = Join-Path $oa ('logs\agent\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-phone-test-run'); New-Item -ItemType Directory -Force $rd | Out-Null
     [IO.File]::WriteAllText((Join-Path $rd 'request.txt'), 'test task')
     $hb = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "for(`$i=0;`$i -lt 90;`$i++){ Set-Content '$rd\heartbeat' x; Start-Sleep 2 }" -PassThru -WindowStyle Hidden; $procs += $hb
+    $runs = [ordered]@{ (Split-Path $rd -Leaf) = [ordered]@{ dir = $rd; task = 'test task'; started = (Get-Date).ToString('o') } }
+    [IO.File]::WriteAllText((Join-Path $away 'phone\runs.json'), ($runs | ConvertTo-Json -Depth 4))
     Start-Sleep 1
     $evf = Join-Path $rd 'events.jsonl'
     function Ev($o) { [IO.File]::AppendAllText($evf, (($o | ConvertTo-Json -Compress) + "`n"), (New-Object Text.UTF8Encoding($false))) }
@@ -194,8 +196,14 @@ Invoke-TgDoorman
     $inb = Get-Content (Join-Path $rd 'inbox.jsonl') -Raw -ErrorAction SilentlyContinue
     Check 'a typed reply answers the open question' ($inb -match '"id":"bbbbbbbbbb"' -and $inb -match '"text":"the blue one"') "$inb"
     Check 'and the model was not asked' (-not (@(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8) | Where-Object { $_ -match 'the blue one' })) ''
-    $runs = [ordered]@{ (Split-Path $rd -Leaf) = [ordered]@{ dir = $rd; task = 'test task'; started = (Get-Date).ToString('o') } }
-    [IO.File]::WriteAllText((Join-Path $away 'phone\runs.json'), ($runs | ConvertTo-Json -Depth 4))
+    # something that belongs to the run in progress goes to it, not to a second run
+    $llmBefore = @(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8).Count
+    Tap @('1075 jon oh and remember it is for two people')
+    $null = Door
+    $told = WaitSent { $_.text -match '(?s)^Got it\..*Told the run in progress' } 40
+    $inb = Get-Content (Join-Path $rd 'inbox.jsonl') -Raw -ErrorAction SilentlyContinue
+    Check 'a follow-up goes to the run in progress (no second run)' ($told -and $inb -match '"id":"say"' -and $inb -match 'The trip is for two people') $(if ($told) { $told.text -replace "`n", ' | ' } else { "nothing; worker log: $(Get-Content (Join-Path $away 'phone\chat-worker.log') -Tail 3 -ErrorAction SilentlyContinue)" })
+    Check '  ...and the model was told what is running' ([bool](@(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Last 1 | ConvertFrom-Json).messages[0].content -match 'RUNNING NOW .*test task')) ''
     Tap @('1080 jon /stop')
     $null = Door
     Check '/stop stops a run started from the phone' (Test-Path (Join-Path $rd 'stop')) ''
@@ -212,9 +220,46 @@ Invoke-TgDoorman
     for ($i = 0; $i -lt 10 -and -not $rl.HasExited; $i++) { Start-Sleep 1 }
     Check 'the relay ends with the run' ($rl.HasExited) ''
 
+    # it remembers like an assistant: facts the owner states, and what runs found
+    Tap @('1085 jon by the way Lisa has a companion pass')
+    $null = Door
+    $null = WaitSent { $_.text -eq 'Noted.' } 40
+    $mem = Get-Content (Join-Path $away 'phone\memory.jsonl') -Raw -ErrorAction SilentlyContinue
+    Check 'a fact the owner states is remembered' ($mem -match 'Lisa has an Alaska Airlines companion pass' -and $mem -match 'two people') "$mem"
+    $runsNow = Get-Content (Join-Path $away 'phone\runs.json') -Raw
+    Check 'a run''s result is kept when it ends' ($runsNow -match 'Deleted the blue draft' -and $runsNow -match '"outcome":\s*"done"') ''
+    Tap @('1086 jon what do you know so far')
+    $null = Door
+    $null = WaitSent { $_.text -like 'Mock answer: what do you know*' } 40
+    $sys = (@(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Last 1 | ConvertFrom-Json).messages[0].content)
+    Check 'the next message is answered knowing the facts' ($sys -match 'What the owner has told you' -and $sys -match 'Lisa has an Alaska Airlines companion pass') ''
+    Check '  ...and what the last run found' ($sys -match 'What earlier runs found' -and $sys -match 'Deleted the blue draft') ''
+    $bg = Join-Path $root 'bg.ps1'
+    @"
+. '$(Join-Path $oa 'tg-phone.ps1')'
+Get-PhoneBackground 3
+"@ | Set-Content $bg -Encoding UTF8
+    $bgt = (& powershell -NoProfile -ExecutionPolicy Bypass -File $bg 2>&1) -join "`n"
+    Check 'a new run''s background carries today, the facts and the results' ($bgt -match "Today is .*$((Get-Date).Year)" -and $bgt -match 'companion pass' -and $bgt -match 'Deleted the blue draft') ''
+
+    # messages close together get one answer
+    $llmBefore = @(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8).Count
+    Tap @('1090 jon how far is it to the moon', '1091 jon in miles please')
+    $null = Door
+    $a = WaitSent { $_.text -like 'Mock answer:*' -and $_._message_id -gt 0 -and $_.text -match 'miles' } 40
+    $calls = @(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Skip $llmBefore)
+    Check 'two messages in one round: one answer' ($calls.Count -eq 1 -and ($calls[0] | ConvertFrom-Json).messages[1].content -match 'New messages from the owner:\s*how far is it to the moon\s*in miles please') "$($calls.Count) call(s)"
+    $llmBefore = @(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8).Count
+    Tap @('1092 jon what is the capital of peru'); $null = Door
+    Tap @('1093 jon and of chile'); $null = Door
+    $a = WaitSent { $_.text -match '(?s)^Mock answer:.*and of chile' } 40
+    Start-Sleep 3
+    $calls = @(Get-Content (Join-Path $tgs 'llm.jsonl') -Encoding UTF8 | Select-Object -Skip $llmBefore)
+    Check 'two messages a few seconds apart: one answer, covering both' ($calls.Count -eq 1 -and ($calls[0] | ConvertFrom-Json).messages[1].content -match 'peru\s*and of chile') "$($calls.Count) call(s); worker: $((Get-Content (Join-Path $away 'phone\chat-worker.log') -Tail 2) -join ' / ')"
+
     # while the page connects a phone, the doorman stays out of the way
     $r = Api '/api/telegram/start' @{}
-    Tap @('1090 jon hi')
+    Tap @('1095 jon hi')
     $n = Door
     Check 'doorman quiet while the page connects a phone' ($n -eq '0') "handled $n"
     $c = Api '/api/telegram/check' @{}

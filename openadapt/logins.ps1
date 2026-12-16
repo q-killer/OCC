@@ -117,6 +117,53 @@ function Get-BrowserUrl($win) {
     ''
 }
 
+function Get-BrowserPage($win) {
+    # The tab in front's page, not the whole window: Chrome and Edge keep every open tab's page in the window's
+    # accessibility tree, all reported on screen and full size, so reading the window read old tabs first (seen
+    # 2026-12-16: a search for an airline's rules came back as yesterday's Skiplagged results and driver ads, 2276
+    # lines of them, from 17 tabs earlier runs had left open). Each page reports its own address: the tab in front's
+    # is the one the address bar shows (several: the lowest on screen; background tabs report a page at the top).
+    # None matches: the page lowest on screen. None at all: the window.
+    $AEl = [System.Windows.Automation.AutomationElement]
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AEl::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+    $norm = { param($u) ([string]$u).Trim().ToLower() -replace '^[a-z][a-z0-9+.-]*://', '' -replace '^www\.', '' -replace '#.*$', '' -replace '/+$', '' }
+    $bar = & $norm (Get-BrowserUrl $win)
+    $docs = @(foreach ($d in $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
+        try {
+            $r = $d.Current.BoundingRectangle
+            if ($r.IsEmpty -or $r.Width -lt 100 -or $r.Height -lt 100) { continue }
+            $vp = $null; $v = ''
+            if ($d.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $v = [string]$vp.Current.Value }
+            [pscustomobject]@{ el = $d; url = (& $norm $v); y = $r.Y }
+        } catch { }
+    })
+    if (-not $docs) { return $win }
+    $hit = @($docs | Where-Object { $bar -and $_.url -eq $bar })
+    if (-not $hit) { $hit = @($docs | Where-Object { $bar -and $_.url -and ($_.url.StartsWith($bar) -or $bar.StartsWith($_.url)) }) }
+    if (-not $hit) { $hit = $docs }
+    ($hit | Sort-Object y -Descending | Select-Object -First 1).el
+}
+
+function Close-BrowserTab($win, [string]$Title) {
+    # Closes the tab whose title starts with $Title through the tab strip's own Close button (UI Automation), so it
+    # works while the browser isn't the window in front (a run in the background). $true if it found and pressed it.
+    if (-not $Title) { return $false }
+    $AEl = [System.Windows.Automation.AutomationElement]
+    $tabs = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition($AEl::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)))
+    foreach ($t in $tabs) {
+        if (-not ([string]$t.Current.Name).StartsWith($Title)) { continue }
+        $btns = $t.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition($AEl::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+        foreach ($b in $btns) {
+            if ([string]$b.Current.Name -notmatch '^Close') { continue }
+            $ip = $null
+            if ($b.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$ip)) { $ip.Invoke(); return $true }
+        }
+    }
+    $false
+}
+
 function Test-OccLoginPlace($Login, $win) {
     # Is the window in front one of the places this sign-in may be used? @{ ok; place; why }
     $proc = try { (Get-Process -Id $win.Current.ProcessId -ErrorAction Stop).ProcessName.ToLower() } catch { '' }
