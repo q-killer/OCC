@@ -59,6 +59,20 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.10: Phone runs no longer crash, and the agent stops asking before every step
+
+Found 2026-12-15 on a driver-troubleshooting run from Telegram: it asked 14 questions in 16 minutes, then crashed.
+- The crash: tg-relay.ps1 read the run's events.jsonl every 1.5 s with [IO.File]::ReadAllLines, which lets other
+  readers in but not writers; the agent's next write hit "Permission denied" and the run died. The relay and
+  tg-chat.ps1 now read a run's files shared (Read-SharedText in tg-phone.ps1, like the page's Read-Shared), the relay
+  leaves a half-written last line for its next round, and the agent retries a refused write for up to 2 s instead of
+  crashing (occ_agent.py emit).
+- The questions: they were the agent's own ask_user ("would you like me to..."), not approvals. Its instructions
+  now say when to ask: only for a detail only you know, a real choice between outcomes, or something only you can
+  do; never for looking, checking or searching, and not first for steps that change something (those still come to
+  you as approvals, decided by the kit, not the model).
+- Test: tg-connect-test.ps1 appends 600 events as fast as the agent does, with no retry, while the relay reads.
+
 ## v7.10.9: Telegram requests run without a button unless they send, reply, delete, buy or submit
 
 Asked 2026-12-15: in 7.10.8 every request waited for Run it. Now (tg-chat.ps1):

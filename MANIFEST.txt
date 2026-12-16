@@ -1,4 +1,4 @@
-OPEN CRUISE CONTROL v7.10.9 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.10 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
 Files: 246. Generated 2026-12-15.
@@ -32,7 +32,7 @@ a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
 d2a6e1da90eeb2e88da4099377f5828b14de2d0c93a93df2068fec7e959d3781	6383	openadapt/admin-task.ps1	admin mode: run ONE agent task as administrator, after Windows' own admin prompt.
 da09b63693debaec24908ce3977b07108a654c719b7ffc55e91b86222d446fd2	4487	openadapt/agent-run.ps1	start one agent run in this console: shared by console.ps1 (OCC in a terminal) and admin-task.ps1.
-787c08ea900e5a9b37b5485b52fbe43a7452ba88346f361d972c0d91fdd5810f	162201	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+0c38a592fc14c8fd26066816c3a611c7d18e864755d5345391c0d818ea0b2618	163008	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 d7e72a74f9a68d15142a154ecf361fdbd1e281d6e8f0906eb37161358385ab6a	10716	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -93,7 +93,7 @@ a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/n
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-4f2bbdfb6d6e7dfc7a35603cc6901bb7af0f27e0ce2fab345af39fcf95786585	99695	openadapt/README.md	Open Cruise Control: the engine room
+07a1eb7a938557769063b3cb21a7db90a9cff08976b93aa511b0143bd6fab8af	100897	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -126,10 +126,10 @@ b8fb61a341c344afe53f9f41d5f4a3ae315536790dedb7e4066577363c4df3c3	6586	openadapt/
 04ac4487333271c751abe969d578ae8681f7394151fceda8ae19c23f2dda8be8	9380	openadapt/stats.ps1	what the log says about how well each task works, and tests harvested from real use.
 7294c0874ba1e13b605ef8bf0fb88da2425daa53cba8f818cf37a594db9c83dc	5834	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
 ce7f1ca5e6e2744a6f878a16625363d0de42854eadef3fed4bd1c761852b8e46	4941	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
-472794c592d5cf32bc5d40bc4427297c2e8e0e3ce8ffe5a30767b0852a100c4a	10187	openadapt/tg-chat.ps1	answers one Telegram message from the owner with the local model, while away mode is off. Written by Claude.
+2feb4443c0da16ddb3d730461486d22ead8c55e209a3d25bb432f478d12f0497	10127	openadapt/tg-chat.ps1	answers one Telegram message from the owner with the local model, while away mode is off. Written by Claude.
 90d5b17a2417137cb7f9ee2e51f57c085f2fc297f7cbd6a68ae1d6b9c5df8576	10645	openadapt/tg-doorman.ps1	your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
-b50739d3d0251493822ac768c1e5e5ee09d3c7bcf56223aa098be3a31a59eaa4	10500	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
-a88be74fa6cdbdb3993a90998ee001b928b8941adc127b2b048420020a963fdb	3779	openadapt/tg-relay.ps1	passes one agent run's questions to Telegram as buttons, and its result when it ends. Written by Claude.
+a50ace619f010abdbd9d2f5785a2e6cf6e1808bb1a2d1c9347219cb05689b09d	10994	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
+a1fc2742a56b197017cabe392ddc18f6d8878047faa60be7eb8b289b84abfea5	3949	openadapt/tg-relay.ps1	passes one agent run's questions to Telegram as buttons, and its result when it ends. Written by Claude.
 3e390ef949c6195d5d68e4ea236f78802cec3e8655bd88f62704e681f21d440f	4390	openadapt/trust.ps1	how much a task is trusted, worked out from its track record each time (nothing extra is stored).
 676fab476be7f32138b8b86d2067d1d657d958db5503ea04a940ac49e6669e97	12348	openadapt/update.ps1	keeps Open Cruise Control up to date from its home on GitHub (or wherever settings.json "updates" says).
 b857a04ec1c2f04f2b53e30132939971fa46f1f08701b0ff3c56d4e13863bfef	7746	openadapt/voice.ps1	OCC speaks and listens with what Windows already has (System.Speech): nothing to download, no network,
@@ -211,7 +211,7 @@ c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-
 0f9bdd0529969155a9a25c103c5b46d269f554972e432a910f3c44ef9c2646c3	6784	tools/occ-test/occ_test.py	runs a set of everyday requests through OCC's agent, one after another, and records what happened.
 64fd4e091bb86de6ffcb71e0e2d320129af237af8de0ae4166bda575ebd80ecf	5001	tools/occ-test/README.txt	OCC test bench - everyday requests run through the agent, with nobody answering
 61d3ee46a82b35882b74d439aafd70ef6febaf4a0f10e0920615fa66e41f2a4e	2983	tools/occ-test/restart-test.ps1	checks openadapt\status.ps1's restart handling on made-up runs in a temp folder. Changes nothing else.
-a80bc04f52d7bf0affc7e900d145f135d073fab679ef7f9d44bd87fc45fb2c3c	18247	tools/occ-test/tg-connect-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\tg-connect-test.ps1 -Kit <a COPY of the kit> (results in Documents\occ-tests)
+7136e9a3b237386822eed181a77e78992b79c6ca8e25a4cebd674ec1259b1565	18947	tools/occ-test/tg-connect-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\tg-connect-test.ps1 -Kit <a COPY of the kit> (results in Documents\occ-tests)
 d67a65e8a3c2b2e64606555f2164c4e2e25c90b93bbc24200a927d36de3e8314	8057	tools/occ-test/umbrella-test.ps1	the release check: everything that can be tested without a person, in one run. No admin.
 fc89daf51e7a5b87085d8cb495d9f87ff9f74e0b96b5275dfa911f1c7f38436b	328	tools/occ-tray.bat	the tray icon: set up (now and at sign-in), run, uninstall, check (occ-tray.ps1)
 03e16c270a0cd6ef3dc7d6d0e226d33ddf5ab42d0cad8b600bad990534d31ce8	12931	tools/occ-tray.ps1	Open Cruise Control's tray icon: starts at sign-in, shows how OCC is doing, opens it. No admin.
@@ -248,4 +248,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 2470773645beca90c5cb4313cf73da23f402c4835a658888c185269fa8cefd7e	4830	tools/voice/setup-whisper.ps1	Adds Whisper for listening: whisper.cpp (checked against GitHub's SHA-256) and a pinned English model, no admin.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-a9fe2ecc31ce7fe7d4709fe0b2721dec8020f3086925955a0bf63b6929390324	7	VERSION	the version of this release (what the updater compares)
+462b787f507449126e6e3201267866dc9fa62be786803245dd4276509afc72b1	8	VERSION	the version of this release (what the updater compares)

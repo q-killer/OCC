@@ -114,7 +114,14 @@ class IO:
             self.n += 1
             rec = {'n': self.n, 't': now(), 'kind': kind, 'text': str(text)}
             rec.update(kw)
-            with open(self.events, 'a', encoding='utf-8') as f: f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+            line = json.dumps(rec, ensure_ascii=False) + '\n'
+            for i in range(40):   # a reader may hold the file for a moment (Windows): wait for it, don't crash the run
+                try:
+                    with open(self.events, 'a', encoding='utf-8') as f: f.write(line)
+                    break
+                except PermissionError:
+                    if i == 39: raise
+                    time.sleep(0.05)
         if self.ui == 'console' and kind not in ('start', 'end'):
             c = self.COLORS.get(kind, '')
             body = str(text) if kind != 'output' else '\n'.join('      ' + l for l in str(text).splitlines()[-25:])
@@ -389,7 +396,11 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
                front seats visible? If so, leather or cloth?". The kit clicks through the page's photos (up to 12),
                shows you each one on its own, and gives back what each photo showed. Use it instead of clicking
                photos yourself; cite its photo numbers, and if no photo showed it, say "can't tell".
-  ask_user     text = one short question; choices = 2-5 likely answers, or [].
+  ask_user     text = one short question; choices = 2-5 likely answers, or []. Only when you cannot go on without the
+               person: a detail only they know, a real choice between outcomes they would care about, or something
+               only they can do (a code, a sign-in). Not to ask leave for the obvious next step toward the request,
+               and never for looking, checking, reading or searching: just do it. Steps that change or delete
+               something are put to the person by the kit anyway (that is what risk is for), so don't ask first.
   remember     text = a fact worth keeping for next time (where something is, what the person prefers).
   done         text = the final answer for the person, with the real details you found.
   give_up      text = what stopped you and what the person could do.

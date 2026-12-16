@@ -12,6 +12,13 @@ if (-not (Get-Command Start-KitModelEngine -ErrorAction SilentlyContinue)) { . (
 
 $script:PhoneDir = Join-Path $script:AwayDir 'phone'
 
+# A run's files are written by the agent while we read them: open them shared, never locked. ([IO.File]::ReadAll*
+# allows other readers only, so the agent's next write failed with "permission denied" and the run crashed.)
+function Read-SharedText([string]$Path) {
+    $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+    try { (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Close() }
+}
+
 function Read-PhoneJson([string]$Name) {
     $f = Join-Path $script:PhoneDir $Name
     $o = if (Test-Path $f) { try { [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $null } }

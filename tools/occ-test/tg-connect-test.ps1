@@ -199,6 +199,12 @@ Invoke-TgDoorman
     Tap @('1080 jon /stop')
     $null = Door
     Check '/stop stops a run started from the phone' (Test-Path (Join-Path $rd 'stop')) ''
+    # the agent appends to events.jsonl all the time while the relay reads it: a plain append (no retry, like the agent
+    # before 7.10.10) must never be refused. Found 2026-12-15: a phone run crashed with "Permission denied" on it.
+    $wr = Join-Path $root 'writer.py'
+    [IO.File]::WriteAllText($wr, "import json,sys,time`nfor i in range(600):`n    open(sys.argv[1],'a',encoding='utf-8').write(json.dumps({'n':100+i,'kind':'output','text':'x'*200})+'\n'); time.sleep(0.004)`n")
+    & $Py $wr $evf 2>&1 | Out-File (Join-Path $root 'writer.txt')
+    Check 'the relay never locks the run''s event file (600 quick writes)' ($LASTEXITCODE -eq 0) "$(Get-Content (Join-Path $root 'writer.txt') -Raw)"
     Ev ([ordered]@{ n = 4; kind = 'answer'; text = 'the blue one'; id = 'bbbbbbbbbb' })
     Ev ([ordered]@{ n = 5; kind = 'end'; text = 'Deleted the blue draft.'; outcome = 'done'; steps = 3 })
     $fin = WaitSent { $_.text -like 'Done (3 steps): test task*' } 30

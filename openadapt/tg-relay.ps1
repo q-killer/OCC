@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $ev = Join-Path $RunDir 'events.jsonl'
 $seen = 0; $open = @{}      # question id -> phone token
 $t0 = Get-Date; $lastNews = Get-Date; $lastStep = ''
-$task = try { ([IO.File]::ReadAllText((Join-Path $RunDir 'request.txt'), [Text.Encoding]::UTF8) -replace '\s+', ' ').Trim() } catch { 'the task' }
+$task = try { ((Read-SharedText (Join-Path $RunDir 'request.txt')) -replace '\s+', ' ').Trim() } catch { 'the task' }
 function Close-Question([string]$Qid, [string]$Note) {
     $tok = $open[$Qid]; if (-not $tok) { return }
     $qs = Read-PhoneJson 'questions.json'
@@ -19,7 +19,9 @@ function Close-Question([string]$Qid, [string]$Note) {
 }
 while ($true) {
     # @(...) around all of it: assigning an if-block's output turns a one-line file into a plain string (then [0] is '{')
-    $lines = @(if (Test-Path $ev) { try { [IO.File]::ReadAllLines($ev, [Text.Encoding]::UTF8) } catch { } })
+    # shared read (the agent appends to it all the time); a half-written last line waits for the next round
+    $raw = if (Test-Path $ev) { try { Read-SharedText $ev } catch { '' } } else { '' }
+    $lines = @(if ($raw) { $raw.Substring(0, $raw.LastIndexOf("`n") + 1) -split "`r?`n" | Where-Object { $_ } })
     $ended = $false
     for (; $seen -lt $lines.Count; $seen++) {
         $e = try { $lines[$seen] | ConvertFrom-Json } catch { continue }

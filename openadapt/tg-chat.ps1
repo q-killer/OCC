@@ -38,8 +38,8 @@ try {
             "- $($_.id): $($_.title)$(if ($ps) { " (values: $($ps -join ', '))" })" }) -join "`n")
     }
     $recent = @(Get-ChildItem (Join-Path $PSScriptRoot 'logs/agent') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 5 | ForEach-Object {
-        $st = try { [IO.File]::ReadAllText((Join-Path $_.FullName 'state.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $null }
-        $req = try { ([IO.File]::ReadAllText((Join-Path $_.FullName 'request.txt'), [Text.Encoding]::UTF8) -replace '\s+', ' ').Trim() } catch { '' }
+        $st = try { Read-SharedText (Join-Path $_.FullName 'state.json') | ConvertFrom-Json } catch { $null }
+        $req = try { ((Read-SharedText (Join-Path $_.FullName 'request.txt')) -replace '\s+', ' ').Trim() } catch { '' }
         if ($req) { "- $($_.Name.Substring(0, 13)): $($req.Substring(0, [math]::Min(120, $req.Length))) -> $(if ($st.outcome) { $st.outcome } else { 'unfinished' })$(if ($st.answer) { ': ' + ([string]$st.answer).Substring(0, [math]::Min(200, ([string]$st.answer).Length)) })" } })
     if ($recent) { $facts += "Recent agent runs (newest first):`n$($recent -join "`n")" }
     $hist = @(Get-PhoneChat 10 | Select-Object -SkipLast 1 | ForEach-Object { "$(if ($_.who -eq 'owner') { 'Owner' } else { 'OCC' }): $($_.text)" })
