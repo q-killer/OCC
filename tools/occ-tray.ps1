@@ -13,8 +13,9 @@
   if you got "restart pending" and no "back", the PC is waiting at the sign-in screen.
   Watchdog: if the model engine (Ollama) was running and stops, it starts it again (at most every 10 minutes) and says
   so; once a day it warns when the drive holding the models has under 10 GB free.
-  Telegram: while away mode is off, it answers your bot every 10 seconds (/help, /status, /away) so the bot never
-  goes quiet (openadapt\tg-doorman.ps1; only the paired Telegram account, outbound HTTPS only).
+  Telegram: while away mode is off, it reads your bot every 10 seconds, so you can talk to OCC in plain words: the
+  local model answers, a request comes back as a task with Run it / Cancel, and a run's questions come with buttons
+  (openadapt\tg-doorman.ps1, tg-chat.ps1, tg-relay.ps1; only the paired Telegram account; outbound HTTPS only).
   What it is NOT: no network listener, no keyboard or mouse hook, no admin; it reads process names, two registry keys
   and OCC's own logs. Log: logs\occ-tray.txt, state: logs\occ-tray-state.json.
 #>

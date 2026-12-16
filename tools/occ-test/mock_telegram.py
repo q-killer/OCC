@@ -1,7 +1,9 @@
 """mock_telegram.py - (tools/occ-test) a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect. Written by Claude.
 Knows one bot token. getUpdates returns a "/start <code>" message once tap.txt (written by the test, like a phone
 tapping Start) holds the text. Several messages: one per line as "<update id> <sender> <text>", sender "jon" (the owner)
-or any other name (a stranger); updates below the asked offset are left out, like Telegram. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
+or any other name (a stranger); updates below the asked offset are left out, like Telegram. A text of "!cb:<data>" is a
+button press (callback_query) instead. Also stands in for Ollama (/api/tags, /api/chat): a message mentioning
+"marketplace" comes back as a task, anything else as an answer; every chat request is logged to llm.jsonl. Every call is logged to calls.jsonl; sendMessage texts to sent.jsonl."""
 import json, os, re, sys, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -10,6 +12,7 @@ TOKEN = '123456789:AAH4kTESTtokenTESTtokenTESTtokenXYZ'   # 35 after the colon, 
 def log(name, obj):
     with open(os.path.join(STATE, name), 'a', encoding='utf-8') as f: f.write(json.dumps(obj) + '\n')
 class H(BaseHTTPRequestHandler):
+    mid = 100
     def log_message(self, *a): pass
     def reply(self, code, obj):
         b = json.dumps(obj).encode(); self.send_response(code)
@@ -18,6 +21,15 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0); raw = self.rfile.read(n) if n else b''
         try: body = json.loads(raw or b'{}')
         except Exception: body = {'_raw': raw.decode('utf-8', 'replace')}
+        if self.path.startswith('/api/'):                       # the stand-in model engine
+            if self.path.startswith('/api/tags'): return self.reply(200, {'models': [{'name': 'mock-model:latest'}]})
+            if self.path.startswith('/api/chat'):
+                log('llm.jsonl', body); user = (body.get('messages') or [{}])[-1].get('content', '')
+                new = user.rsplit('message from the owner:', 1)[-1].lower() if 'message from the owner:' in user.lower() else user.lower()
+                out = ({'kind': 'task', 'reply': 'I will look on Facebook Marketplace.', 'task': 'Search Facebook Marketplace for a 2008 Prius with leather seats'}
+                       if 'marketplace' in new else {'kind': 'answer', 'reply': 'Mock answer: ' + new.strip()[:60], 'task': ''})
+                return self.reply(200, {'model': body.get('model'), 'message': {'role': 'assistant', 'content': json.dumps(out)}, 'done': True, 'done_reason': 'stop'})
+            return self.reply(404, {'error': 'not found'})
         parts = self.path.strip('/').split('/')
         tok, method = (parts[0][3:] if parts and parts[0].startswith('bot') else ''), (parts[1] if len(parts) > 1 else '')
         log('calls.jsonl', {'t': time.strftime('%H:%M:%S'), 'method': method, 'token_ok': tok == TOKEN, 'body': body})
@@ -33,12 +45,19 @@ class H(BaseHTTPRequestHandler):
                     uid, who, text = (int(l.split(' ', 2)[0]), l.split(' ', 2)[1], l.split(' ', 2)[2]) if multi else (1001, 'jon', l)
                     if uid < off: continue
                     uidn, first, user = (555000111, 'Jon', 'jon_test') if who == 'jon' else (777000000 + len(who), who.title(), who)
-                    ups.append({'update_id': uid, 'message': {'message_id': uid, 'date': int(time.time()), 'text': text,
-                                'chat': {'id': uidn, 'type': 'private', 'first_name': first},
-                                'from': {'id': uidn, 'is_bot': False, 'first_name': first, 'username': user}}})
+                    frm = {'id': uidn, 'is_bot': False, 'first_name': first, 'username': user}
+                    chat = {'id': uidn, 'type': 'private', 'first_name': first}
+                    if text.startswith('!cb:'):
+                        ups.append({'update_id': uid, 'callback_query': {'id': f'cb{uid}', 'from': frm, 'data': text[4:],
+                                    'message': {'message_id': 9000 + uid, 'date': int(time.time()), 'chat': chat, 'text': '(buttons)'}}})
+                    else:
+                        ups.append({'update_id': uid, 'message': {'message_id': uid, 'date': int(time.time()), 'text': text, 'chat': chat, 'from': frm}})
             return self.reply(200, {'ok': True, 'result': ups})
         if method == 'sendMessage':
-            log('sent.jsonl', body); return self.reply(200, {'ok': True, 'result': {'message_id': 8}})
+            H.mid += 1; body['_message_id'] = H.mid
+            log('sent.jsonl', body); return self.reply(200, {'ok': True, 'result': {'message_id': H.mid}})
+        if method in ('editMessageReplyMarkup', 'answerCallbackQuery', 'sendChatAction'):
+            log('edits.jsonl', {'method': method, **body}); return self.reply(200, {'ok': True, 'result': True})
         return self.reply(200, {'ok': True, 'result': True})
     do_GET = do_POST
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 18765

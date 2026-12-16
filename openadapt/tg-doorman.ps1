@@ -1,17 +1,18 @@
-# tg-doorman.ps1 - answers your Telegram bot while away mode is off, so it never just goes quiet. Written by Claude.
+# tg-doorman.ps1 - your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
 # The tray icon calls Invoke-TgDoorman every 10 seconds. Outbound HTTPS only (getUpdates with no wait): nothing listens.
-# It stays out of the way: while away mode is on (away.ps1 reads the bot then) or while the page is connecting a phone.
-# Only the paired Telegram account gets answers; anyone else is ignored. Commands:
-#   /help (or anything)  what it can do        /status  what OCC is doing now        /away  turn on away mode
-if (-not (Get-Command Invoke-TgWith -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'telegram.ps1') }
-if (-not (Get-Command Test-AwayOn -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'away-lib.ps1') }
+# It stays out of the way while away mode is on (away.ps1 reads the bot then) or while the page is connecting a phone.
+# Only the paired Telegram account gets answers; anyone else is ignored.
+#   plain words     answered by the local model (tg-chat.ps1, in the background); a request to do something comes back
+#                   as a task with Run it / Cancel, and runs only when you press Run it (the agent, like the page's runs)
+#   while a run asks something: its question comes with buttons (tg-relay.ps1); a typed reply answers it too
+#   /status  what OCC is doing     /stop  stop what you started from the phone     /away  turn on away mode     /help
+if (-not (Get-Command Read-PhoneJson -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'tg-phone.ps1') }
 
 function Get-DoormanHelp {
-    "This is Open Cruise Control on $env:COMPUTERNAME. Away mode is off, so I can do a few things:`n" +
-    "/status  what OCC is doing right now`n" +
-    "/away  turn on away mode; then I pass on your messages and notices, you pick replies with A/B/C, and /do <request> runs a task`n" +
-    "/help  this list`n" +
-    'Notices (finished tasks, problems) come here either way.'
+    "This is Open Cruise Control on $env:COMPUTERNAME. Just write what you want, in plain words: ask a question, or ask me to " +
+    "do something on the PC (look something up, check a site, find a file). For anything that uses the PC I'll show you the " +
+    "task first, and it only runs when you press Run it. While it runs, its questions come here with buttons.`n" +
+    "/status  what OCC is doing`n/stop  stop what you started from here`n/away  turn on away mode (it also watches your messages)`n/help  this"
 }
 
 function Get-DoormanStatus {
@@ -22,7 +23,7 @@ function Get-DoormanStatus {
       $(if ($runs) { "Working on: $($runs -join '; ')" } else { 'Not working on anything.' }),
       "Page: $(if ($s.Page) { 'open' } else { 'closed' }). Model engine: $(if ($s.Ollama) { 'ready' } else { 'off' }).",
       $(if ($s.RestartReason) { "Windows is waiting to restart ($($s.RestartReason))." }),
-      'Away mode: off. Send /away to turn it on.') -join "`n" -replace "`n+", "`n"
+      'Away mode: off.') -join "`n" -replace "`n+", "`n"
 }
 
 function Start-DoormanAway {
@@ -36,7 +37,75 @@ function Start-DoormanAway {
     'Turning on away mode. It says hello here when it is ready (about half a minute).'
 }
 
-# One round: read what's new, answer the owner. Returns how many messages it handled (for the log and the tests).
+# The newest question a phone run is waiting on (a typed reply answers it), or $null.
+function Get-OpenQuestion {
+    $qs = Read-PhoneJson 'questions.json'
+    $live = @($qs.GetEnumerator() | Where-Object { Test-PhoneRunAlive ([string]$_.Value.dir) } | Sort-Object { [string]$_.Value.asked } -Descending)
+    if ($live) { [pscustomobject]@{ Token = $live[0].Key; Q = $live[0].Value } } else { $null }
+}
+
+function Invoke-DoormanText($Cfg, [string]$Chat, [string]$Text) {
+    $t = $Text.Trim()
+    if ($t -match '^/start\b') { return (Get-DoormanHelp) }                  # an old pairing link tapped again
+    if ($t -match '^/help\b') { return (Get-DoormanHelp) }
+    if ($t -match '^/status\b') {
+        $mine = @(Get-PhoneRuns | ForEach-Object { $_.task })
+        return ((Get-DoormanStatus) + $(if ($mine) { "`nStarted from here and still running: $($mine -join '; ')" } else { '' }))
+    }
+    if ($t -match '^/away\b') { return (Start-DoormanAway) }
+    if ($t -match '^/stop\b') {
+        $mine = @(Get-PhoneRuns)
+        foreach ($r in $mine) { [IO.File]::WriteAllText((Join-Path $r.dir 'stop'), (Get-Date).ToString('o')) }
+        return $(if ($mine) { "Stopping $($mine.Count) run(s) after the current step." } else { 'Nothing started from here is running.' })
+    }
+    if ($t -match '^/(do|pending|log)\b') { return 'No need for commands: just write what you want. (/do and the rest are away-mode commands.)' }
+    if ($t -match '^/') { return (Get-DoormanHelp) }
+    $open = Get-OpenQuestion                                                  # a run is waiting for an answer: this is it
+    if ($open) {
+        Send-RunAnswer ([string]$open.Q.dir) ([string]$open.Q.qid) $t
+        $qs = Read-PhoneJson 'questions.json'; $qs.Remove($open.Token); Save-PhoneJson 'questions.json' $qs
+        Clear-PhoneButtons ([long]$open.Q.message)
+        return "Told it: $t"
+    }
+    New-Item -ItemType Directory -Force $script:PhoneDir | Out-Null           # plain words: the model answers, in the background
+    $f = Join-Path $script:PhoneDir ("in-" + (Get-Date -Format 'yyyyMMddHHmmssfff') + '.txt')
+    [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding($false)))
+    try { $null = Invoke-TgWith $Cfg.Token 'sendChatAction' ([ordered]@{ chat_id = $Chat; action = 'typing' }) 8 } catch { }
+    $null = Start-PhoneHelper 'tg-chat.ps1' @('-MessageFile', $f)
+    $null                                                                      # tg-chat.ps1 sends the answer
+}
+
+function Invoke-DoormanButton($Cfg, $Cb) {
+    $data = [string]$Cb.data
+    $say = ''; $toast = ''
+    if ($data -match '^p:([a-z0-9]{8}):(run|no)$') {                          # a suggested task: Run it / Cancel
+        $props = Read-PhoneJson 'proposals.json'; $p = $props[$Matches[1]]
+        if (-not $p) { $toast = 'That one is gone.' }
+        else {
+            $props.Remove($Matches[1]); Save-PhoneJson 'proposals.json' $props
+            Clear-PhoneButtons ([long]$p.message)
+            if ($Matches[2] -eq 'no') { $toast = 'Cancelled.'; $say = 'Cancelled.' }
+            else {
+                try { $null = Start-PhoneRun ([string]$p.task); $toast = 'Started.'; $say = "Started: $($p.task)`nI'll tell you when it's done, and send any question it has. /stop stops it." }
+                catch { $toast = 'Could not start.'; $say = "Couldn't start it: $($_.Exception.Message)" }
+            }
+        }
+    } elseif ($data -match '^q:([a-z0-9]{8}):(\d)$') {                         # an answer to a run's question
+        $qs = Read-PhoneJson 'questions.json'; $q = $qs[$Matches[1]]
+        if (-not $q) { $toast = 'Already answered.' }
+        else {
+            $choice = [string]@($q.choices)[[int]$Matches[2]]
+            Send-RunAnswer ([string]$q.dir) ([string]$q.qid) $choice
+            $qs.Remove($Matches[1]); Save-PhoneJson 'questions.json' $qs
+            Clear-PhoneButtons ([long]$q.message)
+            $toast = $choice; $say = "You chose: $choice"
+        }
+    } else { $toast = 'Not mine.' }                                            # away mode's buttons, from before
+    try { $null = Invoke-TgWith $Cfg.Token 'answerCallbackQuery' ([ordered]@{ callback_query_id = $Cb.id; text = $toast }) 8 } catch { }
+    if ($say) { $null = Send-Phone $say -Quiet }
+}
+
+# One round: read what's new, answer the owner. Returns how many messages and buttons it handled (for the log and tests).
 function Invoke-TgDoorman {
     $cfg = Get-TgConfig
     if (-not $cfg) { return 0 }
@@ -49,29 +118,27 @@ function Invoke-TgDoorman {
     $tgf = Join-Path $script:AwayDir 'tg.json'
     $tg = if (Test-Path $tgf) { try { Get-Content $tgf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } }
     if (-not $tg) { $tg = [pscustomobject]@{ offset = 0; user_id = $null; username = '' } }
-    $ups = @(Invoke-TgWith $cfg.Token 'getUpdates' ([ordered]@{ offset = [long]$tg.offset; timeout = 0; allowed_updates = @('message') }) 8)
+    $ups = @(Invoke-TgWith $cfg.Token 'getUpdates' ([ordered]@{ offset = [long]$tg.offset; timeout = 0; allowed_updates = @('message', 'callback_query') }) 8)
     if (-not $ups.Count) { return 0 }
     $n = 0
     foreach ($u in $ups) {
         $tg.offset = [long]$u.update_id + 1
-        $m = $u.message
-        if (-not $m -or $m.chat.type -ne 'private' -or -not $m.from -or $m.from.is_bot) { continue }
-        $chat = $m.chat.id
+        $from = if ($u.callback_query) { $u.callback_query.from } else { $u.message.from }
+        $m = if ($u.callback_query) { $u.callback_query.message } else { $u.message }
+        if (-not $m -or $m.chat.type -ne 'private' -or -not $from -or $from.is_bot) { continue }
+        $chat = [string]$m.chat.id
         if (-not $tg.user_id) {                                              # not paired: say how, nothing else
-            $null = try { Invoke-TgWith $cfg.Token 'sendMessage' ([ordered]@{ chat_id = $chat; text = 'Not connected yet. On the PC: Open Cruise Control > Modules > Phone notices > Connect Telegram.' }) 8 } catch { }
+            if ($u.message) { $null = try { Invoke-TgWith $cfg.Token 'sendMessage' ([ordered]@{ chat_id = $chat; text = 'Not connected yet. On the PC: Open Cruise Control > Modules > Phone notices > Connect Telegram.' }) 8 } catch { } }
             $n++; continue
         }
-        if ([long]$m.from.id -ne [long]$tg.user_id) { continue }             # someone else: ignored
-        $t = ([string]$m.text).Trim()
-        $reply = switch -Regex ($t) {
-            '^/status' { Get-DoormanStatus; break }
-            '^/away\b' { Start-DoormanAway; break }
-            '^/do\s' { "Away mode is off, so I can't run requests yet. Send /away first, then /do again."; break }
-            '^/(stop|pending|log)\b' { 'Away mode is off, so there is nothing to stop or answer. /away turns it on.'; break }
-            default { Get-DoormanHelp }
-        }
-        $null = try { Invoke-TgWith $cfg.Token 'sendMessage' ([ordered]@{ chat_id = $chat; text = $reply }) 8 } catch { }
+        if ([long]$from.id -ne [long]$tg.user_id) { continue }               # someone else: ignored
         $n++
+        if ($u.callback_query) { Invoke-DoormanButton $cfg $u.callback_query; continue }
+        $text = [string]$u.message.text
+        if (-not $text.Trim()) { $null = Send-Phone 'I can only read text for now.' -Quiet; continue }
+        Add-PhoneChat 'owner' $text
+        $reply = Invoke-DoormanText $cfg $chat $text
+        if ($reply) { $null = Send-Phone $reply }
     }
     New-Item -ItemType Directory -Force $script:AwayDir | Out-Null
     # Re-read before saving: the page or away mode may have paired someone meanwhile; only the offset is ours.

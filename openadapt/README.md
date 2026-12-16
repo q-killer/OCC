@@ -59,7 +59,24 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
-## v7.10.7: Telegram connects without a code to type, and the bot always answers
+## v7.10.8: Talk to OCC on Telegram in plain words
+
+Found the same evening: 7.10.7's bot only knew three commands and answered everything else with the help text.
+Now, while away mode is off, the tray icon reads the bot every 10 seconds (openadapt\tg-doorman.ps1), for the
+paired account only:
+- a message goes to tg-chat.ps1 in the background: the local model, told this PC's status, the saved tasks, the last
+  runs and the conversation so far, either answers or turns it into a task for the agent;
+- a task comes with Run it / Cancel and nothing runs before Run it; then it is an ordinary agent run (logs\agent\
+  <time>-phone-..., listed on the page) with the agent's own approval setting;
+- tg-relay.ps1 sends that run's questions and approvals as buttons (a typed reply answers the open question too) and
+  its result when it ends, plus a "still working" line every 5 minutes;
+- /status, /stop (runs started from the phone), /away (turns away mode on), /help.
+State in logs\away\phone (proposals, open questions, phone runs, the last 40 lines of the chat). Outbound HTTPS only;
+it stays out of the way while away mode is on or the page is connecting a phone.
+- Test: tg-connect-test.ps1 now plays the model too (mock_telegram.py answers /api/chat) and a run's questions; it
+  caught the relay skipping a run's first question (a one-line events.jsonl read as a string).
+
+## v7.10.7: Telegram connects without a code to type, and the bot answers
 
 Found 2026-12-15: connecting Telegram ended on "send the bot this code" with a 10-letter code, because tapping
 Start carried nothing (the chat with the bot already existed, so Telegram showed no Start button); and once
@@ -71,9 +88,8 @@ connected, the bot said nothing back unless away mode was on.
 - The fallback code is 6 digits (was 10 letters and digits). 5 wrong codes sent to the bot cancel it.
 - Away mode, if it's on while connecting, reads the bot first: it leaves the senders in logs\away\tg-candidate.json
   for the page instead of dropping them. Its "not paired yet" hello now points to Modules > Phone notices.
-- The bot answers while away mode is off: the tray icon checks it every 10 seconds (openadapt\tg-doorman.ps1) and
-  answers the paired account only: /status, /away (turns away mode on), /help for anything else. Outbound HTTPS
-  only; it stays out of the way while away mode is on or the page is connecting a phone.
+- The bot answers while away mode is off: the tray icon checks it every 10 seconds (tg-doorman.ps1) and answers the
+  paired account: /status, /away, and the help text for anything else (plain words came in 7.10.8).
 - Test: tools\occ-test\tg-connect-test.ps1 (a stand-in Telegram on 127.0.0.1, against a copy of the kit; it refuses
   to run on Q:\OCC itself). mock_telegram.py takes several messages and senders.
 

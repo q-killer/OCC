@@ -111,8 +111,11 @@ OCC can tell you on your phone, through Telegram, when something needs you. Noth
    No Start button (you had already opened the bot)? Send the bot any message, like "hi". The page shows
    *Is this you?* with your Telegram name: press **Connect**. Or send the 6-digit code the page shows.
 
-Your bot always answers while the tray icon is running: `/status` (what OCC is doing), `/away` (turn on away mode
-from your phone), `/help`. With away mode on it does more: picking replies, `/do <request>` and the rest.
+Then just write to your bot in plain words (the tray icon has to be running). Questions get an answer from OCC's
+local model. Ask it to do something ("check Marketplace for a Prius with leather seats") and it shows you the task
+with **Run it** and **Cancel**: nothing happens on the PC until you press Run it. While it runs, its questions come
+with buttons (or just type the answer), and the result comes when it's done. `/status`, `/stop` and `/away` (turn
+on away mode, which also watches your messages) work too.
 
 ## Things worth knowing
 
