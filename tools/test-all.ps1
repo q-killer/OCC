@@ -1,12 +1,11 @@
 <#
   test-all.ps1 - every automatic check in one go, with one summary at the end. Changes nothing outside temp folders.
     powershell -ExecutionPolicy Bypass -File tools\test-all.ps1            this computer, the watcher, task routing
-    powershell -ExecutionPolicy Bypass -File tools\test-all.ps1 -Goose     also Goose's 7 agent jobs (slower)
     powershell -ExecutionPolicy Bypass -File tools\test-all.ps1 -Quick     skip the routing comparison
     ... -NoScreen     skip seeing and using the screen (Windows: it opens a test window and moves the mouse for ~30 s)
   Routing is tested with the model this PC picks (and lfm3:1.7b if it's installed: the small-PC fallback).
 #>
-param([switch]$Goose, [switch]$Quick, [switch]$NoScreen)
+param([switch]$Quick, [switch]$NoScreen)
 $ErrorActionPreference = 'Stop'
 $Kit = Split-Path $PSScriptRoot -Parent
 $Oa = Join-Path $Kit 'openadapt'
@@ -58,8 +57,6 @@ if (-not $Quick) {
     if ($installed -contains 'lfm3:1.7b' -and $models -notcontains 'lfm3:1.7b') { $models += 'lfm3:1.7b' }
     Invoke-Part "Task routing ($($models -join ', '))" (Join-Path $Oa 'compare-models.ps1') @('-Models', ($models -join ','), '-Suite', 'all') 'Saved:' $Oa
 }
-if ($Goose) { Invoke-Part 'Goose agent jobs' (Join-Path $PSScriptRoot 'goose/test-goose.ps1') @() 'Saved:' }
-
 Write-Host "`n================ SUMMARY ================" -ForegroundColor Cyan
 foreach ($r in $results) {
     Write-Host ("{0,-6} {1,-45} {2,5} min  {3}" -f $r.Result, $r.Part, $r.Minutes, $r.Note) -ForegroundColor $(if ($r.Result -eq 'PASS') { 'Green' } else { 'Yellow' })

@@ -177,6 +177,8 @@ Log "running (pid $PID)"
 Update-Status
 Show-Balloon (Invoke-RestartCheck)
 Show-Balloon (Invoke-DiskCheck)
+# Smart App Control on (enforcement) will block this unsigned copy: say so once at startup, not every tick.
+try { $sac = (Get-OccStatus).SmartAppControl; if ($sac.Enforcing) { Log "Smart App Control: $($sac.Message)"; Show-Balloon $sac.Message } } catch { }
 $tick = New-Object System.Windows.Forms.Timer; $tick.Interval = 60000
 $script:n = 0
 $tick.add_Tick({

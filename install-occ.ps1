@@ -454,6 +454,15 @@ if ($IsWin) {
                       "until IT allows it or the kit is signed with a certificate this PC trusts (tools\sign-kit.ps1).")
     }
     try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force } catch { }   # this window only; nothing is saved
+    # Smart App Control on (enforcement) will block the kit's unsigned scripts at runtime. We can read it but never
+    # change it (that needs an administrator and a Windows reset to undo). Warn now; don't stop, in case it's being
+    # installed to sign later or to a folder the person will exempt.
+    $sac = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $null }
+    if ($sac -eq 1) {
+        Say ('   Smart App Control is ON on this PC. It will block this unsigned kit''s scripts and screen control. ' +
+             'To use it here, turn Smart App Control off in Windows Security > App & browser control (needs an ' +
+             'administrator; a Windows reset to turn back on), or install a signed build.') 'Yellow'
+    }
 }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 # Work proxies: use the PC's proxy with your Windows sign-in, and tell pip and Ollama about it too.
@@ -621,7 +630,7 @@ else {
     # Only the kit's own files. A kit folder in use also holds programs, models, Python and logs (many GB): those are
     # never copied from one kit to another; this PC downloads its own in the steps below.
     $skip = '^(models|bin|_archive|logs|browsers)([\\/]|$)|^openadapt[\\/](python|logs|browsers|home|_setup)([\\/]|$)|[\\/]__pycache__[\\/]|' +
-            '^tools[\\/](changedetection[\\/]site-packages|cad[\\/](env|python)|goose[\\/]bin)([\\/]|$)'
+            '^tools[\\/](changedetection[\\/]site-packages|cad[\\/](env|python))([\\/]|$)'
     $files = @(Get-ChildItem $src -Recurse -File -Force | Where-Object { $_.FullName.Substring($src.Length).TrimStart('\', '/') -notmatch $skip })
     $k = 0
     foreach ($f in $files) {

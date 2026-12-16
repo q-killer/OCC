@@ -21,7 +21,7 @@ $admin = if ($p.IsWindows) { ([Security.Principal.WindowsPrincipal][Security.Pri
 Say 'running as normal user' (-not $admin) $(if ($admin) { 'running elevated - the kit never needs this; test as a normal user' } else { 'no admin/root' }) -Warn
 
 Write-Host "== programs for $($p.Key)  ($(Get-KitBinDir))"
-foreach ($n in 'ollama', 'goose', 'pwsh') {
+foreach ($n in 'ollama', 'pwsh') {
     if ($n -eq 'pwsh' -and $p.IsWindows) { continue }
     $e = Find-KitExe $n
     $own = $e -and $e.StartsWith((Join-Path $Kit 'bin'))

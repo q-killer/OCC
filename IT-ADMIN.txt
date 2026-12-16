@@ -281,7 +281,7 @@ What a scanner or EDR may notice, and why it is there
                             folder and run with -File, so the record of what ran is the file that ran.
 
 Signing
-  The kit's scripts and the bundled Goose binary can be signed with the owner's Microsoft Artifact Signing certificate
+  The kit's scripts and the unsigned programs it carries can be signed with the owner's Microsoft Artifact Signing certificate
   (tools/sign-kit.ps1). Trust that publisher in your allow-listing tool (WDAC/AppLocker/Intune) rather than the files.
   tools/audit-signatures.ps1 lists every program and script on the stick with its signature status. On Windows the
   programs are checked with Microsoft Sysinternals Sigcheck (setup-platform.ps1 -Only sigcheck; it is only used if its

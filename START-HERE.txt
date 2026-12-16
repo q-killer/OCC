@@ -193,7 +193,7 @@ Field Nation assistant (optional, Chrome)
 Preparing a stick (once, technical - the wizard does the rest)
   1. Format the stick exFAT, so Windows, Mac and Linux can all read and write it.
   2. On Windows:  powershell -ExecutionPolicy Bypass -File setup-platform.ps1 -All
-       puts Ollama, Goose, Node.js and PowerShell for Windows, Mac (Apple Silicon) and Linux in bin\<system>\
+       puts Ollama, Node.js and PowerShell for Windows, Mac (Apple Silicon) and Linux in bin\<system>\
   3. Models: tools\copy-models.ps1 copies them to models\ollama (shared by every system).
   4. Microsoft 365 mail/Teams: tools\ms365\setup-ms365.ps1 (add -Teams), then switch the ms365 source on in
      openadapt\watch.json. Before leaving a client's PC: -Logout.

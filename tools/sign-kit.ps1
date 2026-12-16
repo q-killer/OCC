@@ -1,5 +1,5 @@
 <#
-  sign-kit.ps1 - sign the kit's scripts and the unsigned programs it carries (Goose) with YOUR Microsoft Artifact Signing
+  sign-kit.ps1 - sign the kit's scripts and the unsigned programs it carries with YOUR Microsoft Artifact Signing
   account, so Windows treats them as coming from a verified publisher. Run on your own PC, not on client machines.
 
   Once, on your PC:
@@ -12,8 +12,8 @@
     powershell -ExecutionPolicy Bypass -File tools\sign-kit.ps1              sign, then re-check with audit-signatures.ps1
 
   Only files that are unsigned get signed; files already signed by their own publisher (Ollama, Python, Node, ...)
-  are left alone. Programs are signed only if their checksum was verified at download (a .verified file or
-  setup-goose.ps1's check), so you never put your name on a file nobody checked.
+  are left alone. Programs are signed only if their checksum was verified at download (a .verified file from
+  setup-platform.ps1), so you never put your name on a file nobody checked.
   After signing, a script you edit loses its signature (that's the point) - sign again after changes.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -38,8 +38,6 @@ $scripts = @('openadapt', 'tools') | ForEach-Object { Get-ChildItem (Join-Path $
            Where-Object { $_.FullName.Substring($Kit.Length) -notmatch "[\\/](python|browsers|node_modules|cache|work|home)[\\/]" }
 $scripts += Get-ChildItem $Kit -File -Filter *.ps1
 $progs = @()
-$gooseCur = Join-Path $Kit 'tools\goose\current.txt'
-if (Test-Path $gooseCur) { $progs += Get-Item (Join-Path (Join-Path $Kit 'tools\goose') ((Get-Content $gooseCur -Raw).Trim())) }   # verified by setup-goose.ps1
 $progs += Get-ChildItem (Join-Path $Kit 'bin') -Recurse -File -Filter .verified -ErrorAction SilentlyContinue | ForEach-Object {
     Get-ChildItem $_.DirectoryName -Recurse -File -Include *.exe, *.dll }                                                    # verified by setup-platform.ps1
 $todo = @($scripts + $progs | Sort-Object FullName -Unique | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -eq 'NotSigned' })

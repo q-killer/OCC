@@ -1,10 +1,10 @@
-OPEN CRUISE CONTROL v7.10.11 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.12 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
-Files: 246. Generated 2026-12-16.
+Files: 238. Generated 2026-12-16.
 
 ff190261748ba38a632d34535b23e12a64e3c9e0570538f67e0a66a28f92d087	221	.gitattributes	keeps every file byte for byte on checkout (MANIFEST hashes; no CRLF conversion)
-76c29c646bb374b7c6253305dae5d7ddb09dd66d062bb6e0000f9cce2b19e400	805	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
+d1f7bac26f43ab6128d4a33ad84da21a2b9f6f30aea3dfc10c037f865055d1a2	729	.gitignore	Made when the kit is installed or used (never part of a release; see $Runtime in tools/manifest.ps1)
 f81168a52294ef04afaa38942192e833b946f3f2c731f8ed18d4dd38816ee592	52	android/.gitignore	Android build output that is not part of the kit (build folders, local.properties, OCC.apk)
 8e19119ff62d9d973617593bb625a12d6642f3bd4f993cc50b2efe1afc113243	857	android/app/build.gradle.kts	Android app build: SDK levels (min Android 12), LiteRT-LM and coroutines
 d0bed36fe1b69578ee241c4aebfd7cd3f79489ba29f6c4c5caf1b871bf1969c6	2162	android/app/src/main/AndroidManifest.xml	Android app: permissions (internet for the model download, notifications), activity, accessibility service
@@ -24,8 +24,8 @@ b2e0cfd6242a130b982465f8fa83b92a629d6e64723575b3ff575ffb751f9fec	170839	assets/o
 347c2bdb20fc119a20822d0485193d27e4961b77a43aa8d9b495f2f2733736d1	2109	assets/occ.svg	image
 89e288317548d680fa93df1e21a1ffabf0f2bf528d643ed99133a833e9db23cf	11276	GETTING-STARTED.md	Getting started with Open Cruise Control (for someone new to it)
 74f85150da9cdfe2e7c26cbdd4463482d701498f672c0a893e3c3b041b75607c	425	install-occ.bat	Open Cruise Control installer: double-click. Installs for this user only, no administrator.
-e910b5e51fc10b197f3236b43bdf8039131327191d711c41e6e548a8acefed9a	65567	install-occ.ps1	install Open Cruise Control on a Windows PC from the internet. No USB stick, no administrator.
-07ecdaae18d1a4870342bcc030e7dc50bf6ddfb3c375db81fe34e3c29dd60d4a	30624	IT-ADMIN.txt	OPEN CRUISE CONTROL - NOTES FOR IT AND SECURITY TEAMS
+e6930e460b45a9f2ea8fa90a62333e969691f4795c75652d4b8958a0c025a34e	66373	install-occ.ps1	install Open Cruise Control on a Windows PC from the internet. No USB stick, no administrator.
+dec0560f685a57f776dab36700e1226ba78b5ba99a7ec226b8ec81d70936a572	30632	IT-ADMIN.txt	OPEN CRUISE CONTROL - NOTES FOR IT AND SECURITY TEAMS
 9000637c9ed0c7cf73323b0549ab5353c52272013a417bdaf667f052a14320c6	1067	LICENSE	MIT license
 da5678a4ee4be224e801316deacca94a89b3e6e1b2498fd5a03152e4ab4fc4ce	242	Open-Cruise-Control.bat	Open Cruise Control: double-click to open. Runs as you (no admin); only this computer can reach the page.
 a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise-Control.command	macOS: double-click this in Finder to open Open Cruise Control.
@@ -51,8 +51,8 @@ f22f98936bf8b2c24713d6625730c1d7e9e9e345f216a0da2a8e450844ccea61	6196	openadapt/
 30dfe3ad7fede8b0850b6e0482b3082834b27f035b4deb820a8f19ad31bd4448	1575	openadapt/demo/skifree_sim.py	a pretend slope for testing skifree.py's steering (used by test_demo.py; no game needed).
 5e96e328f8acd5ddd10c5076bb555efb0b2c4f18625581002401e20d1c67329f	3387	openadapt/demo/test_demo.py	checks the game players without a screen: python -I test_demo.py
 9582d3cd6b285030491f6fa5074c042c15a3fbe1cf26ea0362cdc895840b5458	8500	openadapt/demo/winplay.py	seeing and pressing keys in a Windows program, for the demo. Windows only; no admin needed.
-3729ef593e2edddd53b14cf07fbe67a0f421c81a9c519e429a622921d04c5d17	82835	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
-427acd7294b87c9b0f4b6d009b2413220bbcb5a11491d1025d3aab98f1ac5d3b	83737	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
+a651e50a17f2e15223e62ba1d133a5c6540cca749861fadb52c675278b727f73	83141	openadapt/frontdoor.html	the kit's start page, opened from disk by frontdoor.ps1 (no web server). It talks only to the agent running on this PC through files in the kit's f...
+ac15ece7498e6890cab9feab9fe4aaefa7bef2e135398aa661d412384c308e1c	83877	openadapt/frontdoor.ps1	Open Cruise Control's window: a page in your browser that only this computer can open.
 38a528c969f17989e1a00ef0df4df50eb6f1f9ec421ad07562d79588dc569174	79091	openadapt/hands.ps1	see and control Windows with nothing but what Windows already has. No downloads, nothing to install.
 f0eea7da774b51e84c873958ef4932abff9cd81619865db51f315b7ce623c4c2	1641	openadapt/journeys/03-practice-run/journey.json	ready-made task: Practice: fill in the sample billing form (risk: reversible)
 0a59484f342a0a36a2c6cb6fa3d21d78858eceb43f84e24c8643fa41a6413a66	1486	openadapt/journeys/03-practice-run/macro.json	the recorded steps of the practice task (filling in the sample form)
@@ -89,11 +89,11 @@ e2d25bddeb44d2c44f2414ca4cceb081753077f042c7b5b072aaa03c08553f2a	2504	openadapt/
 a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/notify.example.urls	Where Open Cruise Control sends notices. Copy to notify.urls (this file holds tokens: keep it private).
 100c8ad19357b9547b122aef3c617d683006c964603364a08f644c12e567dca0	6466	openadapt/notify.ps1	tell the person something, wherever they asked to be told. Used by watch.ps1.
 24284602cb321ea9ede03404d5011119f5bba26e71e84a8facc313b432926aeb	11652	openadapt/planner.ps1	the model planner, shared by ask.ps1 and compare-models.ps1
-1404b04427204c3eb057d0501c4d3dc89a4e8204eedc43ea922aac22b6db7625	17607	openadapt/platform.ps1	the only place that knows which system the kit is on. Everything else asks here.
+7b4e45ff2b6f76dcca78e91eec0571e8ed77808b3993ea39d30ec194276a21c5	19241	openadapt/platform.ps1	the only place that knows which system the kit is on. Everything else asks here.
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-ae70f7d65ccf83c3f81cc29d33e9da510fa8dfc54bb8da444d99e50fc1482830	103577	openadapt/README.md	Open Cruise Control: the engine room
+e8519241e76067aea4352ddab5c22edef7ac75a41d7e4791354983bd49cb7dad	104930	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -124,7 +124,7 @@ edd62421bdc1bb4766f454117cec5f9d6d6160bb376cc4aebad86837112b5871	2974	openadapt/
 bf9dcb2dc2cd8ae16842a1ef5e17a3d6be3ea6728580c9385d119937e4af21c7	11993	openadapt/skills/trends.py	Google Trends both ways (trendspy): trending in a place, where a term is searched most, related, over time.
 d1244c53622543e6e45f70467f4341fea3321f71143c9ec3518003c08914e16d	7021	openadapt/skills/web-search.ps1	look something up on the web in your own browser and read the results, the way you would.
 04ac4487333271c751abe969d578ae8681f7394151fceda8ae19c23f2dda8be8	9380	openadapt/stats.ps1	what the log says about how well each task works, and tests harvested from real use.
-7294c0874ba1e13b605ef8bf0fb88da2425daa53cba8f818cf37a594db9c83dc	5834	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
+a4908721a42b6afefe5d0f7739b507ff300fac95360338be3a6820f512e97408	6062	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
 ce7f1ca5e6e2744a6f878a16625363d0de42854eadef3fed4bd1c761852b8e46	4941	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
 fb12b9cbc5e034496d6dd0a1326013eb0e92cbb528b5754b9eb5df6ea46e97bd	12482	openadapt/tg-chat.ps1	answers the owner's Telegram messages with the local model, while away mode is off. Written by Claude.
 86351641bdad7227d8717cb7b5317677cb0911150bbb90c940315a9234a54a48	11312	openadapt/tg-doorman.ps1	your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
@@ -137,10 +137,10 @@ b857a04ec1c2f04f2b53e30132939971fa46f1f08701b0ff3c56d4e13863bfef	7746	openadapt/
 e34422c73be714e30a6bc1bd2144f35f14820493458fddd78c11a0f89e55cc67	1357	openadapt/watch.example.json	example settings for the message watcher (which mailboxes, which rules)
 8f80ee6cf8934d9df3365bae4166c63ed16c46f2d3b0970dd911d69d4018451e	20145	openadapt/watch.ps1	Open Cruise Control's message watcher. Notices new email / Teams messages, works out whether one asks for
 db2b62e774e6ea0ec13b5deea743af756077a5ded86d4800f67a2945c0ff23be	7895	README.md	Open Cruise Control
-5ed34c391415537780f1352eecb2480ed7e84d64c68bc1e8b2d7abcf08c8fb47	955	removed-files.txt	Files and folders older versions had and this one doesn't. install-occ.ps1 removes them when it updates a kit
-95eb36d260cf10716737a7cc343a83bcc25efdcbacae098ca9810f1091113031	13590	setup-platform.ps1	put each system's programs on the stick, so one stick runs on Windows, macOS and Linux.
-3b0169e1a69281abc10ac6c49e70060939bf898ad69c6a7c1cfeebb3bdbe1c57	16444	START-HERE.txt	OPEN CRUISE CONTROL
-25b04bf213a7c3d516b829376d79895811b2e3c8283a3cfe51d2369cee722dae	6477	test-platform.ps1	check the kit works on THIS computer, top to bottom. Read-only apart from logs/ui.
+e2a2cceb44bbec33a6b96145cfe899441d83c3b2fdb6d5c892d4e6af9e342e4b	1074	removed-files.txt	Files and folders older versions had and this one doesn't. install-occ.ps1 removes them when it updates a kit
+16faa93b167243a63682413e2c116f86d34745777cfdff3ecd2181953a96186c	13466	setup-platform.ps1	put each system's programs on the stick, so one stick runs on Windows, macOS and Linux.
+74a0cca01c3649ddda2d180eb486409a24950de239c91ad274e7d1a2bb7dcf47	16437	START-HERE.txt	OPEN CRUISE CONTROL
+b1acbd69c5733161645f2f282ebca137aaf1943e1a6bce52d75511b3b525088f	6468	test-platform.ps1	check the kit works on THIS computer, top to bottom. Read-only apart from logs/ui.
 2b3faee4e00c5c16dd4c83f0568172b82657b1a6dd219c40314d74f30ad3d6a4	326	tools/admin-task.bat	Admin mode: OCC does one task as administrator, after Windows' own prompt (runs openadapt\admin-task.ps1).
 3a1ab5a9b70ba81bd377195bc240924bcdcb8c939b0ad3b0605825b88e231f69	3088	tools/agent/setup-agent.ps1	a model that can see the screen, for the agent (openadapt\agent\occ_agent.py). No admin needed.
 7799f327a8fa93b0542cf427a22e8b1da566cd14aaf86a18b11732409ee56385	2881	tools/android/build-apk.ps1	build OCC's Android app (android\) into android\OCC.apk. No admin. Needs setup-android-build.ps1 first.
@@ -182,14 +182,6 @@ ceecaeee93d4f4ae31b61d2a6fc9714ffa26e98da2d53c4ea816366ef2ffa9a0	15039	tools/gam
 d190f154d34462ef5899ea2dfff874faf847a4038bd7391901693c1f99566e5b	9821	tools/game-survey.ps1	which games are installed, from which store, and which mod tools are already in them. Read-only, no admin.
 305c85fab8dbd0e30b1bcba7d11f4e6246854c405157aba19d83ef9904e2193d	302	tools/get.bat	Install small command-line tools for this user (Scoop, no admin). "get.bat" alone lists them.
 9cecf43cd83d0571e996a3ba694b03a55a5f2e3f7f0947facd59280886aaf15a	8016	tools/get.ps1	install small command-line tools when they're needed, from existing package libraries. No admin.
-74315efa9eeebdca316398a70f8805046de9c066eccb6803cb88e9bcb9ecbd6d	1661	tools/goose/goose-env.ps1	dot-sourced by goose.ps1 and test-goose.ps1. Points Goose at this folder and the local Ollama.
-256c23e01796de927dafffab38da58613a8577e669b188dca47e1180c0e5981c	312	tools/goose/goose.bat	start Goose (Block's open-source agent) with the kit's local model settings (goose.ps1 sets them).
-7985fbb8a6d7e08a3de215d0ee0b8e6156d3591d852f1840df25146eb86b8403	1133	tools/goose/goose.ps1	start Goose from the USB on the best model for this PC.
-4779bc3528e8c9a43342fead848a228b58ccf330b3ce779ac6c75fb85c669d6d	475	tools/goose/goose.sh	Goose on macOS/Linux, using the kit's PowerShell. Same options as goose.bat.
-54a59f0a1633e015b1e1cf8383f2a18dace1b456866ad0aa6d97628aa502cb31	1694	tools/goose/README.txt	Goose (portable) - an open-source agent that runs shell commands, edits files and uses MCP tools, on the local Ollama.
-29bb6b8b678594e7945c7f546f4d61e0476097fe012fe067337c72f3b81eaa86	4111	tools/goose/setup-goose.ps1	installs the Goose CLI into this folder (portable: nothing goes in Program Files or AppData).
-e61b3bcaa6c3393e59f183fd246086f8a7c26ed1ed0cc536fe593a614fb05864	329	tools/goose/test-goose.bat	check that Goose starts and answers with the local model (test-goose.ps1). Read-only.
-adb9fb67384c93cbfaa83339a542b022fb391867ec8cd81e71c6bf4213a54736	13001	tools/goose/test-goose.ps1	top-to-bottom test of portable Goose: install, portability, Ollama, then 7 real agent jobs per model.
 6408982b009b2a48a4da31cb705096b504b87b20e5f493e295a166d4a526d367	177	tools/hw-inventory.bat	Hardware inventory of this PC (read-only, no admin). Report: logs\inventory\
 49d9f41917c65ba56a65954f4d8664d1bc2f96be93ee9a603beed26695d29034	9163	tools/hw-inventory.ps1	one report per machine: model, serials, BIOS, CPU, RAM slots, disks and their health, GPU, battery
 17a8ad4ffc5a37ecf398901ecffcc9b09a9788549bee6db6a00103288e46047d	206	tools/logins.bat	Saved sign-ins OCC may fill in (Windows Credential Manager, your account only): add, list, remove.
@@ -214,7 +206,7 @@ c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-
 aa0321c48ac00622e55bcda06b32716aee3f36ada326e3b0270d94f8487ded28	22924	tools/occ-test/tg-connect-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\tg-connect-test.ps1 -Kit <a COPY of the kit> (results in Documents\occ-tests)
 d67a65e8a3c2b2e64606555f2164c4e2e25c90b93bbc24200a927d36de3e8314	8057	tools/occ-test/umbrella-test.ps1	the release check: everything that can be tested without a person, in one run. No admin.
 fc89daf51e7a5b87085d8cb495d9f87ff9f74e0b96b5275dfa911f1c7f38436b	328	tools/occ-tray.bat	the tray icon: set up (now and at sign-in), run, uninstall, check (occ-tray.ps1)
-03e16c270a0cd6ef3dc7d6d0e226d33ddf5ab42d0cad8b600bad990534d31ce8	12931	tools/occ-tray.ps1	Open Cruise Control's tray icon: starts at sign-in, shows how OCC is doing, opens it. No admin.
+5390a71c835db49ab98298159b99f41b98d798e5e72548ac2254d7b44eaa583f	13189	tools/occ-tray.ps1	Open Cruise Control's tray icon: starts at sign-in, shows how OCC is doing, opens it. No admin.
 c03a2584acd9abb328affdb8f6073a2d63b6d3bbe88e131875d5e549281ff5ab	3451	tools/ocr-image.ps1	read the text in picture files (PNG, JPG, TIFF, BMP) with Windows' own OCR engine. Read-only,
 1c43f6670c4d9eab303fd607880de1b61219ffb7dd8bf46ed2be578c0d968cef	2203	tools/office-com.ps1	save a document as PDF with Microsoft Office, when Office is installed (best fidelity). Used by
 476b5fc57e12f05946cceda03f886831ed127ea3d755d8d2786d2f8ac7204859	818	tools/office.ps1	run office.py (PDF, Word, Excel, PowerPoint and more) on the kit's own Python. Same arguments:
@@ -233,19 +225,19 @@ d0b743137d572b65726825c793b38fa8706c51eea4926b65cdd154389ed06462	2906	tools/poin
 bad20307761139cf7e3ac406bb639ed4be1bb7dcad78ce3befd5bb9f11f7f52b	338	tools/setup-office.bat	add PDF, Word, Excel and PowerPoint handling to the kit's own Python, then test it. Online once, no admin.
 5d0c009a3cce4925443eeaef0a6527b71a6372d86563c3211bca5e7fb3a15cd2	4262	tools/setup-office.ps1	add document handling to the kit's own Python, then prove it works on this PC. Online once,
 fb9bb27a28abb66d661d0663ae124f153245b1b727211d7d321e4a10d0b2b4fe	505	tools/sign-kit.example.json	example code-signing settings for sign-kit.ps1 (Microsoft Artifact Signing)
-9e1675d52b2cf27ad94142fd65aa330e5dd8043d7e1cc30fd0d69cd1a999d977	4789	tools/sign-kit.ps1	sign the kit's scripts and the unsigned programs it carries (Goose) with YOUR Microsoft Artifact Signing
-37651ac9e36d2d9bd1f71e07083c1b9035bbf69a1a5cfc488c16551f7d1ecf32	5287	tools/test-all.ps1	every automatic check in one go, with one summary at the end. Changes nothing outside temp folders.
+fa7c546c4addf8948035def82d5f1e6d42af193825c128654685ab37dcfa9fa2	4564	tools/sign-kit.ps1	sign the kit's scripts and the unsigned programs it carries with YOUR Microsoft Artifact Signing
+d9edac43b002cd362028378a6bf070bdb8354585c6643fcc08807323cea6cdf8	5051	tools/test-all.ps1	every automatic check in one go, with one summary at the end. Changes nothing outside temp folders.
 6acc05de855c86a814a3fcc63469de5550bfb9859a7bae412e400d801b673120	4590	tools/test-files.ps1	check the kit's file tools on this PC: download (checksum, resume, unpack), copy to a folder or share
 c8eda1420dcb6c2b098ddaab175c355ded21f1c40998bcab917e422ac9cb0eb6	542	tools/test-hands.bat	Checks that this PC can be seen and used with Windows' own tools (UI Automation, mouse and keys, screenshots,
 524720b216b9f1a0b4d1c26559764c1502ddb71e61f2bec17f97a18e3f2dd245	8819	tools/test-watch.ps1	proves the message watcher's safety rules with a practice inbox, before it's pointed at real mail.
 06367e7cccf9bb2775106f73c9b3122fcf38cecb0497018f092087744462641a	225	tools/tidy-windows.bat	Close duplicate File Explorer windows and keep at most 5 (runs tidy-windows.ps1).
 b015c19029ca33a95529dba6418c22588119ca2749fe7f7df3aebd03767eaac8	2666	tools/tidy-windows.ps1	fewer File Explorer windows: closes duplicates (the same folder open twice) and keeps at most 5. Nothing else touched.
-7b2c95fa273a4d1da76769c1b8a96ba196109fb82a741e455474716001a6332b	8798	tools/tidy.ps1	clear out what the kit no longer uses. Shows everything first; changes nothing without -Apply.
+538112d64be21639ea99d62c4e6b9a13a94c572c498a1d2abfa59d816a467202	8775	tools/tidy.ps1	clear out what the kit no longer uses. Shows everything first; changes nothing without -Apply.
 e0f25d612bcb8aa5841f39a4edfe8eb3bd34d2f7a5d4c76a78dd88a3988fa0a6	776	tools/trends.bat	Google Trends from a prompt: trending in a place, or where a term is searched most (runs skills\trends.ps1).
 600b2b7d22bd19af4e238bc1e3059a388fede82ee4b56e07ca937169b3caf350	247	tools/umbrella-test.bat	the release check (occ-test\umbrella-test.ps1)
 b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/update.bat	check for a newer Open Cruise Control and install it (your settings, tasks and models are kept).
 038fa5b040307ecac5f77d14537e86a0e144defc36a5d3d14dad996423283ff0	326	tools/verify-kit.bat	check every file of the kit against MANIFEST.txt (SHA-256). Read-only, no admin, no network.
-2470773645beca90c5cb4313cf73da23f402c4835a658888c185269fa8cefd7e	4830	tools/voice/setup-whisper.ps1	Adds Whisper for listening: whisper.cpp (checked against GitHub's SHA-256) and a pinned English model, no admin.
+a7d2305ab8bca9da805a96fb167aeba3d7ee429f79d2801dcbb9664e94923972	5248	tools/voice/setup-whisper.ps1	better listening for OCC: whisper.cpp (speech to text, offline, on this PC) and one English model.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-1eed55c4c05991587f863391ac452439bcf6dd8c26d97469c0b819aa0d37b9ea	8	VERSION	the version of this release (what the updater compares)
+ca36216c21d43a3f92a281e14c914b761a16349411bed3db98cd139afcf6f1d9	8	VERSION	the version of this release (what the updater compares)

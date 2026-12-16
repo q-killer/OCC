@@ -625,8 +625,10 @@ function Invoke-Api($req) {
             Start-KitOllama
             $m = try { Select-Model -Role planner -Url $OllamaUrl } catch { '' }
             $pol = Get-KitPolicy
+            $sac = Get-SmartAppControl
             return [ordered]@{ system = $Plat.Key; ramGB = (Get-RamGB); vramGB = (Get-VramGB); model = $m; ollama = (Test-Ollama)
                                managed = $pol.managed; policyMessage = $pol.message; unattended = $pol.unattended
+                               smartAppControl = $(if ($sac.Enforcing) { $sac.Message } else { '' })
                                engine = [bool](Get-KitPython); startedOllama = [bool]$ollamaProc; installing = (Get-KitInstalling)
                                agent = [ordered]@{ screen = [bool]$Plat.IsWindows; admin = [bool]($Plat.IsWindows -and $pol.admin); model = (Get-AgentModel); approve = (Get-AgentSettings).approve } }
         }

@@ -18,7 +18,7 @@
 param(
     [ValidateSet('windows-x64', 'macos-arm64', 'macos-x64', 'linux-x64', 'linux-arm64')][string[]]$Targets,
     [switch]$All,
-    [ValidateSet('pwsh', 'ollama', 'goose', 'node', 'python', 'sigcheck')][string[]]$Only,
+    [ValidateSet('pwsh', 'ollama', 'node', 'python', 'sigcheck')][string[]]$Only,
     [switch]$OpenAdapt,
     [switch]$ListOnly            # show what would be downloaded, download nothing
 )
@@ -44,7 +44,6 @@ function Get-Plan([string]$t) {
     $p = @()
     if ($t -notlike 'windows-*') { $p += @{ Id = 'pwsh'; Repo = 'PowerShell/PowerShell'; Pattern = "^powershell-7\.\d+\.\d+-$($ps[$t])\.tar\.gz$" } }  # Windows uses its built-in PowerShell
     $p += @{ Id = 'ollama'; Repo = 'ollama/ollama'; Pattern = "^ollama-$($ol[$t])$" }
-    $p += @{ Id = 'goose'; Repo = 'aaif-goose/goose'; Pattern = "^goose-$($triple[$t])\.(zip|tar\.bz2|tar\.gz)$" }
     $p += @{ Id = 'node'; NodeJs = $true; Pattern = "^node-v24\.\d+\.\d+-$($nd[$t])$" }     # for the Microsoft 365 connector
     if ($t -eq 'windows-x64') { $p += @{ Id = 'sigcheck'; Sysinternals = 'https://download.sysinternals.com/files/Sigcheck.zip' } }
     if ($OpenAdapt -and $t -ne 'windows-x64') {   # Windows has setup-openadapt.ps1 (embeddable Python)

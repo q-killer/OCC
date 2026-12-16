@@ -59,6 +59,21 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.12: Smart App Control detection, and less unsigned code to carry
+
+Asked 2026-12-16, after mapping every feature to its code (see FEATURES.md). On a Windows 11 PC with Smart App
+Control fully on (enforcement), the kit's unsigned scripts run in Constrained Language Mode and its screen control
+is blocked. We read that setting but never change it (turning it off needs an administrator and a Windows reset to
+undo; that stays the person's own choice in Windows Security).
+- platform.ps1 Get-SmartAppControl reads HKLM\...\CI\Policy\VerifiedAndReputablePolicyState (off / on / evaluation).
+  It surfaces in Get-OccStatus, the tray (a one-time balloon at startup), the page (a banner), and install-occ.ps1
+  (a warning during "Checking this PC"). Evaluation mode, which a fresh Windows 11 starts in, blocks nothing.
+- Goose (a second agent from 2026-08) removed: no OCC feature used it. Gone from setup-platform, test-platform,
+  test-all, sign-kit and tidy; update drops tools\goose from existing installs (removed-files.txt).
+- setup-whisper.ps1 now keeps only whisper-cli.exe and its DLLs, dropping the zip's ~20 other test programs.
+- The next step for Smart App Control is signing (tools\sign-kit.ps1, the owner's Artifact Signing account) and a
+  test machine; nothing here needs either, and the kit still runs only on what Windows already trusts.
+
 ## v7.10.11: Searches read the right tab, and the phone assistant remembers
 
 Found 2026-12-16 on an Alaska Airlines open-jaw / companion-pass search from Telegram: eight searches in a row came
@@ -948,7 +963,7 @@ Found by having OCC draft and send two emails (a promo for itself, and gift idea
   `bin/<system>/` programs, hardware (nvidia-smi everywhere; Apple Silicon = 2/3 of RAM; amdgpu sysfs on Linux),
   browser opening, per-user schedules (Task Scheduler / launchd LaunchAgents / crontab) and clearing download marks.
 - Models, journeys, logs and settings are shared; only programs are per system. `setup-platform.ps1` downloads each
-  system's Ollama, Goose, PowerShell 7 (and with `-OpenAdapt`, Python + openadapt-flow on that system) from GitHub releases,
+  system's Ollama, PowerShell 7 (and with `-OpenAdapt`, Python + openadapt-flow on that system) from GitHub releases,
   verified against GitHub's SHA-256 digest or the release's checksum file.
 - `frontdoor.ps1` + `frontdoor.html`: the page. 127.0.0.1 only, random port, one-time token, Host check; plans with the
   same planner, runs through `ask.ps1 -Journey -Values` so the trust ladder, preflight and logging are identical.

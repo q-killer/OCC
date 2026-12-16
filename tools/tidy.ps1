@@ -63,7 +63,7 @@ if ((Test-Path $readme) -and ((Get-Content $readme -TotalCount 1) -match '^# Fie
 # ---- retired tools: big, and replaced by something else in the kit ------------------------------------------
 . (Join-Path $Kit 'openadapt/platform.ps1')
 $retired = [ordered]@{
-    'tools\openhands'      = 'OpenHands Agent Canvas (replaced by Goose); includes its own Node.js and Python caches'
+    'tools\openhands'      = 'OpenHands Agent Canvas (a retired agent); includes its own Node.js and Python caches'
     'tools\llama'          = 'llama.cpp server for the big MoE model experiment (the fit table picks Ollama models now)'
     'tools\moe-server.ps1' = 'launcher for that llama.cpp experiment'
     'tools\openscad'       = 'OpenSCAD (part design uses CadQuery since v5.9: STEP files too, 18/18 in the bench)'
@@ -98,7 +98,7 @@ if ($found -or (Test-Path -LiteralPath $userData)) {
         } else { Write-Host '  Not removed.' }
     }
 }
-Write-Host "`nIn use and kept: tools\goose (agent), tools\cad (part design), tools\ms365 (Microsoft 365), tools\changedetection (page watching), tools\demo (game demo)," -ForegroundColor DarkGray
+Write-Host "`nIn use and kept: tools\cad (part design), tools\ms365 (Microsoft 365), tools\changedetection (page watching), tools\demo (game demo)," -ForegroundColor DarkGray
 Write-Host "  Models you no longer use: 'ollama list', then 'ollama rm <name>'. ComfyUI (if you installed it for images) lives outside the kit: delete its folder yourself." -ForegroundColor DarkGray
 
 $other = @(Get-ChildItem -LiteralPath $Kit -Force | Where-Object { $_.Name -notin $keep -and -not $legacy.Contains($_.Name) -and $_.Name -notlike '.*' })

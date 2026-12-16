@@ -39,6 +39,10 @@ if (-not $cli) {
     $cli = Get-ChildItem $Dir -Recurse -Filter 'whisper-cli.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $cli) { throw 'The download has no whisper-cli.exe in it.' }
     Set-Content (Join-Path $Dir 'release.txt') "$($pick.Tag) $($pick.Url) sha256:$($pick.Sha)"
+    # Keep only what OCC uses (whisper-cli.exe and the DLLs it loads); drop the zip's other programs (test-*, bench,
+    # command, stream, wchess, parakeet*, whisper-server/lsp/quantize, main.exe). Fewer unsigned binaries to carry.
+    Get-ChildItem $cli.Directory -Filter *.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -ne 'whisper-cli.exe' } | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
 # 2. the model, pinned

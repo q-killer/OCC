@@ -2,6 +2,7 @@
 # Works in Windows PowerShell 5.1 and PowerShell 7 (Windows, macOS, Linux). No admin/root anywhere.
 #   Get-KitPlatform        os, arch, key (windows-x64 | macos-arm64 | macos-x64 | linux-x64 | linux-arm64)
 #   Get-KitBinDir          <kit>\bin\<key>   (per-system programs; models and scripts are shared)
+#   Get-SmartAppControl    Windows 11 Smart App Control state (off | on | evaluation | unknown | n/a), read-only
 #   Find-KitExe name       the kit's copy first, then the system's
 #   Get-KitPython          the kit's Python (agent, notices, add-ons)
 #   Get-VramGB / Get-RamGB graphics memory and RAM, cached
@@ -27,6 +28,24 @@ function Get-KitPlatform {
 }
 
 function Get-KitBinDir { Join-Path (Join-Path $script:KitRoot 'bin') (Get-KitPlatform).Key }
+
+# Smart App Control: Windows 11's app-control gate for consumers. When it is fully on (enforcement), it blocks unknown
+# unsigned programs and runs unsigned scripts in Constrained Language Mode, which stops most of the kit. We only read
+# the setting (HKLM\...\CI\Policy\VerifiedAndReputablePolicyState: 0 off, 1 on/enforcement, 2 evaluation = blocks
+# nothing). We never change it: turning it off needs an administrator and a Windows reset to turn back on, so that is
+# the person's own choice in Windows Security. Returns @{ State; Enforcing; Message } or State 'n/a' off Windows.
+function Get-SmartAppControl {
+    if (-not (Get-KitPlatform).IsWindows) { return [pscustomobject]@{ State = 'n/a'; Enforcing = $false; Message = '' } }
+    $v = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $null }
+    $state = switch ($v) { 0 { 'off' } 1 { 'on' } 2 { 'evaluation' } default { 'unknown' } }
+    $msg = if ($state -eq 'on') {
+        'Smart App Control is on (enforcement) on this PC. This copy of Open Cruise Control is not signed, so Windows ' +
+        'will block its scripts and screen control. To use it here, either turn Smart App Control off in Windows ' +
+        'Security > App & browser control (that needs an administrator, and a Windows reset to turn back on), or ' +
+        'run a signed build of the kit.'
+    } else { '' }
+    [pscustomobject]@{ State = $state; Enforcing = ($state -eq 'on'); Message = $msg }
+}
 
 function Find-KitExe([string]$Name) {
     $p = Get-KitPlatform

@@ -16,10 +16,6 @@ openadapt-demo/
 _backup/
 tools/occ-test/results/
 tools/OpenSCAD/
-tools/goose/v*/
-tools/goose/home/
-tools/goose/work/
-tools/goose/current.txt
 
 # Your own copies of the example settings (may hold tokens, addresses or mailboxes)
 openadapt/policy.json

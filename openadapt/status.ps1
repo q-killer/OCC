@@ -14,6 +14,7 @@ param([switch]$Json)
 
 $script:StKit = Split-Path $PSScriptRoot -Parent
 $script:StLogs = Join-Path $PSScriptRoot 'logs'
+if (-not (Get-Command Get-SmartAppControl -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'platform.ps1') }
 
 function Get-RestartPending {
     # -> $null when none, else the reason in words
@@ -78,11 +79,13 @@ function Get-OccStatus {
         RestartReason = Get-RestartPending
         LastBoot      = Get-LastBoot
         Version       = $(try { (Get-Content (Join-Path $script:StKit 'VERSION') -TotalCount 1).Trim() } catch { '?' })
+        SmartAppControl = Get-SmartAppControl
     }
 }
 
 if ($Json) {
     $s = Get-OccStatus
     [ordered]@{ page = $s.Page; ollama = $s.Ollama; agent_runs = @($s.AgentRuns | ForEach-Object { $_.Task }); restart_pending = $s.RestartReason
-                last_boot = $(if ($s.LastBoot) { $s.LastBoot.ToString('s') }); version = $s.Version } | ConvertTo-Json -Compress
+                last_boot = $(if ($s.LastBoot) { $s.LastBoot.ToString('s') }); version = $s.Version
+                smart_app_control = $s.SmartAppControl.State } | ConvertTo-Json -Compress
 }
