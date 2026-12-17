@@ -15,6 +15,7 @@ occ_agent.py - Open Cruise Control's agent: does what the person asks, on this P
   python occ_agent.py --macro <journey dir> [--params JSON]   replay a recorded task; take over only where a step fails
   python occ_agent.py --draft-macro DIR       describe a fresh recording (DIR/macro.json -> DIR/draft.json)
   python occ_agent.py --save-run DIR          save a finished run as a reusable task (journeys/learned-*)
+  python occ_agent.py --search-runs "words"   find earlier runs by what was asked, commands, files or errors
 Exit: 0 done, 1 gave up or failed, 2 stopped, 3 can't start.
 """
 import argparse, asyncio, base64, datetime, hashlib, json, os, queue, re, subprocess, sys, threading, time, traceback, urllib.request, uuid
@@ -125,7 +126,7 @@ class IO:
         if self.ui == 'console' and kind not in ('start', 'end'):
             c = self.COLORS.get(kind, '')
             body = str(text) if kind != 'output' else '\n'.join('      ' + l for l in str(text).splitlines()[-25:])
-            if kw.get('secs') is not None: body += f'  ({kw["secs"]:.0f} s)'
+            if kw.get('secs') is not None: body += f'  ({kw["secs"]:.0f} s' + (f', {kw["tok_s"]:.0f} tokens/s' if kw.get('tok_s') else '') + ')'
             print(f'{c}  {rec["t"][11:]} {kind:<7} {body}\033[0m' if c else f'  {kind}: {body}', flush=True)
             if self.voice and kind in ('ask', 'approve', 'done', 'gave_up', 'stopped'): self.voice.say(spoken(kind, text))
         return rec
@@ -281,6 +282,15 @@ def parse_reply(text):
     return None
 
 
+def tok_rate(out):
+    """How fast the model wrote its answer, in tokens a second, from Ollama's own counters (eval_count over
+    eval_duration, in nanoseconds), or None. Shown with each step so a slow model or a PC under load is easy to see."""
+    try:
+        n, ns = int(out.get('eval_count') or 0), int(out.get('eval_duration') or 0)
+        return round(n / (ns / 1e9), 1) if n > 0 and ns > 0 else None
+    except Exception: return None
+
+
 class Model:
     def __init__(self, url, wanted='', ctx=16384):
         self.url, self.ctx = url.rstrip('/'), ctx
@@ -314,7 +324,8 @@ class Model:
             out = _http(self.url + '/api/chat', body)
             m = out.get('message') or {}
             self.last = {'secs': round(time.time() - t0, 1), 'prompt_tokens': out.get('prompt_eval_count'),
-                         'answer_tokens': out.get('eval_count'), 'stop': out.get('done_reason'), 'attempt': attempt}
+                         'answer_tokens': out.get('eval_count'), 'stop': out.get('done_reason'), 'attempt': attempt,
+                         'tok_s': tok_rate(out)}
             # Some models put the answer in "thinking" even when asked not to think: read both.
             for cand in (m.get('content'), m.get('thinking')):
                 got = parse_reply(cand)
@@ -347,7 +358,7 @@ class NoModel:
 
 
 ACTION_NAMES = ['shell', 'python', 'write_file', 'append_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
-                'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'check_photos', 'ask_user', 'remember', 'done', 'give_up']
+                'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'check_photos', 'past_runs', 'ask_user', 'remember', 'done', 'give_up']
 # What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
 # thoughts, after everything that matters (parse_reply then still uses it), never in the middle of a command.
 DECIDE = {'type': 'object', 'required': ['action', 'text', 'target', 'path', 'task', 'params', 'choices', 'enter', 'risk', 'thinking'],
@@ -396,6 +407,10 @@ ACTIONS = """# Your tools: answer with exactly ONE action per step (unused field
                front seats visible? If so, leather or cloth?". The kit clicks through the page's photos (up to 12),
                shows you each one on its own, and gives back what each photo showed. Use it instead of clicking
                photos yourself; cite its photo numbers, and if no photo showed it, say "can't tell".
+  past_runs    text = a few words to find in earlier runs on this PC (what was asked, commands, files, errors; add
+               "failed" for runs that didn't finish). Gives back the closest runs: when, how each ended, its answer,
+               the matching lines and its log folder. Use it when the person mentions something done before, or to
+               reuse what worked last time. Only reads.
   ask_user     text = one short question; choices = 2-5 likely answers, or []. Only when you cannot go on without the
                person: a detail only they know, a real choice between outcomes they would care about, or something
                only they can do (a code, a sign-in). Not to ask leave for the obvious next step toward the request,
@@ -866,6 +881,7 @@ class Agent:
         self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
         self._stuck, self._last_sig, self._last_url = 0, None, ''    # no-progress detector (ask for help instead of thrashing)
         self._fail_stem, self._fail_n = None, 0                      # same command tool failing with only its arguments changed
+        self.unchecked, self.check_asked = {}, False   # files written with write_file/append_file and not opened since (lower-case path -> path)
         if a.tasks:
             try:
                 with open(a.tasks, encoding='utf-8-sig') as f: self.tasks = json.load(f)
@@ -929,12 +945,42 @@ class Agent:
                 r = e['result']
                 keep = 5000 if i >= len(recent) - 2 else 700
                 if e.get('screen') and e['screen'] != self.look_n: r = re.sub(r'SCREEN NOW:.*', '(screen list replaced by a newer look)', r, flags=re.S)
-                lines.append(f'{e["n"]}. {e["do"]}\n   -> {r[:keep]}' + (' ...(cut)' if len(r) > keep else ''))
-            parts.append(('(earlier steps omitted)\n' if len(self.log) > 14 else '') + 'WHAT YOU HAVE DONE:\n' + '\n'.join(lines))
+                kept = SAVED_OUT.search(r) if len(r) > keep else None      # where the whole output is, even once cut short
+                lines.append(f'{e["n"]}. {e["do"]}\n   -> {r[:keep]}' + (' ...(cut)' if len(r) > keep else '') +
+                             (f' (whole output: {kept.group(1)})' if kept and kept.group(1) not in r[:keep] else ''))
+            if len(self.log) > 14: parts.append(self.checkpoint(self.log[:-14]))
+            parts.append('WHAT YOU HAVE DONE' + (' LATELY' if len(self.log) > 14 else '') + ':\n' + '\n'.join(lines))
         else:
             parts.append('Nothing done yet.')
         parts.append('Your next single action?')
         return '\n\n'.join(parts)
+
+    def checkpoint(self, older, keep=30):
+        """The steps that no longer fit in the prompt, kept as a short record instead of dropped: what the person said
+        (always, word for word: a correction made at step 3 still counts at step 40), the files this run wrote, and
+        one line per earlier step. Built from the log itself, with no model call, so it can't make anything up."""
+        out = ['WHERE THINGS STAND (the steps before the last 14, in short):']
+        said = [q for q in self.qa if str(q.get('a', '')).strip()]
+        if said:
+            out.append('  What the person told you (still counts):')
+            out += [f'    - {"(they added) " if q.get("q") == "(correction)" else str(q.get("q"))[:100] + " -> "}{str(q["a"])[:240]}'
+                    for q in said[-12:]]
+        files = []
+        for st in self.steps:
+            f = st.get('path')
+            if st.get('action') in ('write_file', 'append_file') and f and f not in files: files.append(f)
+        if files: out.append('  Files this run wrote: ' + '; '.join(files[-10:]))
+        rows = []
+        for e in older:
+            if e.get('do') == 'THE PERSON SAYS': continue           # listed above, in full
+            r = str(e.get('result') or '').strip()
+            rl = [l.strip() for l in r.splitlines() if l.strip()]
+            first = 'screen looked at' if r.startswith('SCREEN NOW') else (rl[0] if rl else '')
+            if re.fullmatch(r'exit -?\d+', first) and len(rl) > 1: first += ': ' + rl[1]   # "exit 0" alone says little
+            rows.append(f'    {e.get("n")}. {str(e.get("do"))[:100]} -> {first[:120]}')
+        if len(rows) > keep: rows = [f'    ({len(rows) - keep} steps before these)'] + rows[-keep:]
+        if rows: out.append('  Earlier steps:\n' + '\n'.join(rows))
+        return '\n'.join(out)
 
     def fallback(self):
         """Another installed model to try when this one keeps failing: the planner's model first, then the preferred list."""
@@ -1202,7 +1248,7 @@ class Agent:
         return app.lower() in BROWSERS or bool(REMOTE.search(f'{title} {app}'))
 
     SCREEN_ACTS = {'click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'switch_to', 'open_app', 'sign_in'}
-    PROGRESS_ACTS = {'use_task', 'write_file', 'append_file', 'remember', 'read'}
+    PROGRESS_ACTS = {'use_task', 'write_file', 'append_file', 'remember', 'read', 'past_runs'}
 
     def note_progress(self, act, res):
         """Update the stuck counter from one finished step. Returns True once it has stalled (>= 5 steps with no
@@ -1302,7 +1348,7 @@ class Agent:
             risk = dec.get('risk') or 'none'
             lm = self.m.last
             io.emit('think', (dec.get('thinking') or '').strip()[:400] or '(no reason given)', secs=lm.get('secs'),
-                    tokens=lm.get('answer_tokens'), prompt_tokens=lm.get('prompt_tokens'), model=self.m.name)
+                    tokens=lm.get('answer_tokens'), prompt_tokens=lm.get('prompt_tokens'), tok_s=lm.get('tok_s'), model=self.m.name)
             key = (act, tgt, text, dec.get('task'), dec.get('path'),          # the same step means the same settings too
                    json.dumps(sorted((str(x.get('name')), str(x.get('value'))) for x in dec.get('params') or [] if isinstance(x, dict))))
             repeats = repeats + 1 if key == last_key else 0
@@ -1386,8 +1432,23 @@ class Agent:
             self.io.emit('fail', r)                  # a step it got wrong shows in the log, not only in the model's notes
         return r
 
+    def note_checks(self, act, text):
+        """A later command, script, task or open that names a file this run wrote counts as checking it."""
+        if act not in ('shell', 'python', 'use_task', 'open_app') or not getattr(self, 'unchecked', None): return
+        low = (text or '').lower().replace('\\\\', '\\')
+        for k in list(self.unchecked):                 # keys are lower-case full paths
+            if os.path.basename(k) in low or k in low: self.unchecked.pop(k, None)
+
+    def unchecked_files(self):
+        """Files changed in this run that no later step looked at: done is turned back once, so it checks them first
+        (a typo in a script, a table one column short). Asked once per run, never twice."""
+        if getattr(self, 'check_asked', True) or not getattr(self, 'unchecked', None): return []
+        return [f for f in self.unchecked.values() if os.path.exists(f)]
+
     async def _do(self, n, act, text, tgt, risk, dec):
         io = self.io
+        self.note_checks(act, ' '.join([text, str(dec.get('path') or ''),
+                                        ' '.join(str(x.get('value') or '') for x in dec.get('params') or [] if isinstance(x, dict))]))
         el = self.els[tgt - 1] if 1 <= tgt <= len(self.els) else None
         if act in ('click', 'double_click', 'right_click') and not el:
             return f'there is no element {tgt} in the latest look; look first, then use a number from that list'
@@ -1415,6 +1476,14 @@ class Agent:
                 io.emit('fail', f'refused: the result file the request asked for is not there ({"; ".join(missing)})')
                 return (f'NOT accepted: {"; ".join(missing)}. Find out the real result (check it, count it, read it back), write '
                         'that into the file, then finish. If it could not be done, write that and say so.')
+            unchecked = self.unchecked_files()
+            if unchecked:
+                self.check_asked = True
+                names = '; '.join(unchecked[:5])
+                io.emit('fail', f'turned back once: files changed and not checked since ({names})')
+                return (f'NOT accepted yet: you changed {names} and no step has looked at it since. Check it before you '
+                        'finish: open it again (Get-Content, or office.ps1 text for a document), run it if it is a script, '
+                        'and fix what is wrong. Then finish, with what the check showed.')
             claims = self.unbacked_claims(text)
             if claims:
                 io.emit('fail', f'refused: it says it did what no step did ({"; ".join(claims)})')
@@ -1437,6 +1506,11 @@ class Agent:
             self.qa.append({'q': text, 'a': ans}); return f'the person answered: {ans}'
         if act == 'remember':
             save_note(text, self.a.task); self.notes_added.append(text); io.emit('ok', f'Noted: {text}'); return 'noted'
+        if act == 'past_runs':
+            if not text.strip(): return 'past_runs needs a few words to look for'
+            found = search_runs(text, skip=self.dir)
+            io.emit('ok', f'looked through earlier runs for "{text[:60]}": {len(found)} found')
+            return format_runs(found, text)
         if act == 'wait':
             secs = max(1, min(60, int(re.sub(r'\D', '', text) or 2)))
             for _ in range(secs * 4):
@@ -1527,7 +1601,7 @@ class Agent:
             named = [f for f in sorted(held_paths(act, text)) if os.path.isfile(f)]
             files = ''.join(f'\nfile now: {f} ({os.path.getsize(f)} bytes, changed {time.strftime("%H:%M:%S", time.localtime(os.path.getmtime(f)))})'
                             for f in named[:10])          # so it can see a write worked without writing it again
-            return f'exit {code}\n' + clip(out) + files
+            return f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt')) + files
         if act == 'write_file':
             p = self.path(dec.get('path') or '')
             if not (dec.get('path') or '').strip(): return 'write_file needs a path'
@@ -1550,6 +1624,7 @@ class Agent:
             os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f: f.write(text)
             if not existed: self.wrote.add(os.path.abspath(p).lower())
+            self.__dict__.setdefault('unchecked', {})[os.path.abspath(p).lower()] = os.path.abspath(p)   # look at it again before done
             self.steps.append({'action': act, 'path': p}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
             return f'wrote {p}'
         if act == 'append_file':
@@ -1596,6 +1671,7 @@ class Agent:
                 if existed and os.path.getsize(p) and not open(p, 'rb').read()[-1:] in (b'\n',): f.write('\n')
                 f.write(text.rstrip('\n') + '\n')
             if not existed: self.wrote.add(os.path.abspath(p).lower())
+            self.__dict__.setdefault('unchecked', {})[os.path.abspath(p).lower()] = os.path.abspath(p)   # look at it again before done
             n_lines = sum(1 for _ in open(p, encoding='utf-8', errors='replace'))
             self.done_keys = getattr(self, 'done_keys', set()) | {self.link_key(u.group(0)) for u in self.URL.finditer(text)}
             self.steps.append({'action': act, 'path': p}); io.emit('ok', f'added {len(text.strip().splitlines())} line(s) to {p} (now {n_lines})')
@@ -1623,7 +1699,7 @@ class Agent:
             io.emit('ok' if ok else 'fail', f'task {task["id"]} ' + ('finished' if ok else f'had a problem (exit {code})'), exit=code)
             # the plan header (task, steps, trust) is for people; the agent needs what the task found, first
             if re.match(r'\s*PLAN\b', out or ''): out = re.sub(r'^.*?\n[ \t]*> [^\n]*\n', '', out, count=1, flags=re.S)
-            return f'exit {code}\n' + clip(out)
+            return f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt'))
 
         # screen actions
         if act in ('click', 'double_click') and el and re.search(r'^\s*(send|submit|pay|place order|buy|purchase|book|post|publish|transfer)\b', el.get('name', ''), re.I):
@@ -2187,13 +2263,30 @@ class Agent:
         return outcome
 
 
-def clip(out, head=2400, tail=2000):
-    """Long output: keep the start and the end, and say what was cut and how to read it (it used to keep only the end)."""
+SAVED_OUT = re.compile(r'The whole output is saved in (.+?): read the part')
+
+
+def clip(out, head=2400, tail=2000, keep=''):
+    """Long output: keep the start and the end, and say what was cut and how to read it (it used to keep only the end).
+    keep = a file to save the whole output in when some of it is cut, so nothing is lost: the agent reads the part it
+    needs from there instead of running the command again."""
     out = (out or '').strip()
     if len(out) <= head + tail + 200: return out or '(no output)'
     cut = out[head:-tail]
-    return (out[:head] + f'\n... ({cut.count(chr(10)) + 1} lines / {len(cut)} characters in the middle not shown. To read a long file, '
-            'read it in parts: Get-Content <file> | Select-Object -Skip <n> -First 80, or Select-String for the lines you need) ...\n' + out[-tail:])
+    saved = ''
+    if keep:
+        try:
+            os.makedirs(os.path.dirname(keep) or '.', exist_ok=True)
+            with open(keep, 'w', encoding='utf-8') as f: f.write(out + '\n')
+            saved = keep
+        except Exception: saved = ''
+    if saved:
+        how = (f'The whole output is saved in {saved}: read the part you need from there (Select-String -Path "{saved}" '
+               f'-Pattern <words>, or Get-Content "{saved}" | Select-Object -Skip <n> -First 80) instead of running it again')
+    else:
+        how = ('To read a long file, read it in parts: Get-Content <file> | Select-Object -Skip <n> -First 80, or Select-String '
+               'for the lines you need')
+    return out[:head] + f'\n... ({cut.count(chr(10)) + 1} lines / {len(cut)} characters in the middle not shown. {how}) ...\n' + out[-tail:]
 
 def describe(dec, el=None, task=None):
     act, text = dec.get('action'), str(dec.get('text') or '')
@@ -2210,6 +2303,74 @@ def describe(dec, el=None, task=None):
             'type': f'type "{short}"' + (f' into {what}' if what else '') + (' and press Enter' if dec.get('enter') else ''),
             'key': f'press {short}', 'scroll': f'scroll {short or "down"} {what}', 'open_app': f'open {short}', 'switch_to': f'switch to "{short}"',
             'look': 'look at the screen', 'wait': f'wait {short}s', 'sign_in': f'fill in the saved sign-in "{short}"' + (f' into {what}' if what else '')}.get(act, f'{act} {short}')
+
+
+# ---- earlier runs --------------------------------------------------------------------------------------------------
+RUN_STOP = {'the', 'and', 'for', 'what', 'with', 'this', 'that', 'from', 'are', 'was', 'were', 'run', 'runs', 'did', 'last',
+            'time', 'before', 'earlier', 'when', 'how', 'you', 'can', 'any', 'all', 'about', 'into', 'out', 'has', 'had'}
+OUTCOME_WORDS = {'done': 'done finished', 'gave_up': 'gave up failed', 'failed': 'failed', 'stopped': 'stopped',
+                 'interrupted': 'interrupted failed restart'}
+
+
+def search_runs(query, n=5, logs=None, skip='', limit=400):
+    """Earlier agent runs on this PC that match the words: their request, answer, commands, files and errors, read
+    from each run's state.json and events.jsonl. Newest first among equals. Read-only."""
+    logs = logs or LOGS
+    words = [w for w in dict.fromkeys(re.findall(r'[a-z0-9][a-z0-9._-]{2,}', (query or '').lower())) if w not in RUN_STOP]
+    if not words: return []
+    need = max(1, (len(words) + 1) // 2)
+    skip = os.path.abspath(skip).lower() if skip else ''
+    try: names = sorted((d for d in os.listdir(logs) if os.path.isdir(os.path.join(logs, d))), reverse=True)[:limit]
+    except Exception: return []
+    found = []
+    for d in names:
+        full = os.path.join(logs, d)
+        if skip and os.path.abspath(full).lower() == skip: continue
+        st = {}
+        try:
+            with open(os.path.join(full, 'state.json'), encoding='utf-8') as f: st = json.load(f)
+        except Exception:
+            try:
+                with open(os.path.join(full, 'request.txt'), encoding='utf-8-sig') as f: st = {'task': f.read().strip()}
+            except Exception: pass
+        lines = []
+        try:
+            with open(os.path.join(full, 'events.jsonl'), encoding='utf-8', errors='replace') as f:
+                for i, raw in enumerate(f):
+                    if i >= 3000: break
+                    try: e = json.loads(raw)
+                    except Exception: continue
+                    k = e.get('kind')
+                    if k == 'start' and not st.get('task'): st['task'] = e.get('text', '')
+                    elif k == 'end' and not st.get('outcome'): st['outcome'], st['answer'] = e.get('outcome', ''), e.get('text', '')
+                    elif k in ('act', 'fail', 'error', 'say'):
+                        t = ' '.join(str(x) for x in (e.get('text'), e.get('detail')) if x)
+                        if t: lines.append(({'act': 'did', 'say': 'they said'}.get(k, k), ' '.join(t.split())[:300]))
+        except Exception: pass
+        task, answer, outcome = str(st.get('task') or ''), str(st.get('answer') or ''), str(st.get('outcome') or 'unfinished')
+        hay = ' '.join([task, answer, OUTCOME_WORDS.get(outcome, outcome)] + [t for _, t in lines] +
+                       [json.dumps(s, ensure_ascii=False) for s in st.get('steps') or []]).lower()
+        hits = [w for w in words if w in hay]
+        if len(hits) < need: continue
+        score = len(hits) + sum(1 for w in hits if w in task.lower())
+        match = [f'{k}: {t[:160]}' for k, t in lines if any(w in t.lower() for w in hits)][:3]
+        m_ = re.match(r'(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})', d)
+        when = f'{m_.group(1)}-{m_.group(2)}-{m_.group(3)} {m_.group(4)}:{m_.group(5)}' if m_ else str(st.get('time') or '')[:16]
+        found.append({'score': score, 'when': when, 'task': task, 'outcome': outcome, 'answer': answer, 'match': match, 'dir': full})
+    found.sort(key=lambda r: -r['score'])                      # stable: newest first among equals
+    return found[:n]
+
+
+def format_runs(found, query=''):
+    if not found: return f'No earlier run on this PC matches "{query}".'
+    out = [f'EARLIER RUNS matching "{query}" (closest first):']
+    for i, r in enumerate(found, 1):
+        out.append(f'{i}. {r["when"]}, {r["outcome"]}: "{r["task"][:160]}"')
+        if r['answer']: out.append(f'   answer: {" ".join(r["answer"].split())[:300]}')
+        out += [f'   {m}' for m in r['match']]
+        out.append(f'   log: {r["dir"]}')
+    out.append('What these runs found may be out of date: check anything you pass on.')
+    return '\n'.join(out)
 
 
 # ---- notes and learned tasks ---------------------------------------------------------------------------------------
@@ -2446,7 +2607,9 @@ def main():
                     'reversible device/driver/service repair runs without a prompt (restart and the dangerous set still ask)')
     ap.add_argument('--log-journey', action='store_true', help='write the run to logs/journeys.jsonl (the page; ask.ps1 logs its own)')
     ap.add_argument('--draft-macro', default='', help='describe a fresh recording: DIR/macro.json -> DIR/draft.json')
+    ap.add_argument('--search-runs', default='', help='find earlier runs on this PC by words (request, commands, files, errors)')
     a = ap.parse_args()
+    if a.search_runs: print(format_runs(search_runs(a.search_runs, n=10), a.search_runs)); sys.exit(0)
     if a.save_run: sys.exit(save_run(a.save_run))
     if a.draft_macro: sys.exit(draft_macro(a.draft_macro, a.ollama, a.model))
     if a.unattended or os.environ.get('FK_SCHEDULED') == '1': a.unattended = True

@@ -498,5 +498,77 @@ for _ in range(4): d.note_progress('click', SAME)
 d.front_url = 'https://www.amtrak.com/tickets/departure.html'        # it finally navigated somewhere new
 check('navigating after stalls clears the stall (loading, not stuck)', d.note_progress('click', SAME) is False)
 
+print('== tokens a second (shown with each step)')
+check('tokens/s from Ollama counters', m.tok_rate({'eval_count': 100, 'eval_duration': 2_000_000_000}) == 50.0)
+check('no counters: no figure', m.tok_rate({}) is None and m.tok_rate({'eval_count': 5, 'eval_duration': 0}) is None)
+
+print('== long output is kept whole in a file')
+big = '\n'.join(f'line {i} ' + 'x' * 60 for i in range(400))
+keep = os.path.join(tmp, 'work', 'output07.txt')
+c = m.clip(big, keep=keep)
+check('cut output names the file it is saved in', keep in c and 'not shown' in c, c[2400:2700])
+check('the file holds every line', os.path.exists(keep) and open(keep, encoding='utf-8').read().count('\n') == 400)
+short_keep = os.path.join(tmp, 'work', 'output08.txt')
+check('short output is not saved', m.clip('hello', keep=short_keep) == 'hello' and not os.path.exists(short_keep))
+check('no keep: the old advice', 'Get-Content <file>' in m.clip(big))
+
+print('== checkpoint: steps past the last 14 are kept in short, and the person\'s words in full')
+def long_run(n=20):
+    a = object.__new__(m.Agent)
+    a.a = types.SimpleNamespace(task='Clean up the Downloads folder'); a.before = a.learned = a.macro = None
+    a.similar, a.look_n, a.logins = [], 0, []
+    a.qa = [{'q': '(correction)', 'a': 'leave the PDFs alone'}]
+    a.steps = [{'action': 'write_file', 'path': 'C:\\work\\plan.txt'}]
+    a.log = [{'n': 1, 'do': 'run: Get-ChildItem Downloads', 'result': 'exit 0\n120 files'},
+             {'n': 2, 'do': 'THE PERSON SAYS', 'result': 'leave the PDFs alone'}] + \
+            [{'n': i, 'do': f'run: step {i}', 'result': 'FAILED: access denied' if i == 5 else f'exit 0\nok {i}'} for i in range(3, n + 1)]
+    return a
+pr = long_run().prompt()
+check('a correction from step 2 is still in the prompt at step 20', 'leave the PDFs alone' in pr)
+check('older steps get one line each', '1. run: Get-ChildItem Downloads -> exit 0: 120 files' in pr and '5. run: step 5 -> FAILED: access denied' in pr, pr[:900])
+check('files the run wrote are listed', 'C:\\work\\plan.txt' in pr)
+check('the last 14 steps stay in full', 'WHAT YOU HAVE DONE LATELY' in pr and 'ok 20' in pr)
+check('a short run has no checkpoint', 'WHERE THINGS STAND' not in long_run(10).prompt())
+ck = long_run(80).checkpoint(long_run(80).log[:-14], keep=30)
+check('a very long run keeps the last 30 older steps', 'steps before these' in ck and ck.count('\n    ') <= 32, ck[:300])
+
+print('== files it changed are checked before done (once)')
+def wrote(path):
+    a = object.__new__(m.Agent); a.unchecked, a.check_asked = {path.lower(): path}, False
+    return a
+rep = os.path.join(tmp, 'Report.txt'); open(rep, 'w').write('x')
+a = wrote(rep)
+check('a file nobody looked at since is caught', a.unchecked_files() == [rep])
+a.note_checks('look', 'Report.txt'); check('a look does not count as checking a file', bool(a.unchecked_files()))
+a.note_checks('shell', f'Get-Content "{rep}"'); check('reading it back counts', a.unchecked_files() == [])
+a = wrote(rep); a.note_checks('python', 'print(open("report.txt").read())'); check('a script that names it counts', a.unchecked_files() == [])
+a = wrote(rep); a.check_asked = True; check('asked once, never twice', a.unchecked_files() == [])
+a = wrote(os.path.join(tmp, 'gone.txt')); check('a file that is gone is not asked about', a.unchecked_files() == [])
+check('an agent built without the tracker asks nothing', object.__new__(m.Agent).unchecked_files() == [])
+
+print('== past_runs: find earlier runs on this PC')
+logs = os.path.join(tmp, 'runs')
+def mkrun(name, state, events):
+    d = os.path.join(logs, name); os.makedirs(d)
+    if state: json.dump(state, open(os.path.join(d, 'state.json'), 'w'))
+    with open(os.path.join(d, 'events.jsonl'), 'w') as f:
+        for e in events: f.write(json.dumps(e) + '\n')
+    return d
+r1 = mkrun('20261210-091500-a', {'task': 'Fix the printer spooler', 'outcome': 'done', 'answer': 'Restarted the Spooler service; test page printed.', 'steps': []},
+           [{'kind': 'act', 'text': 'run: Restart-Service Spooler', 'detail': 'Restart-Service Spooler'}])
+r2 = mkrun('20261212-140000-b', {'task': 'Update the Wi-Fi driver', 'outcome': 'gave_up', 'answer': 'The installer needs admin.', 'steps': []},
+           [{'kind': 'error', 'text': 'pnputil failed: access denied'}])
+r3 = mkrun('20261216-080000-c', None, [{'kind': 'start', 'text': 'Check printer toner levels'}])
+f = m.search_runs('printer spooler', logs=logs)
+check('the best match comes first', f and f[0]['dir'] == r1 and f[0]['when'] == '2026-12-10 09:15', str(f[:1]))
+check('a run with no state.json is still found', any(x['dir'] == r3 and x['outcome'] == 'unfinished' for x in m.search_runs('printer', logs=logs)))
+check('"failed" finds runs that did not finish', [x['dir'] for x in m.search_runs('failed driver', logs=logs)] == [r2])
+check('matching lines are given back', any('Restart-Service' in l for l in f[0]['match']))
+check('the run that is asking is skipped', all(x['dir'] != r1 for x in m.search_runs('spooler', logs=logs, skip=r1)))
+check('no match says so', m.format_runs([], 'tax forms') == 'No earlier run on this PC matches "tax forms".')
+check('only stop words: nothing', m.search_runs('what did you do last time', logs=logs) == [])
+check('past_runs is an action the model can choose', 'past_runs' in m.ACTION_NAMES and 'past_runs' in m.DECIDE['properties']['action']['enum'])
+check('past_runs is described to the model', 'past_runs    text =' in m.ACTIONS)
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

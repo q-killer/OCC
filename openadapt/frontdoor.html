@@ -440,7 +440,7 @@ function addEvent(e) {
   if (e.kind === 'error' && e.trace) body += `<details><summary>technical details</summary><pre>${esc(e.trace)}</pre></details>`;
   if (e.kind === 'look' && e.image) body += ` <button class="small quiet" data-img="${esc(e.image)}">show the picture</button>`;
   if (e.kind === 'approve' && e.why) body += `<br><span class="hint">${esc(e.why)}</span>`;
-  if (e.kind === 'think' && e.secs != null) body += ` <span class="hint" title="${esc(e.model || '')}: ${esc(e.prompt_tokens ?? '?')} tokens read, ${esc(e.tokens ?? '?')} written">· ${Math.round(e.secs)} s</span>`;
+  if (e.kind === 'think' && e.secs != null) body += ` <span class="hint" title="${esc(e.model || '')}: ${esc(e.prompt_tokens ?? '?')} tokens read, ${esc(e.tokens ?? '?')} written">· ${Math.round(e.secs)} s${e.tok_s ? ` · ${Math.round(e.tok_s)} tokens/s` : ''}</span>`;
   if (e.kind === 'start') body = `Started with ${esc(e.model)}${e.vision ? ' (can see the screen)' : ''} · ${esc({ cant_undo: 'asks before can\'t-undo steps', changes: 'asks before any change', never: 'never asks' }[e.approve] || '')}${e.learned ? ' · following a saved task' : ''} · ${esc(e.tasks)} ready-made tasks · Stop, Esc or the mouse in the top-left corner stops it`;
   row.innerHTML = `<span class="t">${esc((e.t || '').slice(11, 19))}</span><span class="k">${esc(KIND[e.kind] || e.kind)}</span><span class="x">${body}</span>`;
   $('log').appendChild(row);

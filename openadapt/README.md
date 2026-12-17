@@ -59,6 +59,36 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.21: what the claw family shipped lately, the parts that fit OCC
+
+Asked 2026-12-17: bring in the latest features of OpenClaw and its offshoots. Compared their releases from the last
+few months (OpenClaw 2026.12.x, NanoClaw v2026.11.0, ZeroClaw v0.8.5, PicoClaw) with OCC and took the ones that fit a
+portable kit with a local model and no servers. Everything below is standard-library Python in occ_agent.py.
+- Earlier steps are kept, in short (OpenClaw's task-state checkpoint for long chats). The prompt shows the last 14
+  steps; the ones before used to be dropped as "(earlier steps omitted)", and a correction typed at step 3 was gone by
+  step 18. Now a WHERE THINGS STAND block keeps everything the person said, word for word, the files the run wrote,
+  and one line per earlier step (the last 30). Built from the log, with no model call, so it can't invent anything.
+- Files it changed are checked before done (OpenClaw 2026.12.15: "test changed files before finishing"). A file
+  written with write_file or append_file that no later step opened, ran or named turns done back once: open it
+  again, run it if it is a script, then finish. Once per run, never twice.
+- Long output is saved whole (PicoClaw: oversized tool results kept as files). When a command's or task's output is
+  cut, all of it goes to work\outputNN.txt and the agent is told where, so it reads the part it needs with
+  Select-String instead of running the command again. The path stays in the prompt after the step scrolls back.
+- Earlier runs can be searched (OpenClaw 2026.12.9: search past sessions for commands, failures and files). The new
+  past_runs action, and `occ_agent.py --search-runs "words"` for people, look through logs\agent\*: the request, the
+  answer, commands, files and errors, and say when each run was, how it ended and where its log is. "failed" finds
+  runs that didn't finish. Read-only.
+- Tokens a second (OpenClaw 2026.12.6: local Ollama replies show tokens per second). Worked out from Ollama's own
+  eval_count and eval_duration and shown with each step on the page and in the terminal, so a slow model or a busy
+  PC is easy to spot.
+- Answers in the language of the request (NanoClaw v2026.11.0). One line in soul.md.
+- Already in OCC, so not added: telling it something while it works (OpenClaw's "steer a running conversation":
+  OCC's "tell it something" box), missed scheduled runs starting when the PC is back (StartWhenAvailable), sign-ins
+  scoped to their own site (NanoClaw's per-agent keys).
+- Left out, as they need servers, cloud accounts or a different design: shared sessions, the iPhone app, ClawHub
+  agent packages, Notion knowledge, group chats, cloud models, containers per agent, ZeroClaw's relay and router.
+- guards_test.py covers each of these; an end-to-end run against a scripted model checked them together.
+
 ## v7.10.19: our own guards for the known small-model-on-Windows failures
 
 Asked 2026-12-17, after cataloguing what trips small models on Windows (shell confusion, path quoting, retry loops).

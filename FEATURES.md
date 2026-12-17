@@ -8,12 +8,15 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 ## A. The assistant itself
 
 1. **Do what you ask, on this PC** (the agent). Sees the screen, uses mouse, keyboard, browser and files, one checked
-   step at a time; risky steps (send, delete, buy, install) wait for your OK.
-   `openadapt/agent/occ_agent.py` (2264), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (62),
+   step at a time; risky steps (send, delete, buy, install) wait for your OK. Long runs keep a short record of the
+   earlier steps and everything you told it; it checks the files it changed before it says done; it can look up what
+   earlier runs did (past_runs, or `occ_agent.py --search-runs`); long output is saved whole; each step shows the
+   model's speed in tokens a second; it answers in the language you wrote in.
+   `openadapt/agent/occ_agent.py` (2634), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (62),
    `skills/figure-it-out.ps1` (52)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step.
-   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (396)
+   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (574)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
    (no skill per site).
