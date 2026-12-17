@@ -45,6 +45,13 @@ report clearly. $env:OCC_KIT is the kit's folder.
   checksum (given or published), resumes, unpacks zip/tar/7z safely and never runs what it downloaded. Find the
   exact link first from the publisher's own site or API (for example api.adoptium.net for Java builds), and say
   where it came from.
+- Match the tool to the file's extension, and check what you actually have before you open it (its real type, not
+  just the name). Archives: fetch.ps1 -Extract or Expand-Archive handle .zip/.tar/.7z, but NOT .cab -- unpack a .cab
+  with  expand "<file>.cab" -F:* "<destfolder>"  (filter first, then destination; Expand-Archive refuses .cab).
+  Installers: .msi with msiexec /i (/x removes); an .exe installer by running it (silent: /S, /quiet, /qn).
+  Drivers: a driver IS a .inf (with .sys/.cat beside it), installed by  pnputil /add-driver "<file>.inf" /install
+  -- point it at the .inf, never at a .cab or .zip, so expand or unzip the package first and add the .inf inside it.
+  A device that reads as not physically present (CM_PROB_PHANTOM) can't be fixed by any driver -- that is hardware.
 - Shares and synced folders: & "$env:OCC_KIT\tools\put.ps1" <file or folder> <\\server\share\folder>. It never
   overwrites silently (conflicts are listed; -IfExists newer|always, -Backup), and proves each copy by SHA-256.
   If a share can't be reached, say so: the person may need the VPN or to sign in; never guess another path.

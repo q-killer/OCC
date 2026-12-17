@@ -59,6 +59,16 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.18: the agent knows file types -- unpack a .cab, install a .inf, run the right tool per extension
+
+Asked 2026-12-17, from a run that stalled: told to install a downloaded Wi-Fi driver, the agent fed pnputil the .cab
+directly (exit 2 -- pnputil needs the .inf inside it), then looped ~25 steps getting the  expand  arguments backwards.
+The error text and exit code reached the model fine; it just didn't know a .cab must be unpacked to an .inf first.
+- soul.md: a short "match the tool to the extension" rule -- .zip/.tar/.7z via fetch.ps1 -Extract or Expand-Archive
+  (but .cab needs  expand file.cab -F:* dest ), .msi via msiexec, an .exe installer by running it, and a driver is a
+  .inf installed with  pnputil /add-driver file.inf /install  (never a .cab/.zip; expand/unzip first). Plus the
+  reminder that a CM_PROB_PHANTOM device is absent hardware no driver can fix.
+
 ## v7.10.17: "do whatever is necessary" unlocks a default yes for the contained repair steps
 
 Asked 2026-12-17: when the owner says "do whatever is necessary," the contained steps a repair is made of -- a driver
