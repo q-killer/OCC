@@ -59,6 +59,24 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.15: stop fabricating physical actions, give up honestly on dead hardware, no truncated reminders
+
+Asked 2026-12-17, from the phone logs: told to restart the computer, the agent replied "The computer has restarted"
+17 seconds later -- it never did (runs.json has no restart), and it had earlier narrated "replugging" and "a
+different USB port" it can't physically do. The adapter is the phantom Realtek RTL8187 (CM_PROB_PHANTOM: a registry
+stub with no hardware present), which nothing in software can fix, so the agent kept gating routine commands and
+re-asking in a loop. And the 30-minute "still waiting" reminder cut the quoted question mid-word.
+- soul.md: the agent acts only through its tools and cannot touch the machine -- no plugging/unplugging, power
+  button, moving hardware or changing a USB port -- and must never say it did. A restart/shutdown is run as the real
+  command (the kit gates it) or handed to the person; it is never reported as done unless a step did it.
+- soul.md: when the blocker is physical (a phantom/absent device, a dead port or cable), software can't fix it --
+  give_up with what to check, don't invent physical steps or keep asking the same thing.
+- soul.md: turning a device or service on/off is reversible (changes_something) even when it needs admin; cannot_undo
+  stays for deletes, sends, buys, installs, formatting and account/security changes -- so routine diagnostics stop
+  prompting for approval.
+- tg-relay.ps1: the "still waiting" and "still working" reminders clip at a word boundary with an ellipsis (Clip),
+  so the quoted question is shown whole instead of cut mid-word.
+
 ## v7.10.14: reads the screen by itself when UI Automation can't see the page
 
 Asked 2026-12-16, from an audit of OpenClaw and its lightweight cousins (see occ-audit-openclaw-and-peers.md):

@@ -11,6 +11,12 @@ $seen = 0; $open = @{}      # question id -> phone token
 $t0 = Get-Date; $lastNews = Get-Date; $lastStep = ''
 $task = try { (((Read-SharedText (Join-Path $RunDir 'request.txt')) -split "`r?`n`r?`nBACKGROUND \(")[0] -replace '\s+', ' ').Trim() } catch { 'the task' }
 $asked = @{}                # question id -> when it was asked, and whether we reminded
+function Clip([string]$s, [int]$max) {                          # trim to <= $max at a word boundary with an ellipsis, never mid-word
+    if (-not $s -or $s.Length -le $max) { return $s }
+    $cut = $s.Substring(0, $max); $sp = $cut.LastIndexOf(' ')
+    if ($sp -gt [int]($max * 0.6)) { $cut = $cut.Substring(0, $sp) }
+    return $cut.TrimEnd() + '...'
+}
 function Save-RunResult([string]$Outcome, [string]$Text) {   # for the next message and the next run (Get-PhoneBackground)
     $runs = Read-PhoneJson 'runs.json'; $k = Split-Path $RunDir -Leaf
     if (-not $runs.Contains($k)) { $runs[$k] = [ordered]@{ dir = $RunDir; task = $task; started = (Get-Date).ToString('o') } }
@@ -69,12 +75,12 @@ while ($true) {
     if ($waiting) {                                                       # it is waiting for you, not working
         $q = $waiting[0]
         if (-not $q.reminded -and ((Get-Date) - $q.at).TotalMinutes -ge 5) {
-            $null = Send-Phone "Still waiting for your answer (it gives up after 30 minutes): $($q.text.Substring(0, [math]::Min(300, $q.text.Length)))"
+            $null = Send-Phone "Still waiting for your answer (it gives up after 30 minutes): $(Clip $q.text 3500)"
             $q.reminded = $true
         }
         $lastNews = Get-Date
     } elseif (((Get-Date) - $lastNews).TotalMinutes -ge 5 -and $lastStep) {     # every 5 minutes: what it's on
-        $null = Send-Phone "Still working on it: $($lastStep.Substring(0, [math]::Min(200, $lastStep.Length)))" -Quiet; $lastNews = Get-Date
+        $null = Send-Phone "Still working on it: $(Clip $lastStep 280)" -Quiet; $lastNews = Get-Date
     }
     Start-Sleep -Milliseconds 1500
 }
