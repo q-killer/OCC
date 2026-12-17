@@ -403,6 +403,28 @@ check('an admin window is left alone (clicks are blocked there anyway)', nv(Fals
 check('a thin remote/virtual desktop falls back to OCR', nv(False, 2, {'process': 'mstsc', 'title': 'server - Remote Desktop'}) is True)
 check('the floor is the same thinness the stuck detector uses (8)', m.Agent.VISION_FLOOR == 8)
 
+print('== restart/shutdown/sign-out always waits for a yes (even auto mode, never blanket-approved)')
+ag = object.__new__(m.Agent)
+check('a restart command is flagged', bool(ag.always_ask('shell', 'Restart-Computer -Force')))
+check('shutdown is flagged', bool(ag.always_ask('shell', 'shutdown /r /t 0')))
+check('sign-out is flagged', bool(ag.always_ask('shell', 'logoff')))
+check('a service restart is not (contained, not everyone)', not ag.always_ask('shell', 'Restart-Service Audiosrv'))
+check('a network-adapter restart is not', not ag.always_ask('shell', 'Restart-NetAdapter -Name Wi-Fi'))
+check('a plain click is not', not ag.always_ask('click', ''))
+class _IO:
+    def __init__(self, ans): self.ans, self.asked, self.last = ans, 0, []
+    def ask(self, kind, what, choices, **kw): self.asked += 1; self.last = choices; return self.ans
+def _ag(approve, ans, allowed=()):
+    a = object.__new__(m.Agent); a.io = _IO(ans); a.allowed = set(allowed); a.a = type('A', (), {'approve': approve})(); return a
+a = _ag('never', 'No'); v, _ = a.approve('restart now', 'kicks everyone off', 'kick|rc', hard=True)
+check('a hard gate asks even in auto mode (no silent yes)', a.io.asked == 1 and v == 'no')
+a = _ag('cant_undo', 'No', allowed=['kick|rc']); v, _ = a.approve('restart now', 'kicks everyone off', 'kick|rc', hard=True)
+check('a hard gate is not skipped by an earlier blanket Always', a.io.asked == 1 and v == 'no')
+a = _ag('cant_undo', 'Yes, do it'); v, _ = a.approve('restart now', 'kicks everyone off', 'kick|rc', hard=True)
+check('a hard gate never offers or persists Always', 'Always, in this run' not in a.io.last and len(a.allowed) == 0)
+a = _ag('never', 'No'); v, _ = a.approve('enable a device', 'reversible', 'shell|x', hard=False)
+check('an ordinary step is still auto-approved in auto mode', a.io.asked == 0 and v == 'yes')
+
 print('== stuck detector: notice fast and ask, instead of thrashing to the step budget')
 SAME = 'SCREEN NOW\n[1] Hyperlink "Train Tickets, Schedules & Routes | Amtrak"'
 def det(front_app='chrome', url='https://www.amtrak.com', els=3):

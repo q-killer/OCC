@@ -602,6 +602,11 @@ CANT_UNDO_PY = [
 ]
 
 
+# Steps that affect everyone on the computer, not just the task. A restart, shutdown or sign-out closes everyone's
+# open work, so these always wait for a yes -- even in auto mode, and even when the run already has blanket approval.
+KICKS_EVERYONE = re.compile(r'stop-computer|restart-computer|\bshutdown\b|\blogoff\b', re.I)
+
+
 WIN_PATH = re.compile(r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n\'`;,()]+\\)*[^\\/:*?"<>|\r\n\'`;,()\s]+\.\w{1,5}')
 
 
@@ -1008,13 +1013,24 @@ class Agent:
         return code, failed, err
 
     # -- asking
-    def approve(self, what, why, key):
-        if key in self.allowed or self.a.approve == 'never': return 'yes', ''
-        ans = self.io.ask('approve', what, ['Yes, do it', 'No', 'Always, in this run'], why=why)
+    def always_ask(self, act, text):
+        """A reason this step must wait for a yes no matter the mode or any blanket approval ('' = it needn't). A
+        restart, shutdown or sign-out closes everyone's open work on the computer, so it is never auto-approved: the
+        person has to say yes each time (or do it themselves). This is also why the agent can't quietly 'restart' and
+        then claim it did -- the real command stops here for a yes."""
+        if act in ('shell', 'python') and KICKS_EVERYONE.search(text):
+            return "it restarts, shuts down or signs out the computer, which closes everyone else's open work too"
+        return ''
+
+    def approve(self, what, why, key, hard=False):
+        # hard = never auto-approved: a blanket "Always" or auto mode does not skip it, and it is not offered "Always".
+        if not hard and (key in self.allowed or self.a.approve == 'never'): return 'yes', ''
+        choices = ['Yes, do it', 'No'] if hard else ['Yes, do it', 'No', 'Always, in this run']
+        ans = self.io.ask('approve', what, choices, why=why)
         if ans is None: return 'no', 'nobody answered'
         low = ans.lower()
         if low in ('', 'y', 'yes', 'yes, do it'): return 'yes', ''
-        if low in ('a', 'always', 'always, in this run'): self.allowed.add(key); return 'yes', ''
+        if not hard and low in ('a', 'always', 'always, in this run'): self.allowed.add(key); return 'yes', ''
         if low in ('n', 'no'): return 'no', 'the person said no'
         return 'instead', ans
 
@@ -1366,11 +1382,12 @@ class Agent:
             return ('NOT run: -Wait would hold this step until that program closes, and it waits for clicks you can only make '
                     'after this step ends. Start it without -Wait, then look and click through its window. (-Wait is fine for '
                     'a silent install: /S, /quiet, /silent, /qn.)')
-        why = self.needs_ok(act, text, risk, el, task, dec.get('path') or '')
+        hard = self.always_ask(act, text)                 # restart/shutdown/sign-out: ask in every mode, never blanket-approved
+        why = hard or self.needs_ok(act, text, risk, el, task, dec.get('path') or '')
         if risk in ('changes_something', 'cannot_undo') and self.max_risk != 'cannot_undo': self.max_risk = risk
         if why:
             self.max_risk = 'cannot_undo'
-            verdict, extra = self.approve(describe(dec, el, task), why, f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}')
+            verdict, extra = self.approve(describe(dec, el, task), why, f'{act}|{tgt and el and el["name"]}|{text}|{dec.get("task")}', hard=bool(hard))
             if verdict == 'no':
                 io.emit('fail', f'Not done: {extra}')
                 self.held |= held_paths(act, text, self.path(dec['path']) if act in ('write_file', 'append_file') and dec.get('path') else '')

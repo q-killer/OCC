@@ -1,4 +1,4 @@
-OPEN CRUISE CONTROL v7.10.15 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.16 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
 Files: 238. Generated 2026-12-17.
@@ -32,7 +32,7 @@ a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
 d2a6e1da90eeb2e88da4099377f5828b14de2d0c93a93df2068fec7e959d3781	6383	openadapt/admin-task.ps1	admin mode: run ONE agent task as administrator, after Windows' own admin prompt.
 da09b63693debaec24908ce3977b07108a654c719b7ffc55e91b86222d446fd2	4487	openadapt/agent-run.ps1	start one agent run in this console: shared by console.ps1 (OCC in a terminal) and admin-task.ps1.
-df316456b643bbfdd87a4b6e39bff38c11ff88bf1dd9df3886d44cae735d5c4a	168689	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+4d6ca1ab23a5e6bc89a82e5e95a3c8e118db75e09f5bcbe76f953943581f972b	170053	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 8d62a749262931ee79136841d0de448c773e653f1fbacb1e586c6276e27b8ed8	12021	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -93,7 +93,7 @@ a21685188c9832f3acbbe2bb80e1e22c6c43887c4868792825c210e542891459	606	openadapt/n
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-a61a7005236a511645e204c0786d33f1ab9e462212a0d6991b1c711483a7221a	109329	openadapt/README.md	Open Cruise Control: the engine room
+c8c230304c11507d6581b63e9a1edb4af141d1ecb29261a7b4c03886b07cfe05	110761	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -197,7 +197,7 @@ d7922a9f6bb950869a818d2221bea4e12c728add1ce2aac8139381c4fb87e89a	10635	tools/net
 eded1549c2de87c4a3a591e471197848df77ed2bf01964565a66cc1c6d14f12c	205	tools/occ-terminal.bat	Open Cruise Control in a terminal, no browser needed (openadapt\console.ps1)
 20e8a2641ebec3e1121d79d2e8aa490fc865011321c2a0a7389b92b0d6be8922	348	tools/occ-test.bat	run everyday test requests through OCC's agent and record the results (tools\occ-test\results).
 c83895791cb9ff85eedee38d15cdbca38906eacd469b1a8b3aef09f74a67c46c	6501	tools/occ-test/fresh-install-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>] (results in Documents\occ-tests)
-780c9d929ba22bdbb3e413ba35c9728e162db7614cd7febce3e17cc72c671577	32319	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
+afaeda09d783e3d06317b792bacaa01c25bf526fba3f5b2472f83be8088103f7	34158	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
 c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-test/install-race-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\install-race-test.ps1 -From <kit zip> (results in Documents\occ-tests)
 32a7b3484fc0b3963b1a7a053bb574be85a8fa2bbb7420c544486df5e56867f6	6863	tools/occ-test/mock_telegram.py	a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect.
 0f9bdd0529969155a9a25c103c5b46d269f554972e432a910f3c44ef9c2646c3	6784	tools/occ-test/occ_test.py	runs a set of everyday requests through OCC's agent, one after another, and records what happened.
@@ -240,4 +240,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 a7d2305ab8bca9da805a96fb167aeba3d7ee429f79d2801dcbb9664e94923972	5248	tools/voice/setup-whisper.ps1	better listening for OCC: whisper.cpp (speech to text, offline, on this PC) and one English model.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-327b4f0fcc8dcabcd94c5c06b967c781ae18faa4e3bf1b2d6ece9d0862ea6d2e	7	VERSION	the version of this release (what the updater compares)
+288ae6074a1fefe18389f2331d4b2aab1b7e65187f0d043315e7fa8db8630097	7	VERSION	the version of this release (what the updater compares)

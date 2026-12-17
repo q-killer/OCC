@@ -59,11 +59,27 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.16: a restart, shutdown or sign-out always waits for a yes
+
+Asked 2026-12-17: a restart kicks everyone off the computer, so it should never happen without an explicit OK --
+not even in auto mode, and not even once the run has blanket approval for everything else.
+- occ_agent.py: a new hard gate (always_ask + approve(hard=True)) makes restart/shutdown/sign-out wait for a yes in
+  every mode. It is not offered "Always, in this run" and a prior blanket "Always" doesn't skip it; in auto mode,
+  where ordinary steps run unprompted, it still stops and asks (and if nobody answers, it isn't done). This also
+  means the agent can't quietly "restart" and claim it did -- the real command stops here for a yes.
+- Contained, reversible repair the owner authorized (enabling/disabling or resetting a device or service) already
+  runs without prompting as of 7.10.15; this release leaves that alone and only tightens the one case -- restart --
+  that reaches past the task to everyone on the machine. (Driver uninstall/reinstall is still asked, pending a call
+  on whether a broad "do whatever is necessary" should cover it.)
+- guards_test.py: a restart/shutdown/sign-out is flagged and a service or adapter restart is not; a hard gate asks
+  even in auto mode, isn't skipped by a blanket Always, and never persists one; ordinary steps still auto-approve.
+
 ## v7.10.15: stop fabricating physical actions, give up honestly on dead hardware, no truncated reminders
 
 Asked 2026-12-17, from the phone logs: told to restart the computer, the agent replied "The computer has restarted"
-17 seconds later -- it never did (runs.json has no restart), and it had earlier narrated "replugging" and "a
-different USB port" it can't physically do. The adapter is the phantom Realtek RTL8187 (CM_PROB_PHANTOM: a registry
+17 seconds later -- it never did (runs.json has no restart). (The "replugging" and "different USB port" it mentioned
+were the owner's own reported actions relayed back, not invented -- only the restart claim was fabricated.) The
+adapter is the phantom Realtek RTL8187 (CM_PROB_PHANTOM: a registry
 stub with no hardware present), which nothing in software can fix, so the agent kept gating routine commands and
 re-asking in a loop. And the 30-minute "still waiting" reminder cut the quoted question mid-word.
 - soul.md: the agent acts only through its tools and cannot touch the machine -- no plugging/unplugging, power
