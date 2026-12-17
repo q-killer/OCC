@@ -143,7 +143,10 @@ $background
         return
     }
     try {
-        $null = Start-PhoneRun $task $j $vals $background
+        # "Do whatever is necessary" from the owner unlocks a default yes for the contained repair steps (driver
+        # uninstall/reinstall, device/service reset); restart and the dangerous set still ask (enforced in the agent).
+        $repairOk = [bool](@($newOwner) -match '\bdo whatever(?:''s| is| it)?\s+(?:necessary|needed|takes|required)\b|\bwhatever(?:''s| is)?\s+necessary\b')
+        $null = Start-PhoneRun $task $j $vals $background -RepairOk:$repairOk
         $lead = if ($j -and $trust.Level -eq 'auto') { "Running your taught task '$($j.title)' (trusted to run on its own)." } elseif ($reply) { $reply } else { 'On it.' }
         $also = if ($live) { "`n(Also still running: $(((([string]$live[0].task) -split "`r?`n")[0])). /stop stops both.)" } else { '' }
         $null = Send-Phone "$lead`nTask: $task`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it.$also"

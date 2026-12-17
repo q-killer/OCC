@@ -425,6 +425,20 @@ check('a hard gate never offers or persists Always', 'Always, in this run' not i
 a = _ag('never', 'No'); v, _ = a.approve('enable a device', 'reversible', 'shell|x', hard=False)
 check('an ordinary step is still auto-approved in auto mode', a.io.asked == 0 and v == 'yes')
 
+print('== "do whatever is necessary" runs contained repair, keeps the dangerous set asking')
+def ra(repair, approve='cant_undo'):
+    a = object.__new__(m.Agent); a.a = type('A', (), {'approve': approve, 'repair_ok': repair})(); return a
+nk = lambda ag, text: ag.needs_ok('shell', text, 'cannot_undo', None, None)
+check('with repair-ok, resetting a device just runs', nk(ra(True), 'Disable-PnpDevice -InstanceId "USB\\X"; Enable-PnpDevice -InstanceId "USB\\X"') == '')
+check('with repair-ok, uninstalling a device just runs', nk(ra(True), 'Remove-PnpDevice -InstanceId "USB\\X" -Confirm:$false') == '')
+check('with repair-ok, reinstalling a driver just runs', nk(ra(True), 'pnputil /add-driver net.inf /install') == '')
+check('with repair-ok, restarting a service just runs', nk(ra(True), 'Restart-Service WlanSvc') == '')
+check('a restart still asks even with repair-ok', nk(ra(True), 'Restart-Computer -Force') != '')
+check('deleting data still asks even with repair-ok', nk(ra(True), 'Remove-Item C:\\Users\\me\\report.docx') != '')
+check('a security change still asks even with repair-ok', nk(ra(True), 'Disable-NetFirewallRule -All') != '')
+check('a repair that also deletes data still asks', nk(ra(True), 'Remove-PnpDevice -InstanceId X; Remove-Item C:\\important.txt') != '')
+check('without repair-ok, resetting a device still asks', nk(ra(False), 'Disable-PnpDevice -InstanceId "USB\\X"') != '')
+
 print('== stuck detector: notice fast and ask, instead of thrashing to the step budget')
 SAME = 'SCREEN NOW\n[1] Hyperlink "Train Tickets, Schedules & Routes | Amtrak"'
 def det(front_app='chrome', url='https://www.amtrak.com', els=3):

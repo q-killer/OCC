@@ -606,6 +606,25 @@ CANT_UNDO_PY = [
 # open work, so these always wait for a yes -- even in auto mode, and even when the run already has blanket approval.
 KICKS_EVERYONE = re.compile(r'stop-computer|restart-computer|\bshutdown\b|\blogoff\b', re.I)
 
+# Contained, reversible repair of a device, driver, service or network adapter. When the owner has said "do whatever
+# is necessary" (--repair-ok), these run without a prompt: uninstalling/reinstalling a driver, resetting a device,
+# restarting a service or adapter -- the steps a repair is made of, all put-back-able and scoped to the one device.
+CONTAINED_REPAIR = re.compile(r'\bpnputil\b|(enable|disable|get|restart|remove)-pnpdevice|\bdevcon\b|update-?driver|'
+                              r'(restart|start)-service|set-service\b[^|;]*-startuptype\s+(automatic|manual)|'
+                              r'(enable|disable|restart|get)-netadapter', re.I)
+# ...but even under "do whatever is necessary" these still wait for a yes: deleting data (not a device), formatting a
+# disk, sending, paying, security settings, accounts, and installing/removing apps. (Device removal above is allowed;
+# this matches remove-item / remove-appxpackage, not remove-pnpdevice.)
+STILL_ASK_IN_REPAIR = re.compile(
+    r'\b(rm|del|erase|rd|rmdir|ri)\b(?!-)|remove-item|clear-recyclebin|clear-content|clear-disk|'
+    r'format-volume|\bformat\s+[a-z]:|diskpart|initialize-disk|new-partition|set-disk|resize-partition|vssadmin|wbadmin|'
+    r'send-mailmessage|invoke-(webrequest|restmethod)[^|;]*-method\s+(post|put|delete|patch)|'
+    r'set-executionpolicy|set-mppreference|add-mppreference|advfirewall|set-netfirewall|disable-netfirewall|new-netfirewallrule|'
+    r'bcdedit|manage-bde|disable-bitlocker|takeown|icacls[^|;]*/(grant|deny|remove|reset|setowner)|set-acl|enablelua|'
+    r'\bnet\s+(user|localgroup|accounts)\b|new-localuser|set-localuser|add-localgroupmember|disable-localuser|'
+    r'remove-appxpackage|\bwinget\s+(install|uninstall|upgrade)|\bchoco\s+(install|uninstall)|msiexec|\.msi\b|\bscoop\s+(install|uninstall)',
+    re.I)
+
 
 WIN_PATH = re.compile(r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n\'`;,()]+\\)*[^\\/:*?"<>|\r\n\'`;,()\s]+\.\w{1,5}')
 
@@ -1037,6 +1056,12 @@ class Agent:
     def needs_ok(self, act, text, risk, el, task, path=''):
         """Why this step must wait for a yes ('' = it can just run). Decided here, not by the model."""
         if self.a.approve == 'never': return ''
+        # "Do whatever is necessary" (--repair-ok): contained, reversible device/driver/service/adapter repair runs
+        # without a prompt. Restart (always_ask, handled before this) and the dangerous set (delete data, format,
+        # send, pay, security, accounts, install/remove apps) still wait for a yes.
+        if getattr(self.a, 'repair_ok', False) and act in ('shell', 'python') and CONTAINED_REPAIR.search(text) \
+                and not KICKS_EVERYONE.search(text) and not STILL_ASK_IN_REPAIR.search(text):
+            return ''
         changes = self.a.approve == 'changes'
         win = str((el or {}).get('window', '') or getattr(self, 'front_title', ''))
         if act in ('click', 'double_click', 'key', 'type') and re.search(r'confirm save|replace|overwrite', win, re.I):
@@ -2331,6 +2356,8 @@ def main():
     ap.add_argument('--params', default='', help='its values as JSON: {"name": "value"}, or @file.json')
     ap.add_argument('--unattended', action='store_true', help='nobody is watching: if a step fails, stop and report')
     ap.add_argument('--approved', action='store_true', help='the person already said yes to running it (ask.ps1 asked)')
+    ap.add_argument('--repair-ok', action='store_true', help='the person said "do whatever is necessary": contained, '
+                    'reversible device/driver/service repair runs without a prompt (restart and the dangerous set still ask)')
     ap.add_argument('--log-journey', action='store_true', help='write the run to logs/journeys.jsonl (the page; ask.ps1 logs its own)')
     ap.add_argument('--draft-macro', default='', help='describe a fresh recording: DIR/macro.json -> DIR/draft.json')
     a = ap.parse_args()

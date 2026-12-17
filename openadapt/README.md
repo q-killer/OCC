@@ -59,6 +59,20 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.17: "do whatever is necessary" unlocks a default yes for the contained repair steps
+
+Asked 2026-12-17: when the owner says "do whatever is necessary," the contained steps a repair is made of -- a driver
+uninstalled and reinstalled, a device or service reset -- shouldn't each stop for approval; only the things that reach
+past the task to everyone or can't be put back should.
+- tg-chat.ps1 detects the phrase in the owner's own message and passes -RepairOk to the run; tg-phone.ps1 forwards it
+  as --repair-ok. So the unlock comes from the owner saying it, not from the agent deciding on its own.
+- occ_agent.py: with --repair-ok, contained reversible repair (CONTAINED_REPAIR: device/driver/service/adapter
+  enable/disable/reset/restart, driver uninstall/reinstall) runs without a prompt. The dangerous set still asks even
+  then (STILL_ASK_IN_REPAIR: deleting data, formatting a disk, sending, paying, security, accounts, installing/removing
+  apps), and restart/shutdown/sign-out keeps its hard gate from 7.10.16.
+- guards_test.py: with repair-ok a device reset, device uninstall, driver reinstall and service restart just run; a
+  restart, a data delete, a security change and a repair-plus-delete still ask; without repair-ok a device reset asks.
+
 ## v7.10.16: a restart, shutdown or sign-out always waits for a yes
 
 Asked 2026-12-17: a restart kicks everyone off the computer, so it should never happen without an explicit OK --

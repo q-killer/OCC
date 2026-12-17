@@ -78,7 +78,7 @@ function Start-PhoneHelper([string]$Script, [string[]]$ScriptArgs) {
 # (frontdoor.ps1 Start-Agent), so the page lists it; its questions go to the phone (tg-relay.ps1). -> run dir, or an error.
 #   -Journey  a taught task (journeys\learned-* or a recorded macro-*) to follow, with -Values for a recorded one
 #   -Background  what it should know first (Get-PhoneBackground): goes into the run's request, after the task
-function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null, [string]$Background = '') {
+function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null, [string]$Background = '', [switch]$RepairOk) {
     if (-not (Get-KitPolicy).unattended) { throw 'Your organization has switched off unattended runs.' }
     $macro = $Journey -and (Get-MacroCommand $Journey)
     if (-not $macro -and -not (Test-PolicyTask 'figure-it-out')) { throw 'Your organization has switched off the agent (policy.json).' }
@@ -99,6 +99,7 @@ function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null, [strin
            '--tasks', $tasks, '--ollama', $url, '--approve', $approve, '--max-steps', [string]$(if ($s.max_steps) { [int]$s.max_steps } else { 30 }))
     if ($s.context) { $a += '--ctx', [string][int]$s.context }
     if ($s.model) { $a += '--model', [string]$s.model }
+    if ($RepairOk) { $a += '--repair-ok' }                         # owner said "do whatever is necessary": contained repair runs without a prompt
     if ($Journey -and $macro) {                                   # a recorded task: replayed, values from the phone
         $vals = [ordered]@{}; if ($Values) { foreach ($k in @($Values.Keys)) { $vals[$k] = [string]$Values[$k] } }
         $pf = Join-Path $dir 'params.json'
