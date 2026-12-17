@@ -59,6 +59,20 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.14: reads the screen by itself when UI Automation can't see the page
+
+Asked 2026-12-16, from an audit of OpenClaw and its lightweight cousins (see occ-audit-openclaw-and-peers.md):
+the shared lesson is fewer parts, and the UFO/UFO2 idea of falling back from UI Automation to vision. OCC already
+had OCR (`look read`), but the model had to know to ask for it, and only on remote desktops. Now it's automatic.
+- occ_agent.py look(): when UI Automation returns almost nothing (< VISION_FLOOR = 8 controls) on a browser page or
+  a remote/virtual desktop -- where thinness means the content is invisible to UIA, e.g. a custom web widget like
+  Amtrak's booking form -- look() reads the screen with OCR on its own and acts on what it finds. No skill per site.
+  The decision is one testable method (`_needs_vision`); ordinary small dialogs and admin windows are left alone.
+- It dovetails with 7.10.13's stuck-detector: the same thinness that used to strand the agent now triggers the OCR
+  fallback first, and only a page that stays unreadable reaches "ask for help".
+- guards_test.py covers the decision: thin browser and thin remote desktop read; a rich page, an already-read look,
+  an ordinary dialog, and an admin window do not.
+
 ## v7.10.13: the agent notices when it's stuck and asks, and the phone runs what you tell it
 
 Asked 2026-12-16, after the agent spent its whole step budget clicking a page title on Amtrak's booking form (a

@@ -14,8 +14,11 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step.
    inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (396)
-3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR.
-   `openadapt/hands.ps1` (1167), `openadapt/logins.ps1` (Get-BrowserUrl, Get-BrowserPage, Close-BrowserTab)
+3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
+   Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
+   (no skill per site).
+   `openadapt/hands.ps1` (1168), `openadapt/logins.ps1` (Get-BrowserUrl, Get-BrowserPage, Close-BrowserTab),
+   `occ_agent.py` (_needs_vision, look() fallback)
 4. **Saved sign-ins** the agent can fill but never see (Windows Credential Manager), only on the site they belong to.
    `openadapt/logins.ps1` (248), `tools/logins.bat`
 5. **Ready-made tasks** ("journeys"): one card each (what it does, its settings, its risk), run by a skill script.

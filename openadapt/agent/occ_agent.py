@@ -909,14 +909,29 @@ class Agent:
     async def look(self, read=False):
         self.look_n += 1
         shot = f'look{self.look_n:02d}.jpg'
-        r = await self.hcall('look', 120, read=bool(read), shot=os.path.join(self.dir, shot), marks=bool(self.m.vision))
+        shot_path = os.path.join(self.dir, shot)
+        r = await self.hcall('look', 120, read=bool(read), shot=shot_path, marks=bool(self.m.vision))
         win = r.get('window') or {}
-        els = []
-        for e in r.get('elements') or []:
-            meta = ' '.join(x for x in ('password field' if e.get('password') else '', 'greyed out' if e.get('enabled') is False else '',
-                                        'read off the screen' if e.get('type') == 'ScreenText' else '') if x)
-            els.append({'x': int(e['x'] + e['w'] / 2), 'y': int(e['y'] + e['h'] / 2), 'ctrl': e.get('type', ''), 'name': e.get('name') or '',
-                        'window': win.get('title', ''), 'group': '', 'meta': meta})
+
+        def _build(resp, w):
+            out = []
+            for e in resp.get('elements') or []:
+                meta = ' '.join(x for x in ('password field' if e.get('password') else '', 'greyed out' if e.get('enabled') is False else '',
+                                            'read off the screen' if e.get('type') == 'ScreenText' else '') if x)
+                out.append({'x': int(e['x'] + e['w'] / 2), 'y': int(e['y'] + e['h'] / 2), 'ctrl': e.get('type', ''), 'name': e.get('name') or '',
+                            'window': (w.get('title') or ''), 'group': '', 'meta': meta})
+            return out
+
+        els = _build(r, win)
+        # Vision fallback: UIA saw almost nothing on a page/desktop where that means the content is invisible to it.
+        # Read the screen with OCR automatically (what the model used to have to ask for by hand), so the Amtrak class
+        # of custom web widget is actionable without a hand-made skill per site.
+        self.vision_read = False
+        if self._needs_vision(read, len(els), win):
+            r2 = await self.hcall('look', 120, read=True, shot=shot_path, marks=bool(self.m.vision))
+            els2 = _build(r2, r2.get('window') or win)
+            if len(els2) > len(els):                    # the OCR pass found more to act on: use it
+                r, win, els, self.vision_read = r2, (r2.get('window') or win), els2, True
         self.els = els
         if (win.get('process') or '').lower() in BROWSERS:
             self.looked_up = True                              # reading a web page: prices and links must be ones it saw
@@ -944,6 +959,8 @@ class Agent:
             with open(os.path.join(self.dir, shot), 'rb') as f: self.last_png = f.read()
         except Exception: self.last_png, shot = None, ''
         note = r.get('note') or ''
+        if self.vision_read:
+            note = (note + '; ' if note else '') + 'read with OCR (the app showed little to UI Automation)'
         self.io.emit('look', f'{len(els)} things in "{win.get("title", "?")[:60]}"' + (f' ({note})' if note else ''), image=shot)
         rows = [f'[{i}] {e["ctrl"]} "{e["name"][:80]}"' + (f'  [{e["meta"]}]' if e['meta'] else '') for i, e in enumerate(els, 1)]
         others = [t for t in r.get('windows') or [] if t and t != win.get('title')]
@@ -1075,6 +1092,20 @@ class Agent:
         """A cheap fingerprint of what's on screen now: the front window, its address, and its control names."""
         names = tuple(sorted((e.get('name') or '')[:40] for e in (self.els or []))[:80])
         return (getattr(self, 'front_title', '') or '', getattr(self, 'front_url', '') or '', names)
+
+    # Below this many UI-Automation elements, a browser page or remote/virtual desktop is one UIA can't really see
+    # (a custom web widget, a streamed desktop) -- read it with OCR instead of needing a hand-made skill per site.
+    VISION_FLOOR = 8
+
+    def _needs_vision(self, read, n_els, win):
+        """Should look() fall back to reading the screen with OCR? Only when UIA gave almost nothing AND we're
+        somewhere that thinness means 'the content is invisible to UIA' -- a browser or a remote/virtual desktop --
+        not an ordinary small dialog, an admin window (blocked anyway), or a look that already read the screen."""
+        win = win or {}
+        if read or n_els >= self.VISION_FLOOR or win.get('admin'):
+            return False
+        app, title = (win.get('process') or ''), (win.get('title') or '')
+        return app.lower() in BROWSERS or bool(REMOTE.search(f'{title} {app}'))
 
     SCREEN_ACTS = {'click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'switch_to', 'open_app', 'sign_in'}
     PROGRESS_ACTS = {'use_task', 'write_file', 'append_file', 'remember', 'read'}

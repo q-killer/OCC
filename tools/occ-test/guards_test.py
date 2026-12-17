@@ -392,6 +392,17 @@ check('free answers need some confidence', FakeVoice('{"text":"the blue one","co
 check('spoken text skips paths and links', m.spoken('done', r'Saved C:\x\y.txt from https://a.b/c') == 'Saved a file from a link')
 check('approvals are read as a question', m.spoken('approve', 'Run the script.') == 'May I run the script?')
 
+print('== vision fallback: read the screen with OCR when UIA sees almost nothing')
+nv = lambda read, n, win: object.__new__(m.Agent)._needs_vision(read, n, win)
+chrome = {'process': 'chrome', 'title': 'Amtrak'}
+check('a near-blank browser page falls back to OCR', nv(False, 3, chrome) is True)
+check('a browser page UIA reads fine does not', nv(False, 20, chrome) is False)
+check('a look that already read the screen does not re-read', nv(True, 1, chrome) is False)
+check('an ordinary thin dialog (not a browser or remote desktop) does not', nv(False, 2, {'process': 'notepad', 'title': 'Untitled'}) is False)
+check('an admin window is left alone (clicks are blocked there anyway)', nv(False, 1, {'process': 'chrome', 'title': 'x', 'admin': True}) is False)
+check('a thin remote/virtual desktop falls back to OCR', nv(False, 2, {'process': 'mstsc', 'title': 'server - Remote Desktop'}) is True)
+check('the floor is the same thinness the stuck detector uses (8)', m.Agent.VISION_FLOOR == 8)
+
 print('== stuck detector: notice fast and ask, instead of thrashing to the step budget')
 SAME = 'SCREEN NOW\n[1] Hyperlink "Train Tickets, Schedules & Routes | Amtrak"'
 def det(front_app='chrome', url='https://www.amtrak.com', els=3):
