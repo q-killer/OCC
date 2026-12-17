@@ -403,6 +403,35 @@ check('an admin window is left alone (clicks are blocked there anyway)', nv(Fals
 check('a thin remote/virtual desktop falls back to OCR', nv(False, 2, {'process': 'mstsc', 'title': 'server - Remote Desktop'}) is True)
 check('the floor is the same thinness the stuck detector uses (8)', m.Agent.VISION_FLOOR == 8)
 
+print('== catastrophic delete is refused outright (the Windows drive-wipe class)')
+cd = lambda t: m.catastrophic_delete('shell', t)
+check('deleting a drive root is refused', bool(cd('Remove-Item -Recurse -Force C:\\')))
+check('rmdir /s on a drive root is refused', bool(cd('cmd /c rmdir /s /q D:\\')))
+check('deleting C:\\Windows is refused', bool(cd('Remove-Item -Recurse -Force "C:\\Windows"')))
+check('deleting C:\\Users is refused', bool(cd('rd /s /q C:\\Users')))
+check('a trailing backslash before a quote is refused (quote-collapse)', bool(cd('cmd /c rmdir /s /q "C:\\temp\\build\\"')))
+check('deleting %SystemRoot% is refused', bool(cd('Remove-Item -Recurse -Force %SystemRoot%')))
+check('deleting a specific deep subfolder is allowed', cd('Remove-Item -Recurse -Force "C:\\Users\\me\\project\\node_modules"') == '')
+check('a non-recursive delete of one file is allowed', cd('Remove-Item "C:\\Users\\me\\old.log"') == '')
+check('a non-delete command is not touched', cd('Get-ChildItem C:\\') == '')
+
+print('== tidy: curly quotes and invisible characters fixed before a command runs')
+check('curly quotes become straight in a shell line', m.tidy_cmd('Get-Content \u201cC:\\a b\\x.txt\u201d') == 'Get-Content "C:\\a b\\x.txt"')
+check('a non-breaking space becomes a real space', m.tidy_cmd('Get-Process\u00a0-Name') == 'Get-Process -Name')
+check('a zero-width space is removed entirely', m.tidy_cmd('Remove\u200bItem') == 'RemoveItem')
+check('code keeps its quotes but loses invisible characters', m.tidy_code('x = \u201chi\u201d  # \u200bnote') == 'x = \u201chi\u201d  # note')
+
+print('== same tool failing with different arguments is caught (not just exact repeats)')
+def fa():
+    a = object.__new__(m.Agent); a._fail_stem, a._fail_n = None, 0; return a
+a = fa()
+r = [a.note_fail('shell', f'expand file.cab -F:{i} dest', 'exit 1 - there were errors') for i in range(5)]
+check('the 3rd differing failure of the same tool nudges', r[2] == 'nudge')
+check('the 5th asks', r[4] == 'ask')
+a = fa()
+check('a success in between resets it', a.note_fail('shell', 'expand a', 'exit 1') is None and a.note_fail('shell', 'expand b', 'exit 0\nok') is None and a._fail_n == 0)
+check('cmd_stem reads the leading tool', m.cmd_stem('expand -f:x.cab dest') == 'expand' and m.cmd_stem('pnputil /add-driver x.inf') == 'pnputil')
+
 print('== restart/shutdown/sign-out always waits for a yes (even auto mode, never blanket-approved)')
 ag = object.__new__(m.Agent)
 check('a restart command is flagged', bool(ag.always_ask('shell', 'Restart-Computer -Force')))

@@ -628,6 +628,58 @@ STILL_ASK_IN_REPAIR = re.compile(
 
 WIN_PATH = re.compile(r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n\'`;,()]+\\)*[^\\/:*?"<>|\r\n\'`;,()\s]+\.\w{1,5}')
 
+# The drive-wipe: a recursive/forced delete whose target is a whole drive or a top-level system folder. Broken Windows
+# path quoting causes it (a trailing "\" right before a closing quote escapes the quote, so "C:\x\" reads as the drive
+# root), and it has really deleted whole drives in the wild. Refused outright -- not just asked -- because someone
+# reviewing the line can't see the collapse coming, and a recursive delete bypasses the Recycle Bin.
+DANGEROUS_DELETE = re.compile(
+    r'remove-item[^|;]*-recurse|(?<![\w-])(rm|del|rd|rmdir)\b[^|;]*(\s/s\b|\s-r\b|\s-rf\b|\s-fr\b|\s-recurse\b)'
+    r'|\brmdir\s+/s|\brd\s+/s|format-volume|\bformat\s+[a-z]:|shutil\.rmtree|os\.removedirs|clear-disk', re.I)
+PROTECTED_ROOT = re.compile(
+    r'(?<![\w\\/])[A-Za-z]:\\?(?=["\s]|$)'                                          # a drive root alone:  C:  or  C:\
+    r'|[A-Za-z]:\\(windows|winnt|program files( \(x86\))?|programdata|users)\\?(?=["\s]|$)'   # a top-level system folder
+    r'|%systemdrive%|%systemroot%|%windir%|%programfiles(\(x86\))?%|%programdata%|%userprofile%(?![\\\w])'
+    r'|\$env:systemdrive|\$env:systemroot|\$env:windir|\$env:programfiles|\$env:programdata|\$env:userprofile(?![\w])', re.I)
+
+
+def catastrophic_delete(act, text):
+    """'' if fine; otherwise why a recursive/forced delete must be refused outright (it could wipe a drive or Windows)."""
+    if act not in ('shell', 'python') or not DANGEROUS_DELETE.search(text): return ''
+    if re.search(r'\\+"', text):
+        return ('a quoted path ends in a backslash right before the quote, which Windows can read as the drive root -- '
+                'this delete could wipe far more than the folder. Write the path without the trailing backslash.')
+    if PROTECTED_ROOT.search(text):
+        return ('its target looks like a whole drive or a system folder (a drive root, Windows, Program Files, '
+                'ProgramData or Users) -- deleting there can wreck the machine. Name the exact subfolder instead.')
+    return ''
+
+
+def cmd_stem(text):
+    """The leading tool of a shell/python step, lowercased, so 'expand x.cab d', 'expand -f x.cab' and 'expand -f:x'
+    all read as 'expand' -- for spotting the same thing retried with only its arguments changed."""
+    m = re.match(r'\s*[&.]?\s*[\'"]?([A-Za-z0-9_.:\\/-]+)', text or '')
+    if not m: return ''
+    tok = m.group(1).lower().replace('\\', '/')
+    return (os.path.basename(tok).split('.')[0] or tok).strip()
+
+
+_TIDY_INVISIBLE = {'\u00a0': ' ', '\u200b': '', '\u200c': '', '\u200d': '', '\ufeff': ''}
+_TIDY_QUOTES = {'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-'}
+
+
+def tidy_cmd(s):
+    """Fix what a copy-paste or a model slips into a shell line: curly quotes (which PowerShell and cmd reject, and
+    which can also break path quoting) become straight, and zero-width / non-breaking characters are stripped."""
+    for a, b in {**_TIDY_INVISIBLE, **_TIDY_QUOTES}.items(): s = s.replace(a, b)
+    return s
+
+
+def tidy_code(s):
+    """Strip only the invisible characters from code: a zero-width or non-breaking space breaks Python too, but its
+    quotes and dashes may be real string content, so leave those alone."""
+    for a, b in _TIDY_INVISIBLE.items(): s = s.replace(a, b)
+    return s
+
 
 def held_paths(act, text, path=''):
     """The file paths a refused step would have changed, lower-case, so a later step can't reach them another way."""
@@ -742,13 +794,13 @@ def run_shell(cmd, io, work, step=0):
     # same way as run_python. Deliberately NOT -EncodedCommand: base64-encoded PowerShell is what malware uses, so
     # antivirus and IT monitoring flag it, and nobody can read afterwards what ran. The file stays as the record.
     f = os.path.join(work, f'step{step:02d}.ps1')
-    with open(f, 'w', encoding='utf-8-sig') as h: h.write(PS_PREFIX + cmd + PS_SUFFIX)   # BOM: Windows PowerShell 5.1 reads UTF-8
+    with open(f, 'w', encoding='utf-8-sig') as h: h.write(PS_PREFIX + tidy_cmd(cmd) + PS_SUFFIX)   # BOM: Windows PowerShell 5.1 reads UTF-8
     return run_process([powershell_exe(), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', f], io, work)
 
 
 def run_python(code, io, work, step):
     f = os.path.join(work, f'step{step:02d}.py')
-    with open(f, 'w', encoding='utf-8') as h: h.write(code)
+    with open(f, 'w', encoding='utf-8') as h: h.write(tidy_code(code))
     return run_process([sys.executable, '-X', 'utf8', f], io, work)
 
 
@@ -813,6 +865,7 @@ class Agent:
         self.urls, self.opened, self.short_refused = [], set(), 0   # page addresses seen; links clicked; early finishes turned back
         self.looked_up = False      # did it look anything up online (then every price it passes on must be one it read)
         self._stuck, self._last_sig, self._last_url = 0, None, ''    # no-progress detector (ask for help instead of thrashing)
+        self._fail_stem, self._fail_n = None, 0                      # same command tool failing with only its arguments changed
         if a.tasks:
             try:
                 with open(a.tasks, encoding='utf-8-sig') as f: self.tasks = json.load(f)
@@ -1174,6 +1227,24 @@ class Agent:
             self._stuck = 0                                                   # the screen moved, or a tool returned something
         return self._stuck >= 5
 
+    def note_fail(self, act, text, res):
+        """Catch the same command tool failing over and over with only its arguments changed -- the exact-repeat guard
+        misses it because each try differs (seen 2026-12-17: 'expand' five ways, none right). Returns 'nudge' the 3rd
+        such failure (tell it to change tool/approach), 'ask' from the 5th, else None. A success resets it."""
+        if act not in ('shell', 'python'):
+            return None                                    # a screen step etc.: leave the counter as it is
+        r = (res or '').lstrip()
+        failed = r.startswith(('NOT ', 'FAILED')) or (r.startswith('exit ') and r[5:6].isdigit() and r.split()[1] != '0')
+        stem = cmd_stem(text)
+        if not failed or not stem:
+            self._fail_stem, self._fail_n = None, 0
+            return None
+        self._fail_n = self._fail_n + 1 if stem == self._fail_stem else 1
+        self._fail_stem = stem
+        if self._fail_n >= 5: return 'ask'
+        if self._fail_n == 3: return 'nudge'
+        return None
+
     # -- the loop
     async def run(self):
         io = self.io
@@ -1254,6 +1325,17 @@ class Agent:
             entry = {'n': n, 'do': describe(dec), 'result': res}
             if res.startswith('SCREEN NOW') or '\nSCREEN NOW' in res: entry['screen'] = self.look_n
             self.log.append(entry)
+            retry = self.note_fail(act, text, res)      # same command tool failing with only its arguments changed
+            if retry == 'nudge':
+                self.log.append({'n': n, 'do': f'{act} ({self._fail_stem} failing)', 'result': f"'{self._fail_stem}' has now failed 3 times with different "
+                                 "arguments -- the command's form is likely wrong for this file or tool, not its arguments. Read the error, use a different "
+                                 "tool or approach, or ask_user; don't just tweak the arguments again."})
+                io.emit('fail', f"'{self._fail_stem}' keeps failing; told it to change approach."); continue
+            if retry == 'ask':
+                ans = io.ask('ask', f"'{self._fail_stem}' keeps failing no matter how I change the arguments. What should I do?")
+                if not ans: return self.finish('gave_up', f"Stuck on '{self._fail_stem}', and nobody answered.")
+                self.qa.append({'q': 'stuck', 'a': ans}); self.log.append({'n': n, 'do': 'asked for help (same tool failing)', 'result': f'the person says: {ans}'})
+                self._fail_stem, self._fail_n = None, 0; continue
             if self.note_progress(act, res):            # several steps with no progress: ask, don't thrash to the budget
                 thin = (getattr(self, 'front_app', '') or '').lower() in BROWSERS and len(self.els) < 8
                 where = (self.front_title or '')[:50]
@@ -1428,6 +1510,10 @@ class Agent:
             io.emit('fail', 'refused: a script that opens a File Explorer window')
             return ('NOT run: that opens a new File Explorer window each time (they pile up). To show the person a folder, '
                     'use open_app with the folder\'s full path: it reuses a File Explorer window that is already open.')
+        wipe = catastrophic_delete(act, text)              # refuse a delete that could take a whole drive or Windows, whatever the approval
+        if wipe:
+            io.emit('fail', 'refused: a delete that could wipe a drive or system folder')
+            return f'NOT run: {wipe} A recursive delete can\'t be undone (it skips the Recycle Bin), so I won\'t run this one. Delete a specific named subfolder instead.'
 
         io.emit('act', describe(dec, el, task), action=act, detail=text if act in ('shell', 'python', 'write_file', 'append_file') else '')
         if act in ('shell', 'python'):

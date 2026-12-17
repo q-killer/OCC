@@ -59,6 +59,24 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.19: our own guards for the known small-model-on-Windows failures
+
+Asked 2026-12-17, after cataloguing what trips small models on Windows (shell confusion, path quoting, retry loops).
+Three gaps in OCC got closed; the rest (one known shell via -File, NativeCommandError handling, UTF-8 BOM scripts,
+elevation gating) were already covered.
+- Drive-wipe guard (the catastrophic one): a recursive/forced delete whose target is a drive root or a top-level
+  system folder (C:\, C:\Windows, C:\Program Files, C:\Users, %SystemRoot%...), or a path with a backslash right
+  before a closing quote (the Windows quote-collapse that has deleted whole drives in the wild), is now refused
+  outright -- not merely asked -- because a reviewer can't see the collapse coming and a recursive delete skips the
+  Recycle Bin. catastrophic_delete() in occ_agent.py; a note in soul.md so the model names a specific subfolder.
+- Input tidying: curly quotes (which PowerShell/cmd reject and which break path quoting) are straightened and
+  zero-width / non-breaking characters stripped before a shell line runs; code keeps its quotes but loses invisibles.
+- Near-identical retry guard: the old guard only caught the EXACT same step repeated. Now the same command tool failing
+  with only its arguments changed (the .cab 'expand' flailing) nudges a change of approach on the 3rd try and asks by
+  the 5th, instead of sliding to the step budget.
+- guards_test.py covers all three: drive roots/system folders/quote-collapse refused but a deep subfolder allowed;
+  curly quotes and invisibles fixed; a tool failing five ways nudges then asks, and a success resets it.
+
 ## v7.10.18: the agent knows file types -- unpack a .cab, install a .inf, run the right tool per extension
 
 Asked 2026-12-17, from a run that stalled: told to install a downloaded Wi-Fi driver, the agent fed pnputil the .cab

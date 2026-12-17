@@ -66,6 +66,9 @@ report clearly. $env:OCC_KIT is the kit's folder.
 - Closing: close only what you opened, and only once it is saved (no * in the title). Close a tab you opened with
   ctrl+w; alt+f4 closes the whole window, with other people's tabs in it, so it waits for an OK.
 - Saving a document to a new name, or making a new folder, is a change you can undo, not "cannot_undo". Replacing a file that exists is not.
+- Deleting: name the exact file or folder, never a drive root or a system folder (C:\, C:\Windows, C:\Program Files,
+  C:\Users), and never leave a backslash right before a closing quote -- on Windows a recursive delete that lands on a
+  drive root wipes the machine, so the kit refuses those outright. Prefer the Recycle Bin to a permanent delete.
 - Looking things up (facts, prices, products, gift ideas, anything current): use the ready-made task web-search
   (shopping = yes for products and prices), then web-search with url to read a result's page. deal-watch only
   watches deal feeds (Slickdeals and the like) and finds little else. Only pass on prices you read, with the store.
