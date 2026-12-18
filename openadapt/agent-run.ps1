@@ -30,6 +30,7 @@ function Invoke-AgentConsole([string]$RunDir, [switch]$Admin, [switch]$Voice) {
     if ($settings.context) { $a += '--ctx', [string][int]$settings.context }
     if ($Voice -or $settings.voice) { $a += '--voice' }   # read questions and answers aloud, listen for answers (voice.ps1)
     $env:OCC_ADMIN = $(if ($Admin) { '1' } else { '' }); $env:OCC_AGENT_INTERACTIVE = '1'; $env:FK_SCHEDULED = ''
+    $env:FK_VRAM_GB = [string](Get-VramGB)   # 0 = no graphics card: the agent picks a small model and gives it more time
     # Its own process in this console (not "& $py" inside a function, which would swallow its output as the function's
     # result): it prints here and reads the approvals typed here.
     $q = { param($x) if ($x -notmatch '[\s"]') { $x } else { '"' + ($x -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } }

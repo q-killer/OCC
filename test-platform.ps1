@@ -17,6 +17,7 @@ $p = Get-KitPlatform
 Write-Host "== this computer"
 Say 'system' $true "$($p.Key)  (PowerShell $($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition))"
 Say 'memory' $true "$(Get-RamGB)GB RAM, $(Get-VramGB)GB usable by the GPU"
+Say 'graphics' $true (Get-GpuSummary)
 $admin = if ($p.IsWindows) { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } else { (& id -u) -eq '0' }
 Say 'running as normal user' (-not $admin) $(if ($admin) { 'running elevated - the kit never needs this; test as a normal user' } else { 'no admin/root' }) -Warn
 

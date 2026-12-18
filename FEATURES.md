@@ -12,11 +12,11 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    earlier steps and everything you told it; it checks the files it changed before it says done; it can look up what
    earlier runs did (past_runs, or `occ_agent.py --search-runs`); long output is saved whole; each step shows the
    model's speed in tokens a second; it answers in the language you wrote in.
-   `openadapt/agent/occ_agent.py` (2634), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (62),
+   `openadapt/agent/occ_agent.py` (2745), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (62),
    `skills/figure-it-out.ps1` (52)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step.
-   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (574)
+   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (658)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
    (no skill per site).
@@ -27,13 +27,16 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 5. **Ready-made tasks** ("journeys"): one card each (what it does, its settings, its risk), run by a skill script.
    `openadapt/journeys/*/journey.json` (29), `openadapt/skills/*` (26)
 6. **Picking a task from plain words** (the planner), and a ladder of models: small first, bigger only when needed.
-   `openadapt/ask.ps1` (365), `planner.ps1` (180), `cascade.ps1` (232), `llm.ps1` (109, the one way to call a model)
+   `openadapt/ask.ps1` (365), `planner.ps1` (180), `cascade.ps1` (232), `llm.ps1` (122, the one way to call a model)
 7. **Learning**: a task the agent worked out can be saved and replayed (taught tasks); a recorded task replays exactly.
    inside `occ_agent.py` (learned-*, macro-*), `skills/learn-tool.ps1` (202, teach it a command-line tool)
 8. **Trust ladder**: each task earns watch → preview → automatic from its own clean record; irreversible ones never
    reach automatic. Nothing extra stored: worked out from the log each time.
    `openadapt/trust.ps1` (64), `stats.ps1` (134), `skills/task-stats.ps1` (39)
-9. **Choosing the model** for this PC, and checking a new model before switching to it.
+9. **Choosing the model** for this PC, and checking a new model before switching to it. With no graphics card
+   (card pulled, built-in graphics only) it picks a small model, gives it more time and says so; a broken
+   nvidia-smi no longer stops it. `platform.ps1` (Get-VramGB, Get-GpuKind), `llm.ps1` (Select-Model),
+   `occ_agent.py` (pick_model, check_placement), proven by `tools/occ-test/gpu-fallback-test.ps1`
    `openadapt/compare-models.ps1` (318), `bench-models.ps1` (99), `skills/gpu-vram.json`, `models.json`
 10. **Admin mode**: one task as administrator, only after Windows' own prompt, never unattended.
     `openadapt/admin-task.ps1` (93)

@@ -19,6 +19,8 @@ function Invoke-LLM {
     )
     if (-not $Url) { $Url = if ($env:FK_OLLAMA) { $env:FK_OLLAMA } elseif ($Backend -eq 'openai') { 'http://127.0.0.1:8081' } else { 'http://127.0.0.1:11434' } }
     if (-not $Model -or $Model -eq 'cascade') { $Model = Select-Model -Role writer -Url $Url -Backend $Backend }
+    # No graphics card: the model runs on the processor, several times slower, so it gets three times as long to answer.
+    if ((Get-VramGB) -lt 2) { $TimeoutSec = $TimeoutSec * 3 }
     if ($Model -match '^(.+?)@(https?://.+)$') { $Model = $Matches[1]; $Url = $Matches[2] }   # "model@url" = that model on another PC
     $msgs = @(@{ role = 'system'; content = $System }, @{ role = 'user'; content = $User })
     if ($Backend -eq 'ollama') {
@@ -81,6 +83,12 @@ $script:FkModelTable = @(
     [pscustomobject]@{ Name = 'qwen3.5:4b';  Score = 0;  GpuGB = 4.8;  RamGB = 10; Code = $false }   # 97% on the old 57-point suite
     [pscustomobject]@{ Name = 'bonsai-2:4b'; Score = 92; GpuGB = 3.2;  RamGB = 8;  Code = $false }
 )
+# With no graphics card for models (Get-VramGB under 2), only models up to this size are picked while one is
+# installed: a 12B model on a processor takes minutes a step (seen 2026-12-18, RTX pulled: gemma4:12b on 6 cores).
+$script:FkCpuMaxGB = 5
+# The agent's models for a PC with no graphics card, best first. occ_agent.py CPU_PREFER is the same list
+# (guards_test.py checks); frontdoor.ps1 shows the one the agent will use from it.
+$script:FkCpuAgentModels = @('gemma4:e4b', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b', 'lfm3:1.7b')
 
 function Select-Model {
     param([ValidateSet('planner', 'coder', 'writer')][string]$Role = 'planner', [string]$Url, [string]$Backend = 'ollama')
@@ -97,9 +105,14 @@ function Select-Model {
     try { $installed = @((Invoke-RestMethod "$Url/api/tags" -TimeoutSec 5).models.name) } catch { }
     $has = { param($n) $installed | Where-Object { $_ -eq $n -or $_ -eq "${n}:latest" } | Select-Object -First 1 }
     $v = Get-VramGB; $ram = Get-RamGB
-    # Best model that fits: on the graphics card if it fits there, else on the processor if RAM allows.
+    # Best model that fits: on the graphics card if it fits there, else on the processor if RAM allows. With no
+    # graphics card, small models first (FkCpuMaxGB): a big one only when no small one is installed.
     # Code-writing jobs need a model that passed the code tests; if none fits, the best fitting one is used anyway.
     $fits = @($script:FkModelTable | Sort-Object Score -Descending | Where-Object { (& $has $_.Name) -and ($_.GpuGB -le $v -or ($v -lt 2 -and $_.RamGB -le $ram)) })
+    if ($v -lt 2) {
+        $small = @($fits | Where-Object { $_.GpuGB -le $script:FkCpuMaxGB })
+        if ($small.Count) { $fits = $small }
+    }
     $pick = if ($Role -eq 'coder') { $fits | Where-Object Code | Select-Object -First 1 } else { $null }
     if (-not $pick) { $pick = $fits | Select-Object -First 1 }
     if ($pick) { return (& $has $pick.Name) }

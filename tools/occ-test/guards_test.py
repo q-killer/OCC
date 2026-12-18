@@ -570,5 +570,89 @@ check('only stop words: nothing', m.search_runs('what did you do last time', log
 check('past_runs is an action the model can choose', 'past_runs' in m.ACTION_NAMES and 'past_runs' in m.DECIDE['properties']['action']['enum'])
 check('past_runs is described to the model', 'past_runs    text =' in m.ACTIONS)
 
+print('== no graphics card for models (RTX pulled, iGPU only, or none): small model, more time, plain words')
+OA_DIR = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'openadapt')
+R = types.SimpleNamespace
+err = R(returncode=9, stdout="NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Make sure that the latest NVIDIA driver is installed and running.\n")
+real_which = m.shutil.which
+m.shutil.which = lambda n: 'C:\\Windows\\System32\\nvidia-smi.exe' if n == 'nvidia-smi' else real_which(n)
+check('nvidia-smi printing its error (card pulled, driver left) gives 0, no crash', m.nvidia_gb(lambda *a, **k: err) == 0)
+check('the same text with exit code 0 still gives 0', m.nvidia_gb(lambda *a, **k: R(returncode=0, stdout=err.stdout)) == 0)
+check('a 16 GB card reads 16', m.nvidia_gb(lambda *a, **k: R(returncode=0, stdout='16380\n')) == 16.0)
+check('two cards add up', m.nvidia_gb(lambda *a, **k: R(returncode=0, stdout='8192\n8192\n')) == 16.0)
+def boom(*a, **k): raise OSError('cannot run')
+check('nvidia-smi that will not start gives 0', m.nvidia_gb(boom) == 0)
+m.shutil.which = lambda n: None if n == 'nvidia-smi' else real_which(n)
+check('no nvidia-smi at all gives 0', m.nvidia_gb() == 0)
+m.shutil.which = real_which
+old_env = {k: os.environ.get(k) for k in ('OCC_VRAM_GB', 'FK_VRAM_GB')}
+os.environ['OCC_VRAM_GB'] = ''; os.environ['FK_VRAM_GB'] = '0'
+check('FK_VRAM_GB=0 from the page means no card', m.vram_gb() == 0)
+os.environ['OCC_VRAM_GB'] = '16'
+check('OCC_VRAM_GB set by hand wins', m.vram_gb() == 16)
+for k, v in old_env.items():
+    if v is None: os.environ.pop(k, None)
+    else: os.environ[k] = v
+for name, kind in [('Intel(R) UHD Graphics P630', 'built-in'), ('Intel(R) Iris(R) Xe Graphics', 'built-in'),
+                   ('AMD Radeon(TM) Graphics', 'built-in'), ('AMD Radeon 780M Graphics', 'built-in'), ('Intel(R) Arc(TM) Graphics', 'built-in'),
+                   ('NVIDIA GeForce RTX 4060 Ti', 'card'), ('AMD Radeon RX 7800 XT', 'card'), ('AMD Radeon(TM) RX 6600', 'card'),
+                   ('Intel(R) Arc(TM) A770 Graphics', 'card'), ('Microsoft Basic Display Adapter', 'none'), ('Microsoft Remote Display Adapter', 'none')]:
+    check(f'"{name}" is {kind}', m.gpu_kind(name) == kind, m.gpu_kind(name))
+# platform.ps1 says the same about each name (the same patterns, checked here without PowerShell)
+ps = open(os.path.join(OA_DIR, 'platform.ps1'), encoding='utf-8').read()
+import re as _re
+pats = _re.findall(r"\$n -match '\(\?i\)([^']+)'", ps)
+pypats = _re.findall(r"re\.search\(r'([^']+)', n, re\.I\)", open(AGENT, encoding='utf-8').read())
+check('platform.ps1 Get-GpuKind and occ_agent.py gpu_kind use the same patterns', len(pats) == 3 and pats == pypats[:3], f'{pats} vs {pypats[:3]}')
+check('platform.ps1 no longer casts nvidia-smi output straight to a number', '[double]$_ }' not in ps.split('function Get-NvidiaVramGB')[0].split('function Get-VramGB')[1])
+llm = open(os.path.join(OA_DIR, 'llm.ps1'), encoding='utf-8-sig').read()
+lst = _re.search(r"FkCpuAgentModels = @\(([^)]*)\)", llm)
+check('llm.ps1 FkCpuAgentModels is the same list as CPU_PREFER', lst and _re.findall(r"'([^']+)'", lst.group(1)) == m.CPU_PREFER)
+
+sizes = {'gemma4:12b': 9.6e9, 'qwen3-vl:8b': 6.1e9, 'gemma4:e4b': 9.6e9, 'qwen3.5:4b': 3.4e9, 'lfm3:1.7b': 1.2e9}
+jon = {'gemma4:12b', 'qwen3-vl:8b', 'qwen3.5:4b', 'bonsai-2:4b', 'gemma4:e4b', 'lfm3:1.7b'}
+name, note = m.pick_model(jon, '', 0, sizes)
+check('no card, nothing set: the first small model', name == 'gemma4:e4b' and 'processor' in note, f'{name} {note}')
+name, note = m.pick_model(jon, '', 16, sizes)
+check('16 GB card, nothing set: gemma4:12b as before, nothing to say', name == 'gemma4:12b' and note == '', f'{name} {note}')
+name, note = m.pick_model(jon, 'gemma4:12b', 0, sizes)
+check('no card, gemma4:12b in settings: swapped for a small one, and said', name == 'gemma4:e4b' and 'your setting' in note and 'gemma4:12b' in note, f'{name} {note}')
+name, note = m.pick_model(jon, 'gemma4:12b', 16, sizes)
+check('a card, gemma4:12b in settings: kept (a model that only partly fits is not swapped)', name == 'gemma4:12b' and note == '')
+name, note = m.pick_model(jon, 'qwen3.5:4b', 0, sizes)
+check('no card, a small model in settings: kept', name == 'qwen3.5:4b' and note == '')
+name, note = m.pick_model({'gemma4:12b', 'qwen3-vl:8b'}, '', 0, sizes)
+check('no card and only the card-sized models: the smaller of them (qwen3-vl:8b, not gemma4:12b)', name == 'qwen3-vl:8b', f'{name} {note}')
+name, note = m.pick_model({'gemma4:12b'}, 'gemma4:12b', 0, sizes)
+check('no card, only the big model in settings: kept, and said', name == 'gemma4:12b' and 'slow' in note)
+name, note = m.pick_model({'mystery:3b'}, '', 0, {'mystery:3b': 2e9})
+check('no card, an unknown small model: used, no warning about speed', name == 'mystery:3b' and 'slow' not in note)
+check('nothing installed: no model', m.pick_model(set(), '', 0)[0] is None)
+check('a 9.6 GB file that is in the small list counts as small (gemma4:e4b)', m.small_model('gemma4:e4b', sizes))
+check('qwen3-vl:8b (6.1 GB) counts as small enough', m.small_model('qwen3-vl:8b', sizes))
+check('gemma4:12b does not', not m.small_model('gemma4:12b', sizes))
+ps_out = {'models': [{'name': 'gemma4:12b', 'model': 'gemma4:12b', 'size': 9_600_000_000, 'size_vram': 0}]}
+check('Ollama /api/ps with size_vram 0 reads as the processor', m.placement(ps_out, 'gemma4:12b') == 'cpu')
+check('all of it in graphics memory reads as the card', m.placement({'models': [{'name': 'x:4b', 'size': 100, 'size_vram': 100}]}, 'x:4b') == 'gpu')
+check('part of it reads as split', m.placement({'models': [{'name': 'x:4b', 'size': 100, 'size_vram': 40}]}, 'x:4b') == 'split')
+check('not loaded reads as nothing', m.placement({'models': []}, 'x:4b') == '')
+
+# after the first answer: on the processor though a card was expected -> switch to a small model, and say so
+said = []
+pa = object.__new__(m.Agent)
+pa.io = types.SimpleNamespace(emit=lambda kind, text, **k: said.append((kind, text)))
+pa.m = types.SimpleNamespace(url='http://127.0.0.1:1', name='gemma4:12b', gpu=16, sizes=sizes, installed=sorted(jon), last={'tok_s': 2.1}, ctx=16384)
+real_http, real_model = m._http, m.Model
+m._http = lambda url, body=None, timeout=900: ps_out
+m.Model = lambda url, wanted='', ctx=16384, gpu=None, quiet=False: types.SimpleNamespace(name=wanted, gpu=gpu, ctx=ctx, last={}, installed=sorted(jon), url=url, sizes=sizes)
+asyncio.run(pa.check_placement())
+check('a card was expected but the model runs on the processor: switches to the small one', pa.m.name == 'gemma4:e4b' and pa.m.gpu == 0, pa.m.name)
+check('...and says so with the speed', said and 'processor' in said[-1][1] and '2.1 tokens/s' in said[-1][1] and 'gemma4:e4b' in said[-1][1], str(said))
+said.clear(); pa.placed = False
+pa.m = types.SimpleNamespace(url='http://127.0.0.1:1', name='gemma4:e4b', gpu=0, sizes=sizes, installed=sorted(jon), last={}, ctx=8192)
+asyncio.run(pa.check_placement())
+check('no card expected (the start already said so): nothing more to say', not said and pa.m.name == 'gemma4:e4b')
+m._http, m.Model = real_http, real_model
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

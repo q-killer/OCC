@@ -99,6 +99,7 @@ function Start-PhoneRun([string]$Task, $Journey = $null, $Values = $null, [strin
            '--tasks', $tasks, '--ollama', $url, '--approve', $approve, '--max-steps', [string]$(if ($s.max_steps) { [int]$s.max_steps } else { 30 }))
     if ($s.context) { $a += '--ctx', [string][int]$s.context }
     if ($s.model) { $a += '--model', [string]$s.model }
+    if (Get-Command Get-VramGB -ErrorAction SilentlyContinue) { $env:FK_VRAM_GB = [string](Get-VramGB) }   # the agent sizes its model by it
     if ($RepairOk) { $a += '--repair-ok' }                         # owner said "do whatever is necessary": contained repair runs without a prompt
     if ($Journey -and $macro) {                                   # a recorded task: replayed, values from the phone
         $vals = [ordered]@{}; if ($Values) { foreach ($k in @($Values.Keys)) { $vals[$k] = [string]$Values[$k] } }

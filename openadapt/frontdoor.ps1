@@ -109,6 +109,7 @@ function Get-RunView([string]$id) {
 $AgentDir = Join-Path $Log 'agent'
 $AgentRuns = @{}
 $env:FK_OLLAMA = $OllamaUrl
+$env:FK_VRAM_GB = [string](Get-VramGB)          # the agent picks its model by this (0 = no graphics card: small models)
 function Get-AgentSettings {
     $a = (Get-Settings).agent
     [pscustomobject]@{ model = [string]$a.model
@@ -119,8 +120,17 @@ function Get-AgentSettings {
 # The model the agent will use: settings.json agent.model, else the first installed of its preferred list (same as occ_agent.py).
 function Get-AgentModel {
     $s = Get-AgentSettings
+    $all = try { @((Invoke-RestMethod "$OllamaUrl/api/tags" -TimeoutSec 3).models) } catch { @() }
+    $tags = @($all | ForEach-Object { $_.name -replace ':latest$', '' })
+    $cpu = @($script:FkCpuAgentModels | Where-Object { $tags -contains $_ })
+    # No graphics card: the agent swaps a big model (over 6.5 GB, even the one in settings) for the first small one
+    # installed (occ_agent.py Model). Shown here the same way, so the page names the model that will really run.
+    if ((Get-VramGB) -lt 2 -and $cpu.Count) {
+        if (-not $s.model) { return $cpu[0] }
+        $row = $all | Where-Object { ($_.name -replace ':latest$', '') -eq $s.model } | Select-Object -First 1
+        if ($script:FkCpuAgentModels -notcontains $s.model -and $row -and [double]$row.size -gt 6.5e9) { return $cpu[0] }
+    }
     if ($s.model) { return $s.model }
-    $tags = try { @((Invoke-RestMethod "$OllamaUrl/api/tags" -TimeoutSec 3).models | ForEach-Object { $_.name -replace ':latest$', '' }) } catch { @() }
     foreach ($m in 'gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b') { if ($tags -contains $m) { return $m } }
     if ($tags) { return (@($tags | Where-Object { $_ -notmatch 'embed' }) + @(''))[0] }
     ''

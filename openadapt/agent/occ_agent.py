@@ -18,7 +18,7 @@ occ_agent.py - Open Cruise Control's agent: does what the person asks, on this P
   python occ_agent.py --search-runs "words"   find earlier runs by what was asked, commands, files or errors
 Exit: 0 done, 1 gave up or failed, 2 stopped, 3 can't start.
 """
-import argparse, asyncio, base64, datetime, hashlib, json, os, queue, re, subprocess, sys, threading, time, traceback, urllib.request, uuid
+import argparse, asyncio, base64, datetime, hashlib, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OA = os.path.dirname(HERE)                                   # openadapt\
@@ -28,6 +28,10 @@ JOURNEYS = os.path.join(OA, 'journeys')
 # gemma4:12b first: in the Dec 2026 test runs qwen3-vl:8b ignored "think off" and spent its whole answer thinking on
 # most first steps (40-70 s lost each time), while gemma4:12b answered every step in 3-18 s and also reads the screen.
 PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b']
+# With no graphics card for models (under 2 GB of its memory), these instead, best first: a 12B model on a processor
+# takes minutes a step (seen 2026-12-18, RTX pulled: gemma4:12b on 6 cores). Same list as llm.ps1 FkCpuAgentModels.
+CPU_PREFER = ['gemma4:e4b', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b', 'lfm3:1.7b']
+SMALL_BYTES = 6.5e9          # a model file up to this size runs at a usable pace on a processor
 # Buttons a wizard or a long list is pressed through many times on purpose: not "going round in circles".
 # A script that pops up a File Explorer window (explorer.exe, Start-Process explorer, start .): new
 # windows pile up. open_app with the folder's path reuses one (hands.ps1 Use-ExplorerWindow).
@@ -255,6 +259,40 @@ def bring_console_forward():
         pass
 
 
+# ---- the graphics card --------------------------------------------------------------------------------------------
+def gpu_kind(name):
+    """A graphics adapter's name -> 'card' (memory of its own), 'built-in' (shares the RAM; Ollama leaves it out by
+    default, so models run on the processor) or 'none'. Same rule as platform.ps1 Get-GpuKind."""
+    n = (name or '').strip()
+    if not n or re.search(r'basic display|basic render|remote display|indirect display|virtual|hyper-v|vmware|parsec|citrix', n, re.I): return 'none'
+    if re.search(r'nvidia|geforce|quadro|tesla|rtx|radeon\s*(\(tm\)\s*)?(rx|pro|vii)|firepro|arc(\(tm\))?\s*[ab]\d', n, re.I): return 'card'
+    if re.search(r'intel|uhd|iris|radeon|vega|adreno|apple|mali', n, re.I): return 'built-in'
+    return 'card'
+
+
+def nvidia_gb(run=None):
+    """NVIDIA graphics memory in GB from nvidia-smi, or 0. Never raises: seen 2026-12-18, with the card pulled the
+    driver's nvidia-smi was still there and printed an error instead of a number, which stopped model selection."""
+    exe = shutil.which('nvidia-smi')
+    if not exe: return 0.0
+    run = run or subprocess.run
+    try: out = run([exe, '--query-gpu=memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True,
+                   timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except Exception: return 0.0
+    if getattr(out, 'returncode', 1) != 0: return 0.0
+    mb = [float(x) for x in re.findall(r'^\s*(\d+(?:\.\d+)?)\s*$', out.stdout or '', re.M)]
+    return round(sum(mb) / 1024, 1)
+
+
+def vram_gb():
+    """Graphics memory models can use: OCC_VRAM_GB (set by hand), else FK_VRAM_GB (platform.ps1 Get-VramGB, set by
+    the page, the console and the phone), else nvidia-smi. Under 2 = no graphics card: small models, more time."""
+    for k in ('OCC_VRAM_GB', 'FK_VRAM_GB'):
+        v = (os.environ.get(k) or '').strip()
+        if re.fullmatch(r'\d+(\.\d+)?', v): return float(v)
+    return nvidia_gb()
+
+
 # ---- the model -----------------------------------------------------------------------------------------------------
 def _http(url, body=None, timeout=900):
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
@@ -291,20 +329,55 @@ def tok_rate(out):
     except Exception: return None
 
 
+def small_model(name, sizes):
+    """Runs at a usable pace on a processor: one of CPU_PREFER, or a file up to SMALL_BYTES."""
+    base = name[:-7] if name.endswith(':latest') else name
+    size = sizes.get(name) or sizes.get(base) or sizes.get(base + ':latest') or 0
+    return base in CPU_PREFER or (0 < size <= SMALL_BYTES)
+
+
+def pick_model(names, wanted='', gpu=0.0, sizes=None, planner=''):
+    """(model, note) for this PC. With a graphics card: the one asked for, else PREFER's first installed. With none
+    (gpu under 2): CPU_PREFER's first installed instead, and a big model asked for (settings.json) is swapped for it,
+    since on a processor it takes minutes a step. The note says so in plain words ('' = nothing to say)."""
+    sizes = sizes or {}
+    has = lambda m: m in names or m + ':latest' in names
+    cpu = gpu < 2
+    small = next((m for m in CPU_PREFER if has(m)), None)
+    if wanted:
+        if not cpu or small_model(wanted, sizes): return wanted, ''
+        if small: return small, (f'No graphics card for models on this PC, so {wanted} (your setting) would run on the processor '
+                                 f'and take minutes a step. Using {small} for this run instead; {wanted} is used again '
+                                 'once a graphics card is back.')
+        return wanted, (f'No graphics card for models on this PC: {wanted} runs on the processor, so each step is slow. '
+                        f'A small model ({CPU_PREFER[0]} or {CPU_PREFER[1]}) would be much faster: Setup > Model downloads one.')
+    order = (CPU_PREFER + [m for m in PREFER if small_model(m, sizes)] + PREFER) if cpu else PREFER
+    name = next((m for m in order if has(m)), None) or (planner if planner and has(planner) else None) or \
+           next((t for t in sorted(names) if 'embed' not in t and not t.endswith(':latest')), None) or \
+           next((t for t in sorted(names) if 'embed' not in t), None)
+    if not name: return None, ''
+    if cpu and not small_model(name, sizes):
+        return name, (f'No graphics card for models on this PC: {name} runs on the processor, so each step is slow. '
+                      f'A small model ({CPU_PREFER[0]} or {CPU_PREFER[1]}) would be much faster: Setup > Model downloads one.')
+    return name, ('No graphics card for models on this PC, so the model runs on the processor: '
+                  f'using {name}, a small one, and allowing more time a step.' if cpu else '')
+
+
 class Model:
-    def __init__(self, url, wanted='', ctx=16384):
+    def __init__(self, url, wanted='', ctx=16384, gpu=None, quiet=False):
         self.url, self.ctx = url.rstrip('/'), ctx
         self.last = {}
-        try: tags = [m['name'] for m in _http(self.url + '/api/tags', timeout=10).get('models', [])]
+        self.gpu = vram_gb() if gpu is None else gpu
+        self.timeout = 900 if self.gpu >= 2 else 2400          # a processor is several times slower than a card
+        try: models = _http(self.url + '/api/tags', timeout=10).get('models', [])
         except Exception as e: raise SystemExit(f"The model engine (Ollama) isn't answering at {self.url} ({e}). Start Open Cruise Control, or Setup > Model engine.")
+        tags = [m['name'] for m in models]
+        self.sizes = {m['name']: m.get('size') or 0 for m in models}
         names = set(tags) | {t[:-7] for t in tags if t.endswith(':latest')}
-        if wanted:
-            if wanted not in names: raise SystemExit(f'The model {wanted} (settings.json agent.model) is not installed: ollama pull {wanted}')
-            self.name = wanted
-        else:
-            self.name = next((m for m in PREFER if m in names), None) or (os.environ.get('FK_MODEL') if os.environ.get('FK_MODEL') in names else None) or \
-                        next((t for t in tags if 'embed' not in t), None)
-            if not self.name: raise SystemExit('No model is installed. Setup > Model downloads one that fits this PC.')
+        if wanted and wanted not in names: raise SystemExit(f'The model {wanted} (settings.json agent.model) is not installed: ollama pull {wanted}')
+        self.name, self.note = pick_model(names, wanted, self.gpu, self.sizes, os.environ.get('FK_MODEL', ''))
+        if quiet: self.note = ''
+        if not self.name: raise SystemExit('No model is installed. Setup > Model downloads one that fits this PC.')
         self.installed = [t for t in tags if 'embed' not in t]
         try: caps = _http(self.url + '/api/show', {'model': self.name}, timeout=30).get('capabilities', [])
         except Exception: caps = []
@@ -321,7 +394,7 @@ class Model:
                     'options': {'temperature': 0.2 if attempt == 1 else 0.4, 'num_ctx': self.ctx, 'num_predict': tokens * attempt}}
             if self.thinking: body['think'] = False
             t0 = time.time()
-            out = _http(self.url + '/api/chat', body)
+            out = _http(self.url + '/api/chat', body, timeout=getattr(self, 'timeout', 900))
             m = out.get('message') or {}
             self.last = {'secs': round(time.time() - t0, 1), 'prompt_tokens': out.get('prompt_eval_count'),
                          'answer_tokens': out.get('eval_count'), 'stop': out.get('done_reason'), 'attempt': attempt,
@@ -351,9 +424,19 @@ class Model:
         raise RuntimeError(f'{why} (in {self.last["secs"]:.0f} s, {self.last.get("prompt_tokens") or "?"} tokens of prompt, model {self.name})')
 
 
+def placement(ps, name):
+    """Where Ollama has the model loaded, from /api/ps: 'gpu', 'cpu', 'split' (part on each) or '' (not loaded)."""
+    for m in (ps or {}).get('models', []) or []:
+        if name in (m.get('name'), m.get('model')) or (m.get('name') or '').replace(':latest', '') == name:
+            size, vr = int(m.get('size') or 0), int(m.get('size_vram') or 0)
+            if vr <= 0: return 'cpu'
+            return 'gpu' if size and vr >= size * 0.95 else 'split'
+    return ''
+
+
 class NoModel:
     """No model engine: recorded tasks still replay; the agent just can't take over a failed step."""
-    def __init__(self, why): self.name, self.vision, self.installed, self.last, self.why, self.url, self.ctx = '(no model)', False, [], {}, why, '', 0
+    def __init__(self, why): self.name, self.vision, self.installed, self.last, self.why, self.url, self.ctx, self.note, self.gpu = '(no model)', False, [], {}, why, '', 0, '', 0
     def json(self, *a, **k): raise RuntimeError(self.why)
 
 
@@ -982,14 +1065,38 @@ class Agent:
         if rows: out.append('  Earlier steps:\n' + '\n'.join(rows))
         return '\n'.join(out)
 
+    async def check_placement(self):
+        """After the first answer: ask Ollama where the model really runs. On the processor, though a graphics card was
+        expected (a card pulled, a driver gone), say so, and switch to a small installed model for the rest of the run
+        when this one is big. Once a run."""
+        self.placed = True
+        if isinstance(self.m, NoModel) or not getattr(self.m, 'url', ''): return
+        try: where = placement(await asyncio.to_thread(_http, self.m.url + '/api/ps', None, 10), self.m.name)
+        except Exception: return
+        self.where = where
+        if where != 'cpu' or getattr(self.m, 'gpu', 0) < 2: return     # expected (the start said so) or on a card
+        rate = self.m.last.get('tok_s')
+        if not small_model(self.m.name, getattr(self.m, 'sizes', {})):
+            alt = next((c for c in CPU_PREFER if c in self.m.installed or c + ':latest' in self.m.installed), None)
+            if alt:
+                try: new = Model(self.m.url, alt, min(self.m.ctx, 8192), gpu=0, quiet=True)
+                except SystemExit: new = None
+                if new:
+                    self.io.emit('note', f'{self.m.name} is running on the processor, not a graphics card'
+                                 + (f' ({rate} tokens/s)' if rate else '') + f', so each step is slow. Switching to {alt} for the rest of this run.')
+                    self.m = new; return
+        self.io.emit('note', f'{self.m.name} is running on the processor, not a graphics card' + (f' ({rate} tokens/s)' if rate else '')
+                     + ', so each step takes longer.')
+
     def fallback(self):
         """Another installed model to try when this one keeps failing: the planner's model first, then the preferred list."""
         tried = getattr(self, 'tried', set()); tried.add(self.m.name); self.tried = tried
-        order = [os.environ.get('FK_MODEL', '')] + PREFER + ['lfm3:1.7b'] + self.m.installed
+        cpu = getattr(self.m, 'gpu', 2) < 2
+        order = (CPU_PREFER + [os.environ.get('FK_MODEL', '')] + PREFER if cpu else [os.environ.get('FK_MODEL', '')] + PREFER + ['lfm3:1.7b']) + self.m.installed
         for name in order:
             if name and name not in tried and (name in self.m.installed or name + ':latest' in self.m.installed):
                 try:
-                    alt = Model(self.m.url, name, self.m.ctx); tried.add(name); return alt
+                    alt = Model(self.m.url, name, self.m.ctx, gpu=getattr(self.m, 'gpu', None), quiet=True); tried.add(name); return alt
                 except SystemExit:
                     continue
         return None
@@ -1296,6 +1403,7 @@ class Agent:
         io = self.io
         io.emit('start', self.a.task, model=self.m.name, vision=self.m.vision, approve=self.a.approve,
                 learned=bool(self.learned), tasks=len(self.tasks), admin=os.environ.get('OCC_ADMIN') == '1')
+        if getattr(self.m, 'note', ''): io.emit('note', self.m.note)
         if io.ui == 'console':
             print(f'\033[90m  Using {self.m.name}{" (can see the screen)" if self.m.vision else ""}, {len(self.tasks)} ready-made tasks. '
                   f'Esc or the mouse in the top-left corner stops it.\033[0m', flush=True)
@@ -1349,6 +1457,7 @@ class Agent:
             lm = self.m.last
             io.emit('think', (dec.get('thinking') or '').strip()[:400] or '(no reason given)', secs=lm.get('secs'),
                     tokens=lm.get('answer_tokens'), prompt_tokens=lm.get('prompt_tokens'), tok_s=lm.get('tok_s'), model=self.m.name)
+            if not getattr(self, 'placed', False): await self.check_placement()   # where it really runs (once)
             key = (act, tgt, text, dec.get('task'), dec.get('path'),          # the same step means the same settings too
                    json.dumps(sorted((str(x.get('name')), str(x.get('value'))) for x in dec.get('params') or [] if isinstance(x, dict))))
             repeats = repeats + 1 if key == last_key else 0
@@ -2255,7 +2364,8 @@ class Agent:
         self.outcome, self.answer = outcome, text
         kind = {'done': 'done', 'stopped': 'stopped'}.get(outcome, 'gave_up')
         if outcome != 'done': self.io.emit(kind, text)
-        state = {'outcome': outcome, 'answer': text, 'task': self.a.task, 'model': self.m.name, 'steps': self.steps,
+        state = {'outcome': outcome, 'answer': text, 'task': self.a.task, 'model': self.m.name, 'ran_on': getattr(self, 'where', ''),
+                 'model_note': getattr(self.m, 'note', ''), 'steps': self.steps,
                  'questions': self.qa, 'max_risk': self.max_risk, 'allowed': sorted(self.allowed), 'notes': self.notes_added,
                  'learned': self.a.learned or '', 'time': now()}
         with open(os.path.join(self.dir, 'state.json'), 'w', encoding='utf-8') as f: json.dump(state, f, indent=1)
@@ -2597,7 +2707,7 @@ def main():
     ap.add_argument('--after', default='', help='an earlier run this one follows up on')
     ap.add_argument('--approve', choices=['cant_undo', 'changes', 'never'], default='cant_undo')
     ap.add_argument('--max-steps', type=int, default=30)
-    ap.add_argument('--ctx', type=int, default=16384)
+    ap.add_argument('--ctx', type=int, default=0, help='context size; default 16384 with a graphics card, 8192 without')
     ap.add_argument('--save-run', default='')
     ap.add_argument('--macro', default='', help='a recorded task (journey folder with macro.json) to replay')
     ap.add_argument('--params', default='', help='its values as JSON: {"name": "value"}, or @file.json')
@@ -2611,6 +2721,7 @@ def main():
     a = ap.parse_args()
     if a.search_runs: print(format_runs(search_runs(a.search_runs, n=10), a.search_runs)); sys.exit(0)
     if a.save_run: sys.exit(save_run(a.save_run))
+    if not a.ctx: a.ctx = 16384 if vram_gb() >= 8 else 8192     # less to work through on a processor (same as frontdoor.ps1)
     if a.draft_macro: sys.exit(draft_macro(a.draft_macro, a.ollama, a.model))
     if a.unattended or os.environ.get('FK_SCHEDULED') == '1': a.unattended = True
     if a.params.startswith('@'):                          # --params @file.json (Windows PowerShell 5.1 mangles quotes in arguments)

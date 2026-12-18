@@ -59,6 +59,35 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.22: OCC keeps working with no graphics card (RTX pulled, built-in graphics only)
+
+Seen 2026-12-18 on the developer's PC: with the RTX 4060 Ti pulled to test the Xeon's built-in Intel UHD P630,
+OCC stopped working. The NVIDIA driver's nvidia-smi was still installed and printed an error instead of a number;
+Get-VramGB cast that to a number and threw, so model selection (and test-platform.ps1's "This computer" check)
+stopped there. Ollama itself was fine: it leaves built-in graphics out by default and runs models on the processor.
+First worked out in a chat on that PC (built there as 7.10.20, not pushed); rebuilt here on the current main.
+
+- platform.ps1: Get-VramGB never throws. Only nvidia-smi lines that are numbers count, and a non-zero exit is 0.
+  Built-in graphics (Intel UHD/Iris, Radeon 780M/Vega, Intel Arc without a model number) count as 0, since they
+  share the RAM; before, an integrated Radeon could report 4 GB. OCC_VRAM_GB sets the number by hand. New
+  Get-GpuKind and Get-GpuSummary; test-platform.ps1 prints the graphics in one plain line.
+- llm.ps1: with no graphics card, Select-Model picks a small model (up to 5 GB) while one is installed, and Invoke-LLM
+  gives the model three times as long to answer. A model that only partly fits a card is never swapped: the 4060 ran
+  gemma4:12b with part of it on the processor, and that stays as it was.
+- The agent (occ_agent.py) is told the graphics memory by the page, the console and the phone (FK_VRAM_GB), or asks
+  nvidia-smi itself. With no graphics card it picks the first installed of gemma4:e4b, qwen3-vl:4b, qwen3.5:4b,
+  bonsai-2:4b, qwen3-vl:2b, lfm3:1.7b; a big model in settings.json (over 6.5 GB, like gemma4:12b) is swapped for it
+  for that run, and the run says so in plain words. Your setting stays; it is used again once a card is back. It
+  also gets a smaller context (8192) and 40 minutes a step instead of 15.
+- After the first answer the agent asks Ollama where the model really runs (/api/ps). On the processor though a card
+  was expected (a driver gone, a card not seen), it says so with the speed, and switches a big model for a small one.
+  state.json records ran_on and the note. The page's model line names the model that will really run.
+- Tests: guards_test.py (nvidia-smi's error text, the names of built-in and real cards, the choice for each case,
+  platform.ps1 and llm.ps1 agreeing with the agent), and gpu-fallback-test.ps1, run by the release check on GitHub's
+  Windows machine: a stand-in nvidia-smi that fails like a pulled card, a stand-in Ollama, Select-Model and one agent run.
+- Not tested on real hardware yet: a real model on the Xeon's processor, how fast each step is there, and Ollama's
+  own choice with the built-in graphics turned on (OLLAMA_IGPU_ENABLE=1).
+
 ## v7.10.21: what the claw family shipped lately, the parts that fit OCC
 
 Asked 2026-12-17: bring in the latest features of OpenClaw and its offshoots. Compared their releases from the last

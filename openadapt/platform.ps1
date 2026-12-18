@@ -5,7 +5,8 @@
 #   Get-SmartAppControl    Windows 11 Smart App Control state (off | on | evaluation | unknown | n/a), read-only
 #   Find-KitExe name       the kit's copy first, then the system's
 #   Get-KitPython          the kit's Python (agent, notices, add-ons)
-#   Get-VramGB / Get-RamGB graphics memory and RAM, cached
+#   Get-VramGB / Get-RamGB graphics memory and RAM, cached (OCC_VRAM_GB sets the first by hand)
+#   Get-GpuSummary         the graphics in one plain line, and whether models run on it or on the processor
 #   Open-KitUrl url        default browser
 #   Register-KitSchedule / Unregister-KitSchedule / Get-KitSchedules   Task Scheduler | launchd | crontab (all per-user)
 #   Unblock-KitFiles dir   remove download marks / ad-hoc sign / set execute bits
@@ -88,18 +89,21 @@ function Get-RamGB {
 }
 
 # Graphics memory a model can use. NVIDIA: nvidia-smi (all systems). Apple Silicon: memory is shared, and macOS lets the
-# GPU use about two thirds of it by default. AMD on Linux: amdgpu's sysfs. Windows AMD/Intel: the driver's report.
+# GPU use about two thirds of it by default. AMD on Linux: amdgpu's sysfs. Windows AMD/Intel: the driver's report, for a
+# card of its own only: built-in graphics (Intel UHD/Iris, Radeon Vega/780M, Intel Arc without a model number) share the
+# RAM and Ollama leaves them out by default, so they count as 0 and models run on the processor.
+# Seen 2026-12-18: with the RTX card pulled, nvidia-smi was still installed and printed an error instead of a number;
+# casting that to [double] threw, and model selection and test-platform.ps1 stopped there. Only lines that are
+# numbers count now, and nothing here throws. OCC_VRAM_GB = a number sets it by hand (tests, or to override a report).
 function Get-VramGB {
     $ErrorActionPreference = 'Continue'
     if ($null -ne $script:FkVram) { return $script:FkVram }
     $script:FkVram = 0
-    $p = Get-KitPlatform
-    if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        $mb = & nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | ForEach-Object { [double]$_ }
-        if ($mb) { $script:FkVram = [int][math]::Round((($mb | Measure-Object -Sum).Sum) / 1024) }
-    }
+    if ("$env:OCC_VRAM_GB" -match '^\s*\d+(\.\d+)?\s*$') { $script:FkVram = [int][math]::Floor([double]$env:OCC_VRAM_GB); return $script:FkVram }
+    try { $script:FkVram = Get-NvidiaVramGB } catch { $script:FkVram = 0 }
     if (-not $script:FkVram) {
         try {
+            $p = Get-KitPlatform
             if ($p.OS -eq 'macos' -and $p.Arch -eq 'arm64') { $script:FkVram = [int][math]::Floor((Get-RamGB) * 0.66) }
             elseif ($p.OS -eq 'linux') {
                 $t = Get-ChildItem /sys/class/drm/card*/device/mem_info_vram_total -ErrorAction SilentlyContinue |
@@ -107,12 +111,44 @@ function Get-VramGB {
                 if ($t.Maximum) { $script:FkVram = [int][math]::Floor($t.Maximum / 1GB) }
             }
             elseif ($p.IsWindows) {
-                $a = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'Radeon|Arc' } | Measure-Object AdapterRAM -Maximum
+                $a = Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { (Get-GpuKind $_.Name) -eq 'card' -and $_.Name -notmatch 'NVIDIA' } |
+                     Measure-Object AdapterRAM -Maximum
                 if ($a.Maximum) { $script:FkVram = [int][math]::Floor($a.Maximum / 1GB) }   # Windows caps this report at 4GB
             }
-        } catch { }
+        } catch { $script:FkVram = 0 }
     }
     $script:FkVram
+}
+# NVIDIA memory in GB from nvidia-smi, or 0: no nvidia-smi, a non-zero exit, or text that isn't a number (driver
+# installed with the card removed: "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver").
+function Get-NvidiaVramGB {
+    $ErrorActionPreference = 'Continue'
+    $exe = Get-Command nvidia-smi -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $exe) { return 0 }
+    $out = @(); $code = 1
+    try { $out = @(& $exe.Source --query-gpu=memory.total --format=csv,noheader,nounits 2>$null); $code = $LASTEXITCODE } catch { return 0 }
+    if ($code -ne 0) { return 0 }
+    $mb = @($out | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\d+(\.\d+)?$' } | ForEach-Object { [double]$_ })
+    if (-not $mb.Count) { return 0 }
+    [int][math]::Round((($mb | Measure-Object -Sum).Sum) / 1024)
+}
+# A graphics adapter's name -> 'card' (memory of its own, models can run on it), 'built-in' (shares the RAM) or 'none'
+# (a remote-desktop or basic display driver). Same rule as occ_agent.py gpu_kind; guards_test.py checks they agree.
+function Get-GpuKind([string]$Name) {
+    $n = "$Name"
+    if (-not $n.Trim() -or $n -match '(?i)basic display|basic render|remote display|indirect display|virtual|hyper-v|vmware|parsec|citrix') { return 'none' }
+    if ($n -match '(?i)nvidia|geforce|quadro|tesla|rtx|radeon\s*(\(tm\)\s*)?(rx|pro|vii)|firepro|arc(\(tm\))?\s*[ab]\d') { return 'card' }
+    if ($n -match '(?i)intel|uhd|iris|radeon|vega|adreno|apple|mali') { return 'built-in' }
+    'card'
+}
+# One plain line about the graphics, for test-platform.ps1 and the status page.
+function Get-GpuSummary {
+    $ErrorActionPreference = 'Continue'
+    $v = Get-VramGB
+    $names = @()
+    try { if ((Get-KitPlatform).IsWindows) { $names = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } } catch { }
+    $list = if ($names.Count) { ($names | ForEach-Object { "$_ ($(Get-GpuKind $_))" }) -join ', ' } else { 'graphics not listed' }
+    if ($v -ge 2) { "$list; models can use $v GB of graphics memory" } else { "$list; no graphics card for models, so they run on the processor" }
 }
 
 # ---- desktop ------------------------------------------------------------------------------
