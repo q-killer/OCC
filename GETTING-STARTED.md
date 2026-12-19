@@ -37,6 +37,12 @@ anything that can't be undone, like deleting or overwriting a file.
      your PC"*, click **More info**, then **Run anyway**. Windows warns like this about any unsigned script that came
      from the internet.
    - Don't right-click and "Run as administrator". It's meant to run as you.
+   - It installs into your own account's folder, `%LOCALAPPDATA%\OCC` (for example
+     `C:\Users\<you>\AppData\Local\OCC`), so it never needs administrator rights. To put it somewhere else, open
+     a command window in the unpacked folder and run `install-occ.bat -Dir D:\OCC`; with that folder itself as
+     `-Dir`, it sets up in place. A folder named `OCC` at the top of any drive is found and used by itself.
+   - Models already in the folder you run it from (`models\ollama`, from a kit you used before or a USB stick) are
+     brought over instead of downloaded again: moved if it's the same drive, copied from another drive.
 4. **Connect your phone while it downloads.** As soon as its files are in place (a minute or two), Open Cruise
    Control's page opens: connect Telegram now under **Modules > Phone notices** (see *Get notices on your phone* below).
    Meanwhile it downloads the model engine (Ollama), a small Python and the AI models that fit your PC; the setup

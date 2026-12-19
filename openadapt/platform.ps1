@@ -7,6 +7,7 @@
 #   Get-KitPython          the kit's Python (agent, notices, add-ons)
 #   Get-VramGB / Get-RamGB graphics memory and RAM, cached (OCC_VRAM_GB sets the first by hand)
 #   Get-GpuSummary         the graphics in one plain line, and whether models run on it or on the processor
+#   Move-KitModels from to Ollama models already in another kit folder: moved on the same drive, copied from another
 #   Open-KitUrl url        default browser
 #   Register-KitSchedule / Unregister-KitSchedule / Get-KitSchedules   Task Scheduler | launchd | crontab (all per-user)
 #   Unblock-KitFiles dir   remove download marks / ad-hoc sign / set execute bits
@@ -149,6 +150,40 @@ function Get-GpuSummary {
     try { if ((Get-KitPlatform).IsWindows) { $names = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } } catch { }
     $list = if ($names.Count) { ($names | ForEach-Object { "$_ ($(Get-GpuKind $_))" }) -join ', ' } else { 'graphics not listed' }
     if ($v -ge 2) { "$list; models can use $v GB of graphics memory" } else { "$list; no graphics card for models, so they run on the processor" }
+}
+
+# Ollama models already in another kit folder (the unpacked folder the installer runs from, or a USB stick), brought
+# into this kit so nothing is downloaded twice (asked 2026-12-19: "I'd prefer it move them rather than redownloading
+# gigs of data"). Same drive: moved (instant, no extra space). Another drive: copied, so a USB stick keeps its own
+# models; skipped when that would leave under 2 GB free. Files already here are kept. Blobs go first and the
+# manifests (which name the blobs) last, so a stop halfway never leaves a model listed without its data.
+# -> Files, GB, How ('moved' | 'copied' | '' when there was nothing to bring), Skipped (why not, or '').
+function Move-KitModels([string]$From, [string]$To, [switch]$Copy) {
+    $r = [pscustomobject]@{ Files = 0; GB = 0; How = ''; Skipped = '' }
+    if (-not $From -or -not $To -or -not (Test-Path -LiteralPath (Join-Path $From 'manifests') -PathType Container)) { return $r }
+    $From = [IO.Path]::GetFullPath($From).TrimEnd('\', '/'); $To = [IO.Path]::GetFullPath($To).TrimEnd('\', '/')
+    if ($From -ieq $To) { return $r }
+    $move = ([IO.Path]::GetPathRoot($From) -ieq [IO.Path]::GetPathRoot($To)) -and -not $Copy
+    $todo = @(Get-ChildItem -LiteralPath $From -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = $_.FullName.Substring($From.Length).TrimStart('\', '/')
+        if ($rel -notmatch '^(blobs|manifests)[\\/]') { return }
+        $dest = Join-Path $To $rel
+        if (-not (Test-Path -LiteralPath $dest)) { [pscustomobject]@{ File = $_; Dest = $dest; Last = [bool]($rel -match '^manifests') } }
+    } | Sort-Object Last)
+    if (-not $todo.Count) { return $r }
+    $bytes = [double](($todo | ForEach-Object { $_.File.Length } | Measure-Object -Sum).Sum)
+    if (-not $move) {
+        New-Item -ItemType Directory -Force $To | Out-Null
+        $free = try { (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($To))).AvailableFreeSpace } catch { [double]::MaxValue }
+        if ($free - $bytes -lt 2GB) { $r.Skipped = ('copying them needs {0:N1} GB and leaves under 2 GB free' -f ($bytes / 1GB)); return $r }
+    }
+    foreach ($t in $todo) {
+        New-Item -ItemType Directory -Force (Split-Path $t.Dest) | Out-Null
+        if ($move) { Move-Item -LiteralPath $t.File.FullName -Destination $t.Dest } else { Copy-Item -LiteralPath $t.File.FullName -Destination $t.Dest }
+        $r.Files++
+    }
+    $r.GB = [math]::Round($bytes / 1GB, 1); $r.How = $(if ($move) { 'moved' } else { 'copied' })
+    $r
 }
 
 # ---- desktop ------------------------------------------------------------------------------

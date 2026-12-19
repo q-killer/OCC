@@ -13,7 +13,8 @@
   Where it goes:  a kit that's already on this PC, if there is one: the folder the Open Cruise Control icon opens,
   or <drive>:\OCC / <drive>:\fieldkit on any local drive, or %LOCALAPPDATA%\OCC (if it finds more than one, it asks).
   Otherwise %LOCALAPPDATA%\OCC. -Dir <folder> always wins. Running it again updates the kit and keeps your settings,
-  tasks, logs and models.
+  tasks, logs and models. Models already in the folder it runs from (models\ollama) are moved over on the same drive,
+  or copied from another drive, instead of downloaded again.
 
   What it downloads (each from the project's own site, checked against its published SHA-256 by setup-platform.ps1):
       Ollama (model engine, about 1.5 GB) and Node.js (for the Microsoft 365 connector)
@@ -664,6 +665,15 @@ if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force -ErrorAction Silent
 . (Join-Path $Dir 'openadapt/platform.ps1')
 Unblock-KitFiles $Dir                                     # downloaded files carry Windows' "from the internet" mark
 New-Item -ItemType Directory -Force (Join-Path $Dir 'models/ollama') | Out-Null    # the front door points Ollama here
+# Models already in the kit folder this ran from (an unpacked kit that was used before, or a USB stick): brought over
+# instead of downloaded again. Moved on the same drive, copied from another (platform.ps1 Move-KitModels).
+if (-not $same -and $src -and (Test-Path -LiteralPath (Join-Path $src 'models/ollama/manifests'))) {
+    Set-Show kit run -Detail 'bringing over the models already in that folder'
+    $mv = try { Move-KitModels (Join-Path $src 'models/ollama') (Join-Path $Dir 'models/ollama') } catch { [pscustomobject]@{ How = ''; Skipped = $_.Exception.Message } }
+    if ($mv.How) { Done 'models found' "$($mv.How) $($mv.Files) files ($($mv.GB) GB) from $src, so they aren't downloaded again" }
+    elseif ($mv.Skipped) { Done 'models found' "not brought over from ${src}: $($mv.Skipped)" }
+    Set-Show kit ok -Detail ''
+}
 
 # Open Cruise Control's page now, not after the downloads: you can connect Telegram (and look around) while Ollama,
 # Python and the models come down. It reads this script's progress and leaves those to it until it is done.

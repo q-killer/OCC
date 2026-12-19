@@ -59,6 +59,21 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.23: the installer brings over models it already has, and says where it installs
+
+Asked 2026-12-19: the installer put OCC in %LOCALAPPDATA%\OCC though it ran from Desktop\OCC, which already held
+several models, and would have downloaded them all again ("I'd prefer it move them rather than redownloading gigs of
+data"). Installing into the account's own folder is on purpose (no administrator needed); downloading again wasn't.
+
+- install-occ.ps1: models in the folder it runs from (models\ollama) are brought into the install folder before
+  any download: moved on the same drive (instant, no extra space), copied from another drive so a USB stick keeps
+  its own, and skipped if a copy would leave under 2 GB free. Files already there are kept; blobs go before the
+  manifests that name them, so a stop halfway never lists a model without its data. Ollama then finds them and
+  skips those downloads. New platform.ps1 Move-KitModels.
+- GETTING-STARTED.md: the install steps say where it installs, how to choose another folder (-Dir, or an OCC folder
+  at the top of a drive) and that models already there are brought over.
+- Tests: models-move-test.ps1 (moved, kept, copied, nothing to bring), run by the release check.
+
 ## v7.10.22: OCC keeps working with no graphics card (RTX pulled, built-in graphics only)
 
 Seen 2026-12-18 on the developer's PC: with the RTX 4060 Ti pulled to test the Xeon's built-in Intel UHD P630,

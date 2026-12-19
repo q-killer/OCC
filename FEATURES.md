@@ -1,7 +1,7 @@
 # Open Cruise Control: features, and the code behind each
 
 One numbered list of what OCC does. Every file in the kit should serve one of these; a file that serves none is a
-candidate to remove. Line counts are as of 7.10.22 (2026-12-19). The kit runs only on what a Windows PC already
+candidate to remove. Line counts are as of 7.10.23 (2026-12-19). The kit runs only on what a Windows PC already
 trusts: Windows PowerShell 5.1 (built in, signed by Microsoft) and the kit's own embedded Python (signed by the
 Python Software Foundation). Nothing compiled of our own, so nothing for Smart App Control to judge as unknown.
 
@@ -95,15 +95,16 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 
 ## D. Keeping the kit itself healthy
 
-33. **Install** from the internet, no USB, no admin.  `install-occ.ps1` (907), `install-occ.bat`
+33. **Install** from the internet, no USB, no admin, into your own account's folder; models already in the folder it
+    runs from are brought over, not downloaded again.  `install-occ.ps1` (917), `install-occ.bat`
 34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
-35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (334), `setup-platform.ps1` (183),
+35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (369), `setup-platform.ps1` (183),
     `test-platform.ps1` (91)
 36. **The kit's own Python**, in its folder.  `openadapt/setup-openadapt.ps1` (71), `tools/prune-python.py` (80)
 37. **Integrity and signing**: every file's SHA-256, who signed what, signing with your Artifact Signing account.
     `tools/manifest.ps1` (143), `MANIFEST.txt`, `tools/audit-signatures.ps1` (131), `tools/sign-kit.ps1` (56)
 38. **Tests**: one release check over everything.  `tools/test-all.ps1` (64), `tools/occ-test/` (umbrella, guards,
-    Telegram, install race, restart, no graphics card), `tools/test-files.ps1`,
+    Telegram, install race, restart, no graphics card, models brought over), `tools/test-files.ps1`,
     `tools/tidy.ps1` (107, clears what the kit no longer uses)
 
 ## Overlaps to trim (minimal, one way to do each thing)
