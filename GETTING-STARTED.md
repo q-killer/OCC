@@ -20,7 +20,7 @@ anything that can't be undone, like deleting or overwriting a file.
   |---|---|
   | NVIDIA card with 12 GB+ of memory | the best experience (it installs gemma4:12b, which did best in testing) |
   | NVIDIA card with 8 GB | works, but slower, and some steps may take an extra try |
-  | No graphics card, 16 GB+ RAM | works, but each step takes longer |
+  | No graphics card (or built-in graphics only), 16 GB+ RAM | works with a smaller model; each step takes longer |
 
 - An internet connection for the install. After that it works offline.
 
@@ -31,7 +31,7 @@ anything that can't be undone, like deleting or overwriting a file.
    files.)
 2. **Unzip it to your Desktop or Documents.** Right-click the zip in Downloads, choose **Extract All...**, click
    **Browse...**, pick **Desktop** (or **Documents**), then **Extract**. You get a folder like
-   `Desktop\OCC-0.001-beta`. This is just the installer; you can delete it after step 5.
+   `Desktop\OCC-7.10.22`. This is just the installer; you can delete it after step 5.
 3. **Run the installer.** In the folder that opens, double-click **install-occ.bat**.
    - If Windows asks whether you want to run it, click **Run**. If it shows a blue box saying *"Windows protected
      your PC"*, click **More info**, then **Run anyway**. Windows warns like this about any unsigned script that came
@@ -139,7 +139,7 @@ while it's working goes to the task in progress.
 | "Only N GB free" | Free up space on that drive (25 GB is comfortable), then run install-occ.bat again. |
 | The install stopped halfway | Run install-occ.bat again. It picks up where it left off and keeps what's done. |
 | Setup shows a red item | Click the button next to it. If it stays red, the message underneath says why. |
-| It's very slow | Your PC is probably running the model without a graphics card. Short requests still work. |
+| It's very slow | Your PC is probably running the model without a graphics card. OCC then picks a smaller model and says so at the start of each request. Short requests still work. |
 | It keeps asking questions | Normal for long jobs. Answer with the buttons or type what you want. |
 
 Still stuck? Send the person who gave you OCC the install log at `%LOCALAPPDATA%\OCC\logs\install.log`, or the run

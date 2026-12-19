@@ -1,7 +1,7 @@
 # Open Cruise Control: features, and the code behind each
 
 One numbered list of what OCC does. Every file in the kit should serve one of these; a file that serves none is a
-candidate to remove. Line counts are as of 7.10.11 (2026-12-16). The kit runs only on what a Windows PC already
+candidate to remove. Line counts are as of 7.10.22 (2026-12-19). The kit runs only on what a Windows PC already
 trusts: Windows PowerShell 5.1 (built in, signed by Microsoft) and the kit's own embedded Python (signed by the
 Python Software Foundation). Nothing compiled of our own, so nothing for Smart App Control to judge as unknown.
 
@@ -12,10 +12,12 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    earlier steps and everything you told it; it checks the files it changed before it says done; it can look up what
    earlier runs did (past_runs, or `occ_agent.py --search-runs`); long output is saved whole; each step shows the
    model's speed in tokens a second; it answers in the language you wrote in.
-   `openadapt/agent/occ_agent.py` (2745), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (62),
+   `openadapt/agent/occ_agent.py` (2745), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
    `skills/figure-it-out.ps1` (52)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
-   no reopening what it already wrote down; no repeating a failed step.
+   no reopening what it already wrote down; no repeating a failed step; no saying it restarted or replugged
+   something it didn't. A restart, shutdown or sign-out always waits for a yes; a delete that would reach a drive
+   root or system folder is refused outright; curly quotes and hidden characters are fixed before a command runs.
    inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (658)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
@@ -41,18 +43,18 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 10. **Admin mode**: one task as administrator, only after Windows' own prompt, never unattended.
     `openadapt/admin-task.ps1` (93)
 11. **Voice**: OCC speaks and listens with Windows' own speech (whisper.cpp optional).
-    `openadapt/voice.ps1` (119), `tools/voice/setup-whisper.ps1` (65)
+    `openadapt/voice.ps1` (119), `tools/voice/setup-whisper.ps1` (69)
 
 ## B. Where you talk to it
 
 12. **The page**: OCC's window in your browser, served only to this computer (localhost, a token on every request).
-    `openadapt/frontdoor.ps1` (1048), `frontdoor.html` (935), `qr.js` (166)
+    `openadapt/frontdoor.ps1` (1060), `frontdoor.html` (937), `qr.js` (166)
 13. **The terminal**: the same agent without a browser.  `openadapt/console.ps1` (58)
 14. **The tray icon**: starts at sign-in, shows how OCC is doing, restarts the model engine, watches for restarts.
-    `tools/occ-tray.ps1` (197), `openadapt/status.ps1` (88)
+    `tools/occ-tray.ps1` (199), `openadapt/status.ps1` (91)
 15. **Telegram, in plain words**: the local model answers, a request runs at once (one that sends, replies as you,
     deletes, buys or submits waits for Run it), a run's questions come as buttons, results come back; connect with
-    "Is this you?". `openadapt/tg-doorman.ps1` (160), `tg-chat.ps1` (150), `tg-relay.ps1` (81), `tg-phone.ps1` (187),
+    "Is this you?". `openadapt/tg-doorman.ps1` (160), `tg-chat.ps1` (157), `tg-relay.ps1` (87), `tg-phone.ps1` (189),
     `telegram.ps1` (74)
 16. **Away mode**: while you're away it watches your messages and sends what it can't settle to your phone as
     A/B/C choices. `openadapt/away.ps1` (559), `away-lib.ps1` (106)
@@ -77,7 +79,7 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 25. **Files**: download and verify, copy to shares and prove it arrived.  `tools/fetch.ps1` (112), `put.ps1` (108)
 26. **Field-engineer reports**: PC health check, hardware inventory, Wi-Fi and network surveys, visit closeout notes,
     screenshots explained.  `skills/assess.ps1` (271), `tools/hw-inventory.ps1` (114), `wifi-survey.ps1` (71),
-    `network-survey.ps1` (166), `skills/closeout.ps1` (123), `skills/screenshot.ps1` (83)
+    `network-survey.ps1` (166), `skills/closeout.ps1` (123), `skills/screenshot.ps1` (62)
 27. **Records of what it did**: daily digest, activity report for a manager or an audit.
     `skills/digest.ps1` (43), `activity-report.ps1` (56)
 28. **Make and print parts**: describe a part, get STL + STEP (CadQuery), send G-code to the printer.
@@ -93,15 +95,16 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 
 ## D. Keeping the kit itself healthy
 
-33. **Install** from the internet, no USB, no admin.  `install-occ.ps1` (898), `install-occ.bat`
+33. **Install** from the internet, no USB, no admin.  `install-occ.ps1` (907), `install-occ.bat`
 34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
-35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (279), `setup-platform.ps1` (184),
-    `test-platform.ps1` (90)
+35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (334), `setup-platform.ps1` (183),
+    `test-platform.ps1` (91)
 36. **The kit's own Python**, in its folder.  `openadapt/setup-openadapt.ps1` (71), `tools/prune-python.py` (80)
 37. **Integrity and signing**: every file's SHA-256, who signed what, signing with your Artifact Signing account.
-    `tools/manifest.ps1` (143), `MANIFEST.txt`, `tools/audit-signatures.ps1` (131), `tools/sign-kit.ps1` (58)
-38. **Tests**: one release check over everything.  `tools/test-all.ps1` (67), `tools/occ-test/` (umbrella, guards,
-    Telegram, install race, restart), `tools/test-files.ps1`, `tools/tidy.ps1` (107, clears what the kit no longer uses)
+    `tools/manifest.ps1` (143), `MANIFEST.txt`, `tools/audit-signatures.ps1` (131), `tools/sign-kit.ps1` (56)
+38. **Tests**: one release check over everything.  `tools/test-all.ps1` (64), `tools/occ-test/` (umbrella, guards,
+    Telegram, install race, restart, no graphics card), `tools/test-files.ps1`,
+    `tools/tidy.ps1` (107, clears what the kit no longer uses)
 
 ## Overlaps to trim (minimal, one way to do each thing)
 
