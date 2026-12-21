@@ -22,7 +22,7 @@ if ($SelfTest) {
 if ($NoModel) { Say 'Model' $true 'skipped (-NoModel)'; exit 0 }
 $vram = Get-VramGB; $ram = Get-RamGB
 if (-not $Model) {
-    $Model = if ($vram -ge 8) { 'qwen3-vl:8b' } elseif ($vram -ge 4 -or $ram -ge 12) { 'qwen3-vl:4b' } else { 'qwen3-vl:2b' }
+    $Model = if ($vram -ge 8) { 'qwen3-vl:8b-instruct' } elseif ($vram -ge 4 -or $ram -ge 12) { 'qwen3-vl:4b-instruct' } else { 'qwen3-vl:2b-instruct' }   # -instruct: no long thinking first
 }
 $url = if ($env:FK_OLLAMA) { $env:FK_OLLAMA } else { 'http://127.0.0.1:11434' }
 $tags = try { @((Invoke-RestMethod "$url/api/tags" -TimeoutSec 5).models | ForEach-Object { $_.name }) } catch { $null }

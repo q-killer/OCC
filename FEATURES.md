@@ -1,7 +1,7 @@
 # Open Cruise Control: features, and the code behind each
 
 One numbered list of what OCC does. Every file in the kit should serve one of these; a file that serves none is a
-candidate to remove. Line counts are as of 7.10.23 (2026-12-19). The kit runs only on what a Windows PC already
+candidate to remove. Line counts are as of 7.10.24 (2026-12-21). The kit runs only on what a Windows PC already
 trusts: Windows PowerShell 5.1 (built in, signed by Microsoft) and the kit's own embedded Python (signed by the
 Python Software Foundation). Nothing compiled of our own, so nothing for Smart App Control to judge as unknown.
 
@@ -11,14 +11,16 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    step at a time; risky steps (send, delete, buy, install) wait for your OK. Long runs keep a short record of the
    earlier steps and everything you told it; it checks the files it changed before it says done; it can look up what
    earlier runs did (past_runs, or `occ_agent.py --search-runs`); long output is saved whole; each step shows the
-   model's speed in tokens a second; it answers in the language you wrote in.
-   `openadapt/agent/occ_agent.py` (2745), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
+   model's speed in tokens a second; it answers in the language you wrote in. A short request that names a
+   ready-made task ("play minesweeper on hard") runs it at once, with no model step; without screen control the
+   model is never offered the screen actions.
+   `openadapt/agent/occ_agent.py` (2861), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
    `skills/figure-it-out.ps1` (52)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step; no saying it restarted or replugged
    something it didn't. A restart, shutdown or sign-out always waits for a yes; a delete that would reach a drive
    root or system folder is refused outright; curly quotes and hidden characters are fixed before a command runs.
-   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (658)
+   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (738)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
    (no skill per site).
@@ -34,10 +36,11 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    inside `occ_agent.py` (learned-*, macro-*), `skills/learn-tool.ps1` (202, teach it a command-line tool)
 8. **Trust ladder**: each task earns watch → preview → automatic from its own clean record; irreversible ones never
    reach automatic. Nothing extra stored: worked out from the log each time.
-   `openadapt/trust.ps1` (64), `stats.ps1` (134), `skills/task-stats.ps1` (39)
+   `openadapt/trust.ps1` (65), `stats.ps1` (134), `skills/task-stats.ps1` (39)
 9. **Choosing the model** for this PC, and checking a new model before switching to it. With no graphics card
    (card pulled, built-in graphics only) it picks a small model, gives it more time and says so; a broken
-   nvidia-smi no longer stops it. `platform.ps1` (Get-VramGB, Get-GpuKind), `llm.ps1` (Select-Model),
+   nvidia-smi no longer stops it. qwen3-vl's -instruct editions are installed and preferred (the plain ones think
+   at length before every answer); a thinker that is all there is gets its thinking closed. `platform.ps1` (Get-VramGB, Get-GpuKind), `llm.ps1` (Select-Model),
    `occ_agent.py` (pick_model, check_placement), proven by `tools/occ-test/gpu-fallback-test.ps1`
    `openadapt/compare-models.ps1` (318), `bench-models.ps1` (99), `skills/gpu-vram.json`, `models.json`
 10. **Admin mode**: one task as administrator, only after Windows' own prompt, never unattended.
@@ -48,10 +51,13 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 ## B. Where you talk to it
 
 12. **The page**: OCC's window in your browser, served only to this computer (localhost, a token on every request).
-    `openadapt/frontdoor.ps1` (1060), `frontdoor.html` (937), `qr.js` (166)
+    Settings lists every check at once and fills each in as it is done; a setup that is under way shows as such.
+    `openadapt/frontdoor.ps1` (1096), `frontdoor.html` (963), `qr.js` (166)
 13. **The terminal**: the same agent without a browser.  `openadapt/console.ps1` (58)
 14. **The tray icon**: starts at sign-in, shows how OCC is doing, restarts the model engine, watches for restarts.
-    `tools/occ-tray.ps1` (199), `openadapt/status.ps1` (91)
+    While a task runs, a cyan dot and the step it is on; recent tasks and their answers, start the model engine,
+    check for updates, the logs folder.
+    `tools/occ-tray.ps1` (308), `openadapt/status.ps1` (91)
 15. **Telegram, in plain words**: the local model answers, a request runs at once (one that sends, replies as you,
     deletes, buys or submits waits for Run it), a run's questions come as buttons, results come back; connect with
     "Is this you?". `openadapt/tg-doorman.ps1` (160), `tg-chat.ps1` (157), `tg-relay.ps1` (87), `tg-phone.ps1` (189),
@@ -90,13 +96,13 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
     `tidy-windows.ps1` (46)
 31. **Games**: survey installed games, well-known mods, Playnite library, the game demo (plays Minesweeper,
     Solitaire, SkiFree). `tools/game-survey.ps1` (140), `game-mods.ps1` (227), `tools/playnite/` (142),
-    `skills/game-demo.ps1` (104), `openadapt/demo/` (1150)
+    `skills/game-demo.ps1` (108), `openadapt/demo/` (1150)
 32. **Field Nation helper** (Chrome extension): watches work orders by your rules.  `tools/fn-assist/chrome/` (15 files)
 
 ## D. Keeping the kit itself healthy
 
 33. **Install** from the internet, no USB, no admin, into your own account's folder; models already in the folder it
-    runs from are brought over, not downloaded again.  `install-occ.ps1` (917), `install-occ.bat`
+    runs from are brought over, not downloaded again.  `install-occ.ps1` (919), `install-occ.bat`
 34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
 35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (369), `setup-platform.ps1` (183),
     `test-platform.ps1` (91)

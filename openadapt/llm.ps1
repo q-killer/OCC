@@ -88,7 +88,7 @@ $script:FkModelTable = @(
 $script:FkCpuMaxGB = 5
 # The agent's models for a PC with no graphics card, best first. occ_agent.py CPU_PREFER is the same list
 # (guards_test.py checks); frontdoor.ps1 shows the one the agent will use from it.
-$script:FkCpuAgentModels = @('gemma4:e4b', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b', 'lfm3:1.7b')
+$script:FkCpuAgentModels = @('gemma4:e4b', 'qwen3-vl:4b-instruct', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b-instruct', 'qwen3-vl:2b', 'lfm3:1.7b')
 
 function Select-Model {
     param([ValidateSet('planner', 'coder', 'writer')][string]$Role = 'planner', [string]$Url, [string]$Backend = 'ollama')

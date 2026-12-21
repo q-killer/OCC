@@ -59,6 +59,34 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.24: fixes from the laptop run -- a named task runs at once, no long thinking, a busy sign in the tray
+
+Asked 2026-12-21 after a laptop run with no graphics card ("play minesweeper on hard", qwen3-vl:4b): about 32
+minutes of thinking around a 39-second game, each step 160-483 s, one answer that spent all 3000 tokens thinking,
+a first try at screen control that wasn't there, and no way to play hard.
+
+- The game task takes a level: game-demo.ps1 -Level easy|medium|hard (Beginner, Intermediate, Expert); the task card
+  has a level setting, so "hard" plays Expert.
+- A short request that plainly names a ready-made task (its id or title, or two of its keywords, one only it has,
+  every needed setting given) runs it at once, with no model step, and its own result is the answer. Never a task
+  that can't be undone, a recorded one, or a request that asks for more ("and email me..."): those go to the model.
+  tasks.json now carries each task's keywords for this.
+- Thinking: the plain qwen3-vl tags think at length before every answer, even when asked not to. The installer and
+  setup-agent.ps1 now fetch the -instruct editions (same size, straight answers), the agent prefers an installed
+  -instruct twin, and a thinker that is all there is gets an empty think block to answer from. Settings shows a
+  thinker as missing, and Add it fetches its -instruct edition.
+- No screen control (not Windows, hands.ps1 won't start, or OCC_NO_SCREEN=1): the model is never offered look,
+  click, open_app and the other screen actions, and is told to use commands, scripts and ready-made tasks.
+- Settings > This computer lists every check at once and fills each row in on its own (/api/setup/part); a row whose
+  setup window was opened shows as "setting up" until it's there.
+- The tray: while a task runs, the icon carries a cyan dot and its tooltip and menu say the step it is on (from the
+  run's own log, every 3 seconds). New menu items: Recent tasks (each shows its answer), Start the model engine,
+  Check for updates, Open the logs folder.
+- Checked: the 7.10.22 release zip has the agent that takes --voice. The laptop's "unrecognized arguments: --voice"
+  and its "screen control is not installed" message come from a build that isn't on GitHub.
+- Tests: guards_test.py (task matching, a whole run with no model, the level, thinking closed, the -instruct twin,
+  no screen actions without screen control). Not yet run on the laptop: the tray, the Settings rows, a real model.
+
 ## v7.10.23: the installer brings over models it already has, and says where it installs
 
 Asked 2026-12-19: the installer put OCC in %LOCALAPPDATA%\OCC though it ran from Desktop\OCC, which already held

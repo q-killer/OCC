@@ -722,24 +722,50 @@ $('status').onclick = () => { location.hash = '#settings'; };
 const chk = (ok, title, detail, extra = '') => `<div class="chk ${ok ? 'ok' : 'no'}"><div class="ic">${ok ? '&#10003;' : '!'}</div><div class="tx"><b>${esc(title)}</b><small>${detail}</small>${extra}</div></div>`;
 const runSetup = async (id, out) => { const r = await api('/api/setup/run', { id }); $(out).innerHTML = note(r); };
 let SETUP = null;
+// Every row is listed at once and checked on its own (asked 2026-12-21: the whole box sat on "Checking this
+// computer..." until the slowest check was done). A row whose setup window is open shows as under way.
+const pend = (id, t) => `<div class="chk" id="row-${id}"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>Checking…</small></div></div>`;
+const busy = (t, since) => `<div class="chk"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>Setting up in its own window (started ${since ? since + ' min' : 'just now'} ago). Press Check again when it says it's done.</small></div></div>`;
+const fill = (id, html) => { const r = $('row-' + id); if (r) r.outerHTML = html.replace('<div class="chk', `<div id="row-${id}" class="chk`); };
 async function openSetup() {
-  $('sBody').innerHTML = '<p><span class="spin"></span>Checking this computer…</p>';
-  const [W, S] = await Promise.all([api('/api/setup'), status()]);
-  if (!W || !W.steps) { $('sBody').innerHTML = note(W && W.message ? W : DEAD); return; }
-  SETUP = W; setupBar(W, S);
-  const sys = W.system, a = (S && S.agent) || {}, eng = W.steps.find(s => s.id === 'engine') || {};
-  const scr = W.addons.find(x => x.id === 'agent'), inst = W.installing;
+  const L = await api('/api/setup/part', { part: 'list' });
+  if (!L || !L.ok) { $('sBody').innerHTML = note(L && L.message ? L : DEAD); return; }
+  const inst = L.installing;
   const wait = t => `<div class="chk"><div class="ic"><span class="spin"></span></div><div class="tx"><b>${esc(t)}</b><small>The installer is setting this up.</small></div></div>`;
   $('sBody').innerHTML = `${inst ? `<div class="note" id="sInst"><span class="spin"></span>${instLine(inst)}</div>` : ''}
-    ${inst ? wait('Model engine and models') : chk(sys.ollama, 'Model engine (Ollama)', sys.ollama ? 'Running, on this computer only.' : 'Not running.', sys.ollama ? '' : '<button class="go small" data-run="model">Start it</button>')}
-    ${inst ? '' : chk(!!a.model, 'A model for the agent', a.model ? `Using <code>${esc(a.model)}</code>.` : (sys.ollama ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.'))}
-    ${inst ? wait('Python engine') : chk(eng.ok, 'Python engine', esc(eng.detail || ''), eng.ok ? '' : '<button class="go small" data-run="engine">Install it</button>')}
-    ${scr && !inst ? chk(scr.ok, 'A model that sees the screen', esc(scr.detail) + (scr.ok ? '' : ' · ' + esc(scr.size)), scr.ok ? '' : '<button class="go small" data-run="agent">Add it</button>') : ''}
-    ${chk(W.shortcut.ok, 'Desktop icon', esc(W.shortcut.detail), W.shortcut.can && !W.shortcut.ok ? '<button class="small" id="scBtn">Add it</button>' : '')}
-    <p class="hint">${esc(sys.ramGB)} GB memory${sys.vramGB ? ` · ${esc(sys.vramGB)} GB graphics memory` : ''}. Optional extras are under <a href="#modules/addons">Modules › Add-ons</a>.</p>`;
-  $('apMode').value = a.approve || 'cant_undo';
-  document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = () => runSetup(b.dataset.run, 'sMsgBox'));
-  if ($('scBtn')) $('scBtn').onclick = async () => { $('sMsgBox').innerHTML = note(await api('/api/shortcut', {})); };
+    ${inst ? wait('Model engine and models') : pend('model', 'Model engine (Ollama)') + pend('amodel', 'A model for the agent')}
+    ${inst ? wait('Python engine') : pend('engine', 'Python engine')}
+    ${L.windows && !inst ? pend('agent', 'A model that sees the screen') : ''}
+    ${pend('shortcut', 'Desktop icon')}
+    <p class="hint">${esc(L.ramGB)} GB memory${L.vramGB ? ` · ${esc(L.vramGB)} GB graphics memory` : ' · no graphics card for models (they run on the processor)'}. Optional extras are under <a href="#modules/addons">Modules › Add-ons</a>.</p>`;
+  const bind = () => {
+    document.querySelectorAll('#sBody [data-run]').forEach(b => b.onclick = () => runSetup(b.dataset.run, 'sMsgBox'));
+    if ($('scBtn')) $('scBtn').onclick = async () => { $('sMsgBox').innerHTML = note(await api('/api/shortcut', {})); };
+  };
+  let engOk = !!inst;
+  if (!inst) {
+    const M = await api('/api/setup/part', { part: 'model' }) || {};
+    fill('model', !M.ok && M.since != null ? busy('Model engine (Ollama)', M.since)
+      : chk(M.ok, 'Model engine (Ollama)', M.ok ? 'Running, on this computer only.' : 'Not running.', M.ok ? '' : '<button class="go small" data-run="model">Start it</button>'));
+    fill('amodel', chk(!!M.agent, 'A model for the agent', M.agent ? `Using <code>${esc(M.agent)}</code>.` : (M.ok ? 'No model installed: run the installer again, or <code>ollama pull gemma4:12b</code>.' : 'Shown once the model engine runs.')));
+    bind();
+    const E = await api('/api/setup/part', { part: 'engine' }) || {}; engOk = !!E.ok;
+    fill('engine', !E.ok && E.since != null ? busy('Python engine', E.since) : chk(E.ok, 'Python engine', esc(E.detail || ''), E.ok ? '' : '<button class="go small" data-run="engine">Install it</button>'));
+    bind();
+    if (L.windows) {
+      const A = await api('/api/setup/part', { part: 'agent' }) || {};
+      fill('agent', A.none ? '' : (!A.ok && A.since != null ? busy('A model that sees the screen', A.since)
+        : chk(A.ok, 'A model that sees the screen', esc(A.detail || '') + (A.ok ? '' : ' · ' + esc(A.size || '')), A.ok ? '' : '<button class="go small" data-run="agent">Add it</button>')));
+      bind();
+    }
+  }
+  const C = await api('/api/setup/part', { part: 'shortcut' }) || {};
+  fill('shortcut', chk(C.ok, 'Desktop icon', esc(C.detail || ''), C.can && !C.ok ? '<button class="small" id="scBtn">Add it</button>' : ''));
+  bind();
+  const S = await status();
+  SETUP = { installing: inst, done: L.done, steps: [{ id: 'engine', ok: engOk }] };
+  setupBar(SETUP, S);
+  $('apMode').value = ((S && S.agent) || {}).approve || 'cant_undo';
   if (inst) $('sUpd').textContent = 'Checked once the installer has finished.'; else api('/api/update/status').then(drawUpd);
   clearTimeout(instTimer);
   if (inst) instTimer = setTimeout(watchInstall, 3000);

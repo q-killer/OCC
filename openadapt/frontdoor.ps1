@@ -131,7 +131,7 @@ function Get-AgentModel {
         if ($script:FkCpuAgentModels -notcontains $s.model -and $row -and [double]$row.size -gt 6.5e9) { return $cpu[0] }
     }
     if ($s.model) { return $s.model }
-    foreach ($m in 'gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b') { if ($tags -contains $m) { return $m } }
+    foreach ($m in 'gemma4:12b', 'qwen3-vl:8b-instruct', 'qwen3-vl:8b', 'qwen3-vl:4b-instruct', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b-instruct', 'qwen3-vl:2b') { if ($tags -contains $m) { return $m } }
     if ($tags) { return (@($tags | Where-Object { $_ -notmatch 'embed' }) + @(''))[0] }
     ''
 }
@@ -278,6 +278,7 @@ function Get-UpdateView {
 # ---- setup wizard: the add-ons it can install, and the desktop shortcut ---------------------------------------
 $KitRoot = Split-Path $Here -Parent
 $ps1 = { param($rel, $a = '') "& '$((Join-Path $KitRoot $rel) -replace "'", "''")' $a" }
+$script:SetupStarted = @{}      # setup id -> when its window was opened (Settings shows "setting up" until it's there)
 $SetupActions = [ordered]@{
     engine     = @{ Title = 'the kit''s Python'; Cmd = $(if ($Plat.IsWindows) { & $ps1 'openadapt/setup-openadapt.ps1' } else { & $ps1 'setup-platform.ps1' '-OpenAdapt' }) }
     model      = @{ Title = 'the model engine'; Cmd = @"
@@ -315,8 +316,10 @@ function Get-AddonStatus {
                 detail = 'Describe a part, get a 3D-printable STL and a STEP file for CAD (CadQuery).' }
     if ($Plat.IsWindows) {
         $vm = Get-AgentModel
-        [ordered]@{ id = 'agent'; title = 'A model that sees the screen'; ok = [bool]($vm -match 'vl|gemma|llava|vision'); size = '2-6 GB model'
-                    detail = $(if ($vm) { "The agent uses $vm. " } else { '' }) + 'Seeing, clicking and typing are built into Windows (nothing to install); a model that can look at pictures makes the agent much better at screens, Citrix included.' }
+        # A qwen3-vl that thinks at length before every answer counts as missing: Add it fetches its -instruct edition.
+        $thinker = $vm -match '^qwen3-vl:' -and $vm -notmatch 'instruct'
+        [ordered]@{ id = 'agent'; title = 'A model that sees the screen'; ok = [bool]($vm -match 'vl|gemma|llava|vision' -and -not $thinker); size = '2-6 GB model'
+                    detail = $(if ($thinker) { "The agent uses $vm, which thinks at length before each answer (minutes on a processor). Add it fetches its -instruct edition: the same size, straight answers. " } elseif ($vm) { "The agent uses $vm. " } else { '' }) + 'Seeing, clicking and typing are built into Windows (nothing to install); a model that can look at pictures makes the agent much better at screens, Citrix included.' }
         [ordered]@{ id = 'whisper'; title = 'Better listening (Whisper)'; ok = (Test-Path (Join-Path $KitRoot 'tools/voice/whisper/whisper.json')); size = '150 MB'
                     detail = 'whisper.cpp and an English model, offline: understands spoken requests much better than the Windows recognizer.' }
         [ordered]@{ id = 'sigcheck'; title = 'Signature checks'; ok = [bool](Find-KitExe 'sigcheck64'); size = '2 MB'
@@ -735,6 +738,7 @@ function Invoke-Api($req) {
             if (Get-KitInstalling) { return [ordered]@{ ok = $false; message = 'The installer is still running and sets this up itself. Wait for it to finish (this page shows when).' } }
             if ($act.Windows -and -not $Plat.IsWindows) { return [ordered]@{ ok = $false; message = 'That one is for Windows.' } }
             $r = Start-Terminal $act.Cmd "setup-$($in.id)"
+            if ($r -eq 'opened') { $script:SetupStarted[[string]$in.id] = Get-Date }   # Settings shows it as under way
             return [ordered]@{ ok = ($r -eq 'opened'); message = $(if ($r -eq 'opened') { "A window opened for: $($act.Title). Come back and press Check again when it says it's done." } else { $r }) }
         }
         '^/api/shortcut$' { return (New-KitShortcut) }
@@ -851,6 +855,38 @@ function Invoke-Api($req) {
             $line = [ordered]@{ id = [string]$in.id; letter = [string]$in.letter; text = [string]$in.text; time = (Get-Date).ToString('o') } | ConvertTo-Json -Compress
             Add-Content -Path (Join-Path $AwayDir 'answers.jsonl') -Value $line -Encoding UTF8
             return [ordered]@{ ok = $true; message = 'Sent to away mode.' }
+        }
+        '^/api/setup/part$' {
+            # Settings > This computer, one row at a time (asked 2026-12-21: "Checking this computer..." sat there while
+            # everything was worked out in one go). 'list' answers at once; each row is then checked on its own, and a
+            # row whose setup window is open shows as under way.
+            $part = [string]$in.part
+            $since = $null
+            if ($script:SetupStarted.ContainsKey($part)) { $since = [int][math]::Floor(((Get-Date) - $script:SetupStarted[$part]).TotalMinutes) }
+            if ($since -ne $null -and $since -gt 120) { $since = $null }
+            switch ($part) {
+                'list' {
+                    return [ordered]@{ ok = $true; installing = (Get-KitInstalling); done = (Test-Path (Join-Path $Log 'onboarding-done'))
+                                       windows = [bool]$Plat.IsWindows; ramGB = (Get-RamGB); vramGB = (Get-VramGB) }
+                }
+                'model' {
+                    Start-KitOllama
+                    $up = Test-Ollama
+                    return [ordered]@{ ok = $up; agent = $(if ($up) { Get-AgentModel } else { '' }); since = $since }
+                }
+                'engine' {
+                    $py = [bool](Get-KitPython)
+                    return [ordered]@{ ok = $py; since = $since
+                                       detail = $(if ($py) { 'The agent, notices and the add-ons run on it.' } else { 'Run the installer again, or setup-openadapt.ps1 (Windows) / setup-platform.ps1 -OpenAdapt (Mac/Linux).' }) }
+                }
+                'agent' {
+                    $row = @(Get-AddonStatus | Where-Object { $_.id -eq 'agent' }) | Select-Object -First 1
+                    if (-not $row) { return [ordered]@{ ok = $true; none = $true } }
+                    $row.since = $since; return $row
+                }
+                'shortcut' { return (Test-KitShortcut) }
+            }
+            return [ordered]@{ ok = $false; message = "Unknown part: $part" }
         }
         '^/api/setup$' {   # the setup wizard's facts, worked out fresh each time
             $entries = @(Get-LogEntries $JLog)

@@ -12,7 +12,11 @@
     "solitaire",
     "skifree",
     "games",
-    "off"
+    "off",
+    "hard",
+    "expert",
+    "easy",
+    "beginner"
   ],
   "risk": "reversible",
   "summary": [
@@ -28,13 +32,21 @@
       "required": false,
       "pattern": "^(all|minesweeper|solitaire|skifree)?$",
       "default": "all"
+    },
+    {
+      "name": "level",
+      "description": "Minesweeper's difficulty, only if the user says one: easy, medium or hard (blank = medium)",
+      "required": false,
+      "pattern": "^(easy|beginner|medium|intermediate|hard|expert)?$",
+      "default": "medium"
     }
   ],
   "commands": [
     {
       "ps": "skills\\game-demo.ps1",
       "args": {
-        "Game": "{param:game}"
+        "Game": "{param:game}",
+        "Level": "{param:level}"
       }
     }
   ],

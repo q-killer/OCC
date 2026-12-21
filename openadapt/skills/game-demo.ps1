@@ -6,6 +6,7 @@
     game-demo.ps1                       all three
     game-demo.ps1 -Game skifree         one of minesweeper, solitaire, skifree
     game-demo.ps1 -Speed 2              faster (1 = easy to follow on a projector)
+    game-demo.ps1 -Game minesweeper -Level hard   Minesweeper at Expert (easy = Beginner, medium = Intermediate)
   Set up once: tools\demo\setup-demo.ps1 (SkiFree from its author, verified; Microsoft Minesweeper and Solitaire from
   the Store; Pillow for screen pictures). Stop at any time: Esc, or push the mouse into the top-left corner.
 
@@ -14,7 +15,10 @@
   tuned from the pictures (logs\demo\captures), then they can be played too.
   SkiFree: the original program, steered from screen pictures alone, 30 times a second.
 #>
-param([string]$Game = 'all', [double]$Speed = 1.0, [int]$Seconds = 30)
+param([string]$Game = 'all', [double]$Speed = 1.0, [int]$Seconds = 30, [string]$Level = 'intermediate')
+# Minesweeper's level, in the words people use (seen 2026-12-21: "hard" had no way past Intermediate).
+$Level = switch -Regex ("$Level".Trim().ToLower()) { '^(easy|beginner)$' { 'beginner' } '^(hard|expert|difficult)$' { 'expert' } default { 'intermediate' } }
+$LevelName = @{ beginner = 'Beginner (9x9, 10 mines)'; intermediate = 'Intermediate (16x16, 40 mines)'; expert = 'Expert (30x16, 99 mines)' }[$Level]
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 $Kit = Split-Path $Root -Parent
@@ -67,8 +71,8 @@ foreach ($g in $games) {
             $app = Get-StoreApp 'Microsoft.MicrosoftMinesweeper_*'
             if ($app) { $extra = Save-StorePictures 'minesweeper' $app 'Minesweeper' }
             Write-Host "  Playing the kit's own classic Minesweeper in a browser window (it runs from this computer, not online)." -ForegroundColor Gray
-            $r = Invoke-Play @('minesweeper', '--level', 'intermediate')
-            $line = switch ($r.result) { 'won' { "won Intermediate (16x16, 40 mines) in $($r.seconds)s: $($r.clicks) clicks, $($r.guesses) forced guess(es), try $($r.tries)" } default { "$($r.result): $($r.note)" } }
+            $r = Invoke-Play @('minesweeper', '--level', $Level)
+            $line = switch ($r.result) { 'won' { "won $LevelName in $($r.seconds)s: $($r.clicks) clicks, $($r.guesses) forced guess(es), try $($r.tries)" } default { "$($r.result): $($r.note)" } }
         }
         'solitaire' {
             Write-Host '>> Solitaire: a whole game of Klondike, dragging cards like a person; safe moves up first, then uncover hidden cards.' -ForegroundColor White

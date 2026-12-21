@@ -27,10 +27,23 @@ NOTES = os.path.join(LOGS, 'notes.jsonl')
 JOURNEYS = os.path.join(OA, 'journeys')
 # gemma4:12b first: in the Dec 2026 test runs qwen3-vl:8b ignored "think off" and spent its whole answer thinking on
 # most first steps (40-70 s lost each time), while gemma4:12b answered every step in 3-18 s and also reads the screen.
-PREFER = ['gemma4:12b', 'qwen3-vl:8b', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b']
+PREFER = ['gemma4:12b', 'qwen3-vl:8b-instruct', 'qwen3-vl:8b', 'qwen3-vl:4b-instruct', 'qwen3-vl:4b', 'gemma4:e4b', 'qwen3-vl:2b-instruct', 'qwen3-vl:2b']
 # With no graphics card for models (under 2 GB of its memory), these instead, best first: a 12B model on a processor
 # takes minutes a step (seen 2026-12-18, RTX pulled: gemma4:12b on 6 cores). Same list as llm.ps1 FkCpuAgentModels.
-CPU_PREFER = ['gemma4:e4b', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b', 'lfm3:1.7b']
+CPU_PREFER = ['gemma4:e4b', 'qwen3-vl:4b-instruct', 'qwen3-vl:4b', 'qwen3.5:4b', 'bonsai-2:4b', 'qwen3-vl:2b-instruct', 'qwen3-vl:2b', 'lfm3:1.7b']
+# Models that think at length before every answer even when asked not to (seen 2026-12-21 on a laptop with no
+# graphics card: qwen3-vl:4b took 160-483 s a step and once spent all 3000 tokens thinking). Their -instruct twin
+# (same size, same Ollama page) answers straight away, so it is used whenever it is installed; without it, the
+# thinking is closed for them before they start (an empty think block at the start of their answer).
+THINKS = re.compile(r'^qwen3-vl:(?!.*instruct)', re.I)
+CLOSED_THINK = '<think>\n\n</think>\n\n'
+
+
+def instruct_twin(name):
+    """qwen3-vl:4b -> qwen3-vl:4b-instruct (and :latest dropped); '' for a model that has no such twin."""
+    base = name[:-7] if name.endswith(':latest') else name
+    if not THINKS.match(base): return ''
+    return base.replace('-thinking', '') + '-instruct'
 SMALL_BYTES = 6.5e9          # a model file up to this size runs at a usable pace on a processor
 # Buttons a wizard or a long list is pressed through many times on purpose: not "going round in circles".
 # A script that pops up a File Explorer window (explorer.exe, Start-Process explorer, start .): new
@@ -343,6 +356,10 @@ def pick_model(names, wanted='', gpu=0.0, sizes=None, planner=''):
     sizes = sizes or {}
     has = lambda m: m in names or m + ':latest' in names
     cpu = gpu < 2
+    if wanted and instruct_twin(wanted) and has(instruct_twin(wanted)):
+        twin = instruct_twin(wanted)
+        return twin, (f'Using {twin}, the version of {wanted} that answers without thinking at length first '
+                      f'(the same model otherwise); your setting stays {wanted}.')
     small = next((m for m in CPU_PREFER if has(m)), None)
     if wanted:
         if not cpu or small_model(wanted, sizes): return wanted, ''
@@ -356,6 +373,11 @@ def pick_model(names, wanted='', gpu=0.0, sizes=None, planner=''):
            next((t for t in sorted(names) if 'embed' not in t and not t.endswith(':latest')), None) or \
            next((t for t in sorted(names) if 'embed' not in t), None)
     if not name: return None, ''
+    if instruct_twin(name) and has(instruct_twin(name)): name = instruct_twin(name)
+    if cpu and THINKS.match(name):
+        return name, (f'No graphics card for models on this PC, and {name} thinks at length before each answer, which takes '
+                      f'minutes on a processor. OCC closes its thinking for it; {instruct_twin(name)} (the same size, '
+                      'answers straight away) would be faster: Settings > This computer > A model that sees the screen > Add it.')
     if cpu and not small_model(name, sizes):
         return name, (f'No graphics card for models on this PC: {name} runs on the processor, so each step is slow. '
                       f'A small model ({CPU_PREFER[0]} or {CPU_PREFER[1]}) would be much faster: Setup > Model downloads one.')
@@ -389,8 +411,10 @@ class Model:
         if image is not None and self.vision: msg['images'] = [base64.b64encode(image).decode()]
         why = ''
         for attempt in (1, 2):                                 # the second try gets twice the room
+            msgs = [{'role': 'system', 'content': system}, msg]
+            if THINKS.match(self.name): msgs.append({'role': 'assistant', 'content': CLOSED_THINK})   # answer, don't think
             body = {'model': self.name, 'stream': False, 'format': schema, 'keep_alive': '20m',
-                    'messages': [{'role': 'system', 'content': system}, msg],
+                    'messages': msgs,
                     'options': {'temperature': 0.2 if attempt == 1 else 0.4, 'num_ctx': self.ctx, 'num_predict': tokens * attempt}}
             if self.thinking: body['think'] = False
             t0 = time.time()
@@ -440,6 +464,7 @@ class NoModel:
     def json(self, *a, **k): raise RuntimeError(self.why)
 
 
+SCREEN_ACTIONS = ('look', 'click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open_app', 'switch_to', 'sign_in', 'check_photos')
 ACTION_NAMES = ['shell', 'python', 'write_file', 'append_file', 'use_task', 'look', 'click', 'double_click', 'right_click', 'type', 'key',
                 'scroll', 'open_app', 'switch_to', 'wait', 'sign_in', 'check_photos', 'past_runs', 'ask_user', 'remember', 'done', 'give_up']
 # What the agent acts on comes first and "thinking" last, capped: a model that rambles runs out of room in its
@@ -950,6 +975,9 @@ class Agent:
         self.held, self.unanswered = set(), 0          # paths a refused or unanswered step would have changed
         self.els, self.last_png, self.look_n = [], None, 0
         self.hands = None; self.errlog = None
+        # Screen control needs Windows and hands.ps1; OCC_NO_SCREEN=1 switches it off. Without it the model is never
+        # offered the screen actions (seen 2026-12-21: a run spent its first 8 minutes on open_app it couldn't use).
+        self.no_screen = not (WIN and os.path.exists(os.path.join(OA, 'hands.ps1'))) or os.environ.get('OCC_NO_SCREEN') == '1'
         self.macro = None; self.macro_note = ''
         if getattr(a, 'macro', ''):
             with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: self.macro_j = json.load(f)
@@ -985,6 +1013,13 @@ class Agent:
             self.soul = 'You operate this Windows PC for the person and finish what they ask, one careful step at a time.'
 
     # -- the prompt
+    def decide_schema(self):
+        """DECIDE, without the screen actions where screen control isn't available (the model can't even pick them)."""
+        if not getattr(self, 'no_screen', False): return DECIDE
+        d = json.loads(json.dumps(DECIDE))
+        d['properties']['action']['enum'] = [x for x in ACTION_NAMES if x not in SCREEN_ACTIONS]
+        return d
+
     def system(self):
         cat = ''
         if self.tasks:
@@ -995,6 +1030,9 @@ class Agent:
                             ('  (cannot be undone)' if t.get('risk') == 'irreversible' else ''))
             cat = '\n# Ready-made tasks (use_task; * = needed)\n' + '\n'.join(rows)
         plat = 'Windows' if WIN else sys.platform
+        if getattr(self, 'no_screen', False):
+            cat += ('\n\n# No screen control on this computer\n  look, click, double_click, right_click, type, key, scroll, open_app, '
+                    'switch_to, sign_in and check_photos are not available here. Use commands, scripts and the ready-made tasks.')
         return f'{self.soul}\n\n{ACTIONS}\n{cat}\n\n# This computer\n  {plat}, user {os.environ.get("USERNAME") or os.environ.get("USER", "?")}, ' \
                f'{now()}, work folder {self.work}'
 
@@ -1133,7 +1171,10 @@ class Agent:
             self.io.emit('note', f'Could not check mouse trails ({e}); if they are on, screen reading may misplace the pointer.')
 
     async def hcall(self, cmd, timeout=60, **args):
-        await self.ensure_hands()
+        try: await self.ensure_hands()
+        except Exception:
+            self.no_screen = True                     # it won't start: stop offering the screen for the rest of the run
+            raise
         return await asyncio.to_thread(self.hands.call, cmd, timeout, **args)
 
     async def look(self, read=False):
@@ -1411,6 +1452,10 @@ class Agent:
         if self.macro:
             r = await self.replay_first()
             if r: return r
+        elif not self.learned and not self.before:
+            r = await self.run_direct()
+            if r: return r
+            if self.log: n = len(self.log)
         while True:
             if io.stopped(): return self.finish('stopped', 'Stopped by you.')
             for s in io.take_says():
@@ -1426,7 +1471,7 @@ class Agent:
                 # A daemon thread, so a stopped run exits at once instead of waiting out the model's answer.
                 box, sysm, prm = {}, self.system(), self.prompt()
                 def think():
-                    try: box['r'] = self.m.json(sysm, prm, DECIDE, image=img)
+                    try: box['r'] = self.m.json(sysm, prm, self.decide_schema(), image=img)
                     except Exception as e: box['e'] = e
                 th = threading.Thread(target=think, daemon=True); th.start()
                 while th.is_alive():
@@ -1502,6 +1547,32 @@ class Agent:
                 if ans.strip().lower() in ('stop', 'stop here'): return self.finish('stopped', 'You asked me to stop. ' + detail)
                 self.qa.append({'q': 'stuck', 'a': ans}); self.log.append({'n': n, 'do': 'asked for help (stuck)', 'result': f'the person says: {ans}'})
                 self._stuck = 0
+
+    async def run_direct(self):
+        """A request that plainly names one ready-made task ("play minesweeper on hard") runs it at once, with no model
+        step (seen 2026-12-21: 32 minutes of thinking around a 39-second game on a laptop with no graphics card). When it
+        finishes cleanly, its result is the answer; otherwise the model takes over with the task's output in front of it.
+        None = carry on with the model; otherwise the finished outcome."""
+        hit = match_task(self.a.task, self.tasks)
+        if not hit: return None
+        task, params = hit
+        io = self.io
+        shown = ', '.join(f'{k}={v}' for k, v in params.items() if v)
+        io.emit('think', f'The request names the ready-made task "{task.get("title") or task["id"]}"'
+                + (f' ({shown})' if shown else '') + ': running it straight away, with no model step.', model='(none)')
+        dec = {'action': 'use_task', 'task': task['id'], 'params': [{'name': k, 'value': v} for k, v in params.items()],
+               'text': '', 'target': 0, 'path': '', 'risk': 'none', 'thinking': 'named in the request'}
+        try: res = await self.do(1, 'use_task', '', 0, 'none', dec)
+        except Exception as e:
+            io.emit('error', f'use_task failed: {e}'); res = f'FAILED: {e}'
+        if isinstance(res, tuple): return self.finish(*res)
+        self.seen.append(res)
+        self.log.append({'n': 1, 'do': describe(dec), 'result': res})
+        if res.startswith('exit 0') and not re.search(r'Result:\s*(fail|error)|cancelled|stopped before', res, re.I):
+            answer = task_answer(res) or f'Done: "{task.get("title") or task["id"]}" finished.'
+            io.emit('done', answer)
+            return self.finish('done', answer)
+        return None
 
     async def replay_first(self):
         """--macro: replay the recording exactly. Only if a step fails does the model take over (with the description,
@@ -2397,6 +2468,51 @@ def clip(out, head=2400, tail=2000, keep=''):
         how = ('To read a long file, read it in parts: Get-Content <file> | Select-Object -Skip <n> -First 80, or Select-String '
                'for the lines you need')
     return out[:head] + f'\n... ({cut.count(chr(10)) + 1} lines / {len(cut)} characters in the middle not shown. {how}) ...\n' + out[-tail:]
+
+def match_task(request, tasks):
+    """(task, params) when a short request plainly names one ready-made task, else None. Plainly: its id or title,
+    or two of its keywords with at least one that no other task has, and more than any other task. Never a task that
+    can't be undone, one that is a recorded macro, a request that asks for more than the task (and, then, commas),
+    or one whose needed settings the request doesn't give. A setting with a fixed list of values (game =
+    minesweeper|solitaire|skifree) is filled from the request's words; the rest keep their defaults."""
+    req = (request or '').strip().lower()
+    words = re.findall(r"[a-z0-9][a-z0-9+'-]*", req)
+    if not words or len(words) > 12 or re.search(r'[,;:]|\b(and|then|after|also|plus|email|send|tell|save|write|report)\b', req):
+        return None
+    wset = set(words)
+    owners = {}
+    for t in tasks or []:
+        for k in {str(x).lower() for x in t.get('keywords') or []}: owners.setdefault(k, set()).add(t['id'])
+    scored = []
+    for t in tasks or []:
+        if t.get('risk') == 'irreversible' or t.get('macro'): continue
+        named = t['id'].lower() in req or (t.get('title') and t['title'].lower() in req)
+        keys = {str(x).lower() for x in t.get('keywords') or []} & wset
+        own = {k for k in keys if owners.get(k) == {t['id']}}
+        if named or (len(keys) >= 2 and own): scored.append((100 if named else len(keys) + len(own), t))
+    if not scored: return None
+    scored.sort(key=lambda x: -x[0])
+    if len(scored) > 1 and scored[1][0] >= scored[0][0]: return None
+    task, params = scored[0][1], {}
+    for p in task.get('params') or []:
+        m = re.fullmatch(r'\^\(([a-z0-9|_ -]+)\)\??\$', p.get('pattern') or '')
+        val = ''
+        if m: val = next((v for v in m.group(1).split('|') if v and v in wset), '')
+        if not val and p.get('required') and not p.get('default'): return None
+        params[p['name']] = val or (p.get('default') or '')
+    return task, params
+
+
+def task_answer(out):
+    """A ready-made task's own result lines, as the answer: what it printed after its summary heading, or its last
+    few lines, without the plan header, commands and the bare "Result: ok"."""
+    body = re.sub(r'^exit \d+\n', '', out or '')
+    lines = [l.strip() for l in body.splitlines() if l.strip() and not l.lstrip().startswith(('>', 'PLAN', 'Result: ok'))]
+    if not lines: return ''
+    for i, l in enumerate(lines):
+        if re.match(r'(demo )?summary\b', l, re.I): lines = lines[i + 1:] or lines; break
+    return ' '.join(lines[-4:])[:600]
+
 
 def describe(dec, el=None, task=None):
     act, text = dec.get('action'), str(dec.get('text') or '')

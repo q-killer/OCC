@@ -56,6 +56,7 @@ function Export-AgentTasks([string]$Root, [string]$Path) {
     $rows = @(Get-KitJourneys $Root | Where-Object { $_.id -notin 'figure-it-out', 'teach-new' -and $_.id -notlike 'learned-*' } | ForEach-Object {
         $first = ([string]$_.description -split '(?<=\.)\s')[0]
         [ordered]@{ id = $_.id; title = $_.title; risk = [string]$_.risk; macro = $(if (Get-MacroCommand $_) { $_.dir } else { '' })
+                    keywords = @(@($_.keywords) | Where-Object { $_ } | ForEach-Object { [string]$_ })
                     summary = $(if ($_.blurb) { [string]$_.blurb } else { $first.Substring(0, [math]::Min(200, $first.Length)) })
                     params = @(@($_.params) | Where-Object { $_ } | ForEach-Object { [ordered]@{ name = $_.name; description = [string]$_.description; required = [bool]$_.required; default = [string]$_.default; pattern = [string]$_.pattern } }) }
     })

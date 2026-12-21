@@ -812,7 +812,9 @@ else {
         # Same fit rule as llm.ps1: on the graphics card if it fits, otherwise in RAM when there's no real graphics card.
         # The agent's model sees the screen (qwen3-vl); lfm3 + the embedding model route away-mode and scheduled requests.
         $Models = @('qwen3-embedding:0.6b', 'lfm3:1.7b')
-        $Models += if ($vram -ge 8) { 'qwen3-vl:8b' } elseif ($vram -ge 4 -or $ram -ge 12) { 'qwen3-vl:4b' } else { 'qwen3-vl:2b' }
+        # The -instruct editions: the plain qwen3-vl tags think at length before every answer even when asked not to
+        # (seen 2026-12-21: 160-483 s a step on a laptop's processor). Same size, same pictures, straight answers.
+        $Models += if ($vram -ge 8) { 'qwen3-vl:8b-instruct' } elseif ($vram -ge 4 -or $ram -ge 12) { 'qwen3-vl:4b-instruct' } else { 'qwen3-vl:2b-instruct' }
         if ($vram -ge 11 -or ($vram -lt 2 -and $ram -ge 22)) { $Models += 'gemma4:12b' }   # 24 GB PCs report 22-23 (memory kept for graphics)
     }
     Step "Models for this PC ($vram GB graphics memory, $ram GB RAM): $($Models -join ', ')"
@@ -831,7 +833,7 @@ else {
     if (-not (& $up)) { Done 'models' "FAILED: Ollama didn't start"; Set-Show models bad }
     else {
         $env:OLLAMA_HOST = '127.0.0.1:11434'
-        $sizeGB = @{ 'qwen3-embedding:0.6b' = 0.7; 'lfm3:1.7b' = 1.7; 'gemma4:e4b' = 9.5; 'gemma4:12b' = 8; 'qwen3-vl:8b' = 6.1; 'qwen3-vl:4b' = 3.3; 'qwen3-vl:2b' = 1.9 }
+        $sizeGB = @{ 'qwen3-embedding:0.6b' = 0.7; 'lfm3:1.7b' = 1.7; 'gemma4:e4b' = 9.5; 'gemma4:12b' = 8; 'qwen3-vl:8b' = 6.1; 'qwen3-vl:4b' = 3.3; 'qwen3-vl:2b' = 1.9; 'qwen3-vl:8b-instruct' = 6.2; 'qwen3-vl:4b-instruct' = 3.3; 'qwen3-vl:2b-instruct' = 1.9 }
         $k = 0
         foreach ($m in $Models) {
             $k++

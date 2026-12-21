@@ -654,5 +654,85 @@ asyncio.run(pa.check_placement())
 check('no card expected (the start already said so): nothing more to say', not said and pa.m.name == 'gemma4:e4b')
 m._http, m.Model = real_http, real_model
 
+print('== laptop fixes (2026-12-21): a named task runs at once, thinking closed, screen actions only with a screen')
+tk = [{'id': 'game-demo', 'title': 'Show off: play Minesweeper, Solitaire and SkiFree', 'risk': 'reversible', 'macro': '',
+       'keywords': ['demo', 'show', 'play', 'game', 'minesweeper', 'solitaire', 'skifree', 'games', 'off', 'hard', 'expert', 'easy', 'beginner'],
+       'params': [{'name': 'game', 'required': False, 'default': 'all', 'pattern': '^(all|minesweeper|solitaire|skifree)?$'},
+                  {'name': 'level', 'required': False, 'default': 'medium', 'pattern': '^(easy|beginner|medium|intermediate|hard|expert)?$'}]},
+      {'id': 'web-search', 'title': 'Look something up on the web', 'risk': 'read', 'macro': '', 'keywords': ['search', 'look', 'web', 'find'],
+       'params': [{'name': 'query', 'required': True, 'default': '', 'pattern': ''}]},
+      {'id': 'send-report', 'title': 'Send the report', 'risk': 'irreversible', 'macro': '', 'keywords': ['report', 'mail', 'weekly'], 'params': []}]
+hit = m.match_task('Play Minesweeper on hard', tk)
+check('"Play Minesweeper on hard" runs game-demo at once, game=minesweeper, level=hard',
+      hit and hit[0]['id'] == 'game-demo' and hit[1] == {'game': 'minesweeper', 'level': 'hard'}, str(hit and hit[1]))
+hit = m.match_task('play solitaire', tk)
+check('"play solitaire": game=solitaire, level keeps its default', hit and hit[1] == {'game': 'solitaire', 'level': 'medium'}, str(hit and hit[1]))
+check('a request that asks for more than the task goes to the model', m.match_task('play minesweeper and email me the time', tk) is None)
+check('one generic word is not enough ("show me my disk space")', m.match_task('show me my disk space', tk) is None)
+check('a task whose needed setting the request does not give goes to the model', m.match_task('web-search', tk) is None)
+check('a task that cannot be undone never runs without the model', m.match_task('send-report weekly report', tk) is None)
+check('a long request goes to the model', m.match_task('play minesweeper but first close every window that is open on the screen right now ok', tk) is None)
+out = ('exit 0\n\n  OPEN CRUISE CONTROL - GAME DEMO\n>> Minesweeper: opens every square\n   won Expert (30x16, 99 mines) in 81.2s: 300 clicks\n\n'
+       '  Demo summary\n   Minesweeper  won Expert (30x16, 99 mines) in 81.2s: 300 clicks, 2 forced guess(es), try 1\n\nResult: ok\n')
+check('the task\'s own summary is the answer', m.task_answer(out).startswith('Minesweeper  won Expert (30x16, 99 mines)'), m.task_answer(out))
+
+# the whole run: no model at all (NoModel raises if asked), the task's result is the answer
+rd = tempfile.mkdtemp(prefix='occ-direct-')
+tf = os.path.join(rd, 'tasks.json'); json.dump(tk, open(tf, 'w'))
+args = types.SimpleNamespace(task='play minesweeper on hard', tasks=tf, learned='', after='', approve='never', max_steps=5, ctx=8192,
+                             macro='', params='', unattended=False, approved=False, repair_ok=False, ui='page', voice=False, model='',
+                             ollama='', log_journey=False)
+ran = []
+real_run_task = m.run_task
+m.run_task = lambda task, params, io, work: (ran.append((task['id'], dict(params))) or (0, out))
+try:
+    ag = m.Agent(args, m.NoModel('no model in this test'), m.IO('page', rd), rd)
+    outcome = asyncio.run(ag.run())
+except Exception as e:
+    outcome = f'crashed: {e}'
+m.run_task = real_run_task
+st = json.load(open(os.path.join(rd, 'state.json'))) if os.path.exists(os.path.join(rd, 'state.json')) else {}
+check('a named task runs with no model step and finishes done', outcome == 'done' and st.get('outcome') == 'done', f'{outcome} {st.get("answer")}')
+check('...with the settings from the request', ran == [('game-demo', {'game': 'minesweeper', 'level': 'hard'})], str(ran))
+check('...and its own result as the answer', 'won Expert' in st.get('answer', ''), st.get('answer', ''))
+
+gd = open(os.path.join(OA_DIR, 'skills', 'game-demo.ps1'), encoding='utf-8').read()
+jj = json.load(open(os.path.join(OA_DIR, 'journeys', '19-game-demo', 'journey.json'), encoding='utf-8-sig'))
+check('game-demo.ps1 takes -Level and maps hard to Expert', "'^(hard|expert|difficult)$' { 'expert' }" in gd and "'--level', $Level" in gd)
+check('the game task passes the level through', jj['commands'][0]['args'].get('Level') == '{param:level}' and any(p['name'] == 'level' for p in jj['params']))
+check('tasks.json carries each task\'s keywords', 'keywords = @(' in open(os.path.join(OA_DIR, 'trust.ps1'), encoding='utf-8-sig').read())
+
+check('qwen3-vl:4b thinks; its -instruct twin does not', m.THINKS.match('qwen3-vl:4b') and not m.THINKS.match('qwen3-vl:4b-instruct') and not m.THINKS.match('gemma4:e4b'))
+check('the twin of qwen3-vl:4b is qwen3-vl:4b-instruct', m.instruct_twin('qwen3-vl:4b') == 'qwen3-vl:4b-instruct' and m.instruct_twin('qwen3-vl:8b:latest'.replace(':latest', '')) == 'qwen3-vl:8b-instruct')
+lap = {'qwen3-vl:4b', 'lfm3:1.7b'}
+name, note = m.pick_model(lap, '', 0, {'qwen3-vl:4b': 3.3e9, 'lfm3:1.7b': 1.2e9})
+check('the laptop (qwen3-vl:4b only, no card): it is used, its thinking is closed, and it says how to get the faster twin',
+      name == 'qwen3-vl:4b' and 'qwen3-vl:4b-instruct' in note and 'Add it' in note, f'{name} {note}')
+name, note = m.pick_model(lap | {'qwen3-vl:4b-instruct'}, '', 0, {})
+check('with the twin installed, the twin is picked', name == 'qwen3-vl:4b-instruct', name)
+name, note = m.pick_model(lap | {'qwen3-vl:4b-instruct'}, 'qwen3-vl:4b', 16, {})
+check('qwen3-vl:4b in settings and the twin installed: the twin, and the setting stays', name == 'qwen3-vl:4b-instruct' and 'setting stays qwen3-vl:4b' in note, note)
+sent = []
+real_http = m._http
+def fake_http(url, body=None, timeout=900):
+    if url.endswith('/api/tags'): return {'models': [{'name': 'qwen3-vl:4b', 'size': 3.3e9}]}
+    if url.endswith('/api/show'): return {'capabilities': ['completion', 'vision', 'thinking']}
+    sent.append(body); return {'message': {'content': json.dumps({'action': 'done', 'text': 'x'})}, 'done_reason': 'stop'}
+m._http = fake_http
+try:
+    mm = m.Model('http://127.0.0.1:1', '', 8192, gpu=0)
+    mm.json('sys', 'user', m.DECIDE)
+    check('a thinker gets an empty think block to answer from (its thinking closed for it)',
+          sent and sent[-1]['messages'][-1] == {'role': 'assistant', 'content': m.CLOSED_THINK} and sent[-1].get('think') is False, str(sent[-1]['messages'][-1] if sent else ''))
+finally:
+    m._http = real_http
+
+sa = object.__new__(m.Agent); sa.no_screen = True
+enum = sa.decide_schema()['properties']['action']['enum']
+check('no screen control: the model is never offered look, click, open_app...', not set(m.SCREEN_ACTIONS) & set(enum) and 'use_task' in enum and 'shell' in enum)
+check('...and the full list is untouched for other runs', 'click' in m.DECIDE['properties']['action']['enum'])
+sa.no_screen = False
+check('with screen control, every action is offered', sa.decide_schema() is m.DECIDE)
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)
