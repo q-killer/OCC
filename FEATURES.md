@@ -14,17 +14,18 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    model's speed in tokens a second; it answers in the language you wrote in. A short request that names a
    ready-made task ("play minesweeper on hard") runs it at once, with no model step; without screen control the
    model is never offered the screen actions.
-   `openadapt/agent/occ_agent.py` (2861), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
+   `openadapt/agent/occ_agent.py` (2926), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
    `skills/figure-it-out.ps1` (52)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step; no saying it restarted or replugged
    something it didn't. A restart, shutdown or sign-out always waits for a yes; a delete that would reach a drive
    root or system folder is refused outright; curly quotes and hidden characters are fixed before a command runs.
-   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (738)
+   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (768)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
-   (no skill per site).
-   `openadapt/hands.ps1` (1168), `openadapt/logins.ps1` (Get-BrowserUrl, Get-BrowserPage, Close-BrowserTab),
+   (no skill per site). Citrix and remote desktops: no copy and paste (often blocked there); text and files go
+   through a shared folder both sides can see (Settings > Citrix and remote desktops), and typing goes slower.
+   `openadapt/hands.ps1` (1176), `openadapt/logins.ps1` (Get-BrowserUrl, Get-BrowserPage, Close-BrowserTab),
    `occ_agent.py` (_needs_vision, look() fallback)
 4. **Saved sign-ins** the agent can fill but never see (Windows Credential Manager), only on the site they belong to.
    `openadapt/logins.ps1` (248), `tools/logins.bat`
@@ -52,7 +53,7 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 
 12. **The page**: OCC's window in your browser, served only to this computer (localhost, a token on every request).
     Settings lists every check at once and fills each in as it is done; a setup that is under way shows as such.
-    `openadapt/frontdoor.ps1` (1096), `frontdoor.html` (963), `qr.js` (166)
+    `openadapt/frontdoor.ps1` (1128), `frontdoor.html` (994), `qr.js` (166)
 13. **The terminal**: the same agent without a browser.  `openadapt/console.ps1` (58)
 14. **The tray icon**: starts at sign-in, shows how OCC is doing, restarts the model engine, watches for restarts.
     While a task runs, a cyan dot and the step it is on; recent tasks and their answers, start the model engine,
@@ -104,7 +105,7 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 33. **Install** from the internet, no USB, no admin, into your own account's folder; models already in the folder it
     runs from are brought over, not downloaded again.  `install-occ.ps1` (919), `install-occ.bat`
 34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
-35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (369), `setup-platform.ps1` (183),
+35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (401), `setup-platform.ps1` (183),
     `test-platform.ps1` (91)
 36. **The kit's own Python**, in its folder.  `openadapt/setup-openadapt.ps1` (71), `tools/prune-python.py` (80)
 37. **Integrity and signing**: every file's SHA-256, who signed what, signing with your Artifact Signing account.

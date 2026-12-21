@@ -59,7 +59,7 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
-## v7.10.24: fixes from the laptop run -- a named task runs at once, no long thinking, a busy sign in the tray
+## v7.10.24: fixes from the laptop run -- a named task runs at once, no long thinking, a tray busy sign, Citrix mode
 
 Asked 2026-12-21 after a laptop run with no graphics card ("play minesweeper on hard", qwen3-vl:4b): about 32
 minutes of thinking around a 39-second game, each step 160-483 s, one answer that spent all 3000 tokens thinking,
@@ -82,6 +82,13 @@ a first try at screen control that wasn't there, and no way to play hard.
 - The tray: while a task runs, the icon carries a cyan dot and its tooltip and menu say the step it is on (from the
   run's own log, every 3 seconds). New menu items: Recent tasks (each shows its answer), Start the model engine,
   Check for updates, Open the logs folder.
+- Citrix and remote desktops (asked the same day: "copying and pasting is often disabled; a detected or selectable
+  shared drive should be selectable so file i/o can happen"): Settings > Citrix and remote desktops sets the mode
+  (auto = when a Citrix or remote window is in front, on, off) and a shared folder, picked from the drives found
+  (mapped network drives, and this PC's disks as Citrix's client drive mapping shows them, \\Client\D$\...) or
+  typed. The agent never uses the clipboard with such a window (ctrl+c/v/x, Set-Clipboard, clip are refused, with
+  the folder to use instead), is told the folder's path on both sides, and types into the session a few characters
+  at a time so none are dropped. citrix-test.ps1 and guards_test.py cover the paths and the refusals.
 - Checked: the 7.10.22 release zip has the agent that takes --voice. The laptop's "unrecognized arguments: --voice"
   and its "screen control is not installed" message come from a build that isn't on GitHub.
 - Tests: guards_test.py (task matching, a whole run with no model, the level, thinking closed, the -instruct twin,

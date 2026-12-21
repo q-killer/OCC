@@ -8,6 +8,7 @@
 #   Get-VramGB / Get-RamGB graphics memory and RAM, cached (OCC_VRAM_GB sets the first by hand)
 #   Get-GpuSummary         the graphics in one plain line, and whether models run on it or on the processor
 #   Move-KitModels from to Ollama models already in another kit folder: moved on the same drive, copied from another
+#   Get-SharedDrives       drives a Citrix or remote session can also see (mapped network drives); Get-InsidePath
 #   Open-KitUrl url        default browser
 #   Register-KitSchedule / Unregister-KitSchedule / Get-KitSchedules   Task Scheduler | launchd | crontab (all per-user)
 #   Unblock-KitFiles dir   remove download marks / ad-hoc sign / set execute bits
@@ -184,6 +185,37 @@ function Move-KitModels([string]$From, [string]$To, [switch]$Copy) {
     }
     $r.GB = [math]::Round($bytes / 1GB, 1); $r.How = $(if ($move) { 'moved' } else { 'copied' })
     $r
+}
+
+# Citrix and remote desktops often block copy and paste (asked 2026-12-21: "a detected or selectable shared drive
+# should be selectable so file i/o can happen"). Text and files then go through a folder both sides can see: a
+# mapped network drive (the same share inside the session), or a folder on this PC that Citrix's client drive mapping
+# shows inside the session as \\Client\<letter>$\... Get-SharedDrives lists the candidates; Get-InsidePath says
+# where a folder here is seen from inside the session. Same rule as occ_agent.py inside_path.
+function Get-SharedDrives {
+    $ErrorActionPreference = 'Continue'
+    $out = @()
+    try {
+        foreach ($d in @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -in 3, 4 })) {
+            $root = "$($d.DeviceID)\"
+            $net = $d.DriveType -eq 4
+            $out += [pscustomobject]@{ path = $root; kind = $(if ($net) { 'network' } else { 'local' })
+                                       label = $(if ($net) { "$root (network: $($d.ProviderName))" } else { "$root (this PC: Citrix shows it as \\Client\$($d.DeviceID.TrimEnd(':'))$)" })
+                                       inside = (Get-InsidePath $root $(if ($net) { [string]$d.ProviderName } else { '' })) }
+        }
+    } catch { }
+    $out | Sort-Object @{ Expression = { $_.kind -ne 'network' } }, path
+}
+function Get-InsidePath([string]$Path, [string]$Unc = '') {
+    $p = "$Path".Trim()
+    if (-not $p) { return '' }
+    if ($p -match '^\\\\') { return $p }                                   # a share: the same path inside
+    if ($p -match '^([A-Za-z]):\\?(.*)$') {
+        $rest = $Matches[2]
+        if ($Unc) { return (($Unc.TrimEnd('\') + '\' + $rest).TrimEnd('\')) }   # a mapped drive: its share
+        return ('\\Client\' + $Matches[1].ToUpper() + '$\' + $rest).TrimEnd('\')  # this PC's disk, through Citrix
+    }
+    $p
 }
 
 # ---- desktop ------------------------------------------------------------------------------

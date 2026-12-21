@@ -59,6 +59,34 @@ STEP_THROUGH = re.compile(r'^\s*(next|back|previous|continue|ok|yes|no|cancel|cl
 # A click that shows another photo (Facebook Marketplace: "View next image", "View photo 3"; 2026-12-13)
 PHOTO_STEP = re.compile(r'\b(next|previous|prev)\b.*\b(image|photo|picture|slide)\b|\b(image|photo|picture) \d+\b', re.I)
 REMOTE = re.compile(r'citrix|remote desktop|desktop viewer|vmware|virtualbox|hyper-v|parallels|\brdp\b|vnc|mstsc|wfica', re.I)
+# Copy and paste through the clipboard: what Citrix and many remote desktops block (asked 2026-12-21).
+CLIP_KEYS = re.compile(r'^\s*(ctrl|control)\s*\+\s*(c|v|x|insert)\s*$|^\s*shift\s*\+\s*(insert|delete)\s*$', re.I)
+CLIP_CMD = re.compile(r'\b(set|get)-clipboard\b|\bclip(\.exe)?\b|clipboard\]::|\bpyperclip\b|win32clipboard', re.I)
+
+
+def inside_path(path, unc=''):
+    """Where a folder on this PC is seen from inside a Citrix session: a share stays as it is; a mapped drive becomes
+    its share; a disk of this PC goes through Citrix's client drive mapping (\\\\Client\\D$\\...). Same rule as
+    platform.ps1 Get-InsidePath."""
+    p = (path or '').strip()
+    if not p: return ''
+    if p.startswith('\\\\'): return p
+    m = re.match(r'^([A-Za-z]):\\?(.*)$', p)
+    if not m: return p
+    if unc: return (unc.rstrip('\\') + '\\' + m.group(2)).rstrip('\\')
+    return ('\\\\Client\\' + m.group(1).upper() + '$\\' + m.group(2)).rstrip('\\')
+
+
+def citrix_settings(path=None):
+    """settings.json "citrix": mode auto (when a Citrix or remote window is in front) | on | off, and the shared
+    folder (here, and as seen inside the session)."""
+    path = path or os.path.join(OA, 'settings.json')
+    try:
+        with open(path, encoding='utf-8-sig') as f: c = (json.load(f) or {}).get('citrix') or {}
+    except Exception: c = {}
+    mode = c.get('mode') if c.get('mode') in ('auto', 'on', 'off') else 'auto'
+    shared = str(c.get('shared') or '').strip()
+    return {'mode': mode, 'shared': shared, 'inside': str(c.get('inside') or '').strip() or inside_path(shared)}
 RISKY = re.compile(r'\b(send|delete|remove|erase|wipe|format|uninstall|install|buy|purchase|pay|checkout|order|submit|transfer|book|reserve|'
                    r'sign ?out|log ?out|shut ?down|restart|reboot|overwrite|replace all|discard|empty|permanent\w*|reset|publish|'
                    r'post|share|approve|reject|accept|agree)\b', re.I)
@@ -978,6 +1006,7 @@ class Agent:
         # Screen control needs Windows and hands.ps1; OCC_NO_SCREEN=1 switches it off. Without it the model is never
         # offered the screen actions (seen 2026-12-21: a run spent its first 8 minutes on open_app it couldn't use).
         self.no_screen = not (WIN and os.path.exists(os.path.join(OA, 'hands.ps1'))) or os.environ.get('OCC_NO_SCREEN') == '1'
+        self.citrix = citrix_settings()
         self.macro = None; self.macro_note = ''
         if getattr(a, 'macro', ''):
             with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: self.macro_j = json.load(f)
@@ -1013,6 +1042,28 @@ class Agent:
             self.soul = 'You operate this Windows PC for the person and finish what they ask, one careful step at a time.'
 
     # -- the prompt
+    def remote_front(self):
+        """Is copy and paste likely blocked right now: Citrix mode on, or (auto) a Citrix or remote window in front."""
+        cx = getattr(self, 'citrix', None) or {'mode': 'off'}
+        if cx['mode'] == 'off': return False
+        if cx['mode'] == 'on': return True
+        return bool(REMOTE.search(f'{getattr(self, "front_title", "") or ""} {getattr(self, "front_app", "") or ""}'))
+
+    def clipboard_refused(self, act, text):
+        """The step uses the clipboard with a Citrix or remote window: refused, with the shared folder to use instead."""
+        if not self.remote_front(): return ''
+        if not ((act == 'key' and CLIP_KEYS.match(text or '')) or (act in ('shell', 'python') and CLIP_CMD.search(text or ''))): return ''
+        cx = self.citrix
+        self.io.emit('fail', 'refused: copy and paste with a Citrix or remote window (often blocked)')
+        if cx.get('shared'):
+            return (f'NOT done: copy and paste is blocked or unreliable with this Citrix or remote window. Move it through the shared '
+                    f'folder instead: write_file to {cx["shared"]}\\<name> here and open {cx["inside"]}\\<name> inside the session '
+                    f'(or the other way round: save it inside to {cx["inside"]}\\<name>, then read {cx["shared"]}\\<name> here). '
+                    'Short text can simply be typed.')
+        return ('NOT done: copy and paste is blocked or unreliable with this Citrix or remote window, and no shared folder is set. '
+                'Type short text instead; for longer text or a file, ask_user (a shared folder can be chosen under Settings > '
+                'Citrix and remote desktops).')
+
     def decide_schema(self):
         """DECIDE, without the screen actions where screen control isn't available (the model can't even pick them)."""
         if not getattr(self, 'no_screen', False): return DECIDE
@@ -1030,6 +1081,17 @@ class Agent:
                             ('  (cannot be undone)' if t.get('risk') == 'irreversible' else ''))
             cat = '\n# Ready-made tasks (use_task; * = needed)\n' + '\n'.join(rows)
         plat = 'Windows' if WIN else sys.platform
+        cx = getattr(self, 'citrix', None) or {'mode': 'off'}
+        if cx['mode'] != 'off':
+            here, there = cx.get('shared'), cx.get('inside')
+            cat += ('\n\n# Citrix and remote desktops' + (' (this computer works through one)' if cx['mode'] == 'on' else '') +
+                    '\n  Copy and paste is often blocked between this PC and a Citrix or remote-desktop window, so never use the '
+                    'clipboard with one (no ctrl+c, ctrl+v, ctrl+x, Set-Clipboard, Get-Clipboard or clip). Short text: type it. ' +
+                    (f'Longer text or files go through the shared folder: write_file to {here}\\<name> here, then inside the '
+                     f'session open {there}\\<name>. To bring something out, save it inside the session to {there}\\<name>, '
+                     f'then read {here}\\<name> here.' if here else
+                     'For longer text or files there is no shared folder yet: ask_user, and say it can be chosen under '
+                     'Settings > Citrix and remote desktops.'))
         if getattr(self, 'no_screen', False):
             cat += ('\n\n# No screen control on this computer\n  look, click, double_click, right_click, type, key, scroll, open_app, '
                     'switch_to, sign_in and check_photos are not available here. Use commands, scripts and the ready-made tasks.')
@@ -1630,6 +1692,8 @@ class Agent:
         self.note_checks(act, ' '.join([text, str(dec.get('path') or ''),
                                         ' '.join(str(x.get('value') or '') for x in dec.get('params') or [] if isinstance(x, dict))]))
         el = self.els[tgt - 1] if 1 <= tgt <= len(self.els) else None
+        no_clip = self.clipboard_refused(act, text)
+        if no_clip: return no_clip
         if act in ('click', 'double_click', 'right_click') and not el:
             return f'there is no element {tgt} in the latest look; look first, then use a number from that list'
         if act in ('type', 'scroll') and tgt and not el:
@@ -1943,6 +2007,7 @@ class Agent:
             elif act == 'type':
                 a = {'text': text, 'enter': bool(dec.get('enter'))}
                 if el: a.update({'x': el['x'], 'y': el['y'], 'clear': True})
+                if self.remote_front(): a['slow'] = True            # a remote session drops keys sent in big batches
                 await self.hcall('type', 120, **a)
             elif act == 'key':
                 if 'esc' in text.lower(): io.watch.quiet_until = time.time() + 1.0      # its own Esc isn't you pressing stop

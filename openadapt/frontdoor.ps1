@@ -1026,6 +1026,38 @@ function Invoke-Api($req) {
             [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
             return [ordered]@{ ok = $true; message = 'Saved. The next request uses it.' }
         }
+        '^/api/citrix$' {
+            # Settings > Citrix and remote desktops: the mode, the shared folder, and the drives it could be.
+            $f = Join-Path $Here 'settings.json'
+            $c = try { (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).citrix } catch { $null }
+            $mode = if ($c -and $c.mode -in 'auto', 'on', 'off') { [string]$c.mode } else { 'auto' }
+            $shared = if ($c) { [string]$c.shared } else { '' }
+            return [ordered]@{ ok = $true; mode = $mode; shared = $shared; inside = $(if ($c -and $c.inside) { [string]$c.inside } else { Get-InsidePath $shared })
+                               drives = @(Get-SharedDrives) }
+        }
+        '^/api/citrix/save$' {
+            $mode = [string]$in.mode
+            if ($mode -notin 'auto', 'on', 'off') { return [ordered]@{ ok = $false; message = 'Unknown mode.' } }
+            $shared = ([string]$in.shared).Trim()
+            $inside = ([string]$in.inside).Trim()
+            if ($shared) {
+                if ($shared -notmatch '^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)') { return [ordered]@{ ok = $false; message = 'Give a folder like D:\OCC-transfer or \\server\share\OCC.' } }
+                if ($shared -match '^[A-Za-z]:\\?$' -or $shared -match '^\\\\[^\\]+\\[^\\]+\\?$') { $shared = Join-Path $shared 'OCC-transfer' }   # a whole drive: a folder of its own on it
+                try { New-Item -ItemType Directory -Force $shared | Out-Null; $t = Join-Path $shared ".occ-write-test-$PID"; [IO.File]::WriteAllText($t, 'x'); Remove-Item $t -Force }
+                catch { return [ordered]@{ ok = $false; message = "Can't write to $shared ($($_.Exception.Message))." } }
+                if (-not $inside) {
+                    $unc = ''
+                    if ($shared -match '^([A-Za-z]):') { $d = @(Get-SharedDrives | Where-Object { $_.path -eq "$($Matches[1].ToUpper()):\" -and $_.kind -eq 'network' }) | Select-Object -First 1; if ($d) { $unc = ($d.inside -replace '\\$', '') } }
+                    $inside = if ($unc) { ($unc + '\' + ($shared -replace '^[A-Za-z]:\\?', '')).TrimEnd('\') } else { Get-InsidePath $shared }
+                }
+            } else { $inside = '' }
+            $f = Join-Path $Here 'settings.json'
+            $all = if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{} }
+            $all | Add-Member -NotePropertyName citrix -NotePropertyValue ([pscustomobject][ordered]@{ mode = $mode; shared = $shared; inside = $inside }) -Force
+            [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
+            return [ordered]@{ ok = $true; shared = $shared; inside = $inside
+                               message = $(if ($shared) { "Saved. Files go through $shared here, which the session sees as $inside." } else { 'Saved.' }) }
+        }
         '^/api/voice$' {   # what the Voice module shows: speaking, listening, Whisper, the current choices
             $v = try { & { . (Join-Path $Here 'voice.ps1'); Test-OccVoice } } catch { $null }
             $a = (Get-Settings).agent

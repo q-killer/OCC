@@ -624,9 +624,16 @@ function Invoke-Type($t, [string]$text, [bool]$enter, [bool]$clear = $true, [dou
         Start-Sleep -Milliseconds 120
         if ($clear) { Send-Keys 'ctrl+a'; Start-Sleep -Milliseconds 40 }
     }
-    [OccNative]::Text($text)
+    Send-Text $text
     if ($enter) { Start-Sleep -Milliseconds 80; Send-Keys 'enter' }
     $f
+}
+# Typing. Into a Citrix or remote-desktop window (-slow from the agent), a few characters at a time with a pause:
+# the session passes keys on over the network and can drop them when they come in big batches.
+$script:SlowType = $false
+function Send-Text([string]$text) {
+    if (-not $script:SlowType) { [OccNative]::Text($text); return }
+    for ($i = 0; $i -lt $text.Length; $i += 6) { [OccNative]::Text($text.Substring($i, [math]::Min(6, $text.Length - $i))); Start-Sleep -Milliseconds 45 }
 }
 function Format-Target($t) {
     $bits = @()
@@ -719,10 +726,11 @@ function Invoke-Command1($req) {
             Invoke-Point $null ([int]$a.x) ([int]$a.y) ([string]$(if ($a.button) { $a.button } else { 'left' })) ([int]$(if ($a.clicks) { $a.clicks } else { 1 })); return @{ how = 'point' }
         }
         'type' {
+            $script:SlowType = [bool]$a.slow
             if ($null -ne $a.x -and -not $a.target) {
                 Invoke-Point $null ([int]$a.x) ([int]$a.y); Start-Sleep -Milliseconds 120
                 if ($a.clear -ne $false) { Send-Keys 'ctrl+a'; Start-Sleep -Milliseconds 40 }
-                [OccNative]::Text([string]$a.text); if ($a.enter) { Start-Sleep -Milliseconds 80; Send-Keys 'enter' }
+                Send-Text ([string]$a.text); if ($a.enter) { Start-Sleep -Milliseconds 80; Send-Keys 'enter' }
                 return @{ how = 'point' }
             }
             $f = Invoke-Type $a.target ([string]$a.text) ([bool]$a.enter) ([bool]$(if ($null -ne $a.clear) { $a.clear } else { $true })) ([double]$(if ($a.wait) { $a.wait } else { 5 })); return @{ how = $(if ($f) { $f.how } else { 'cursor' }) } }

@@ -734,5 +734,35 @@ check('...and the full list is untouched for other runs', 'click' in m.DECIDE['p
 sa.no_screen = False
 check('with screen control, every action is offered', sa.decide_schema() is m.DECIDE)
 
+print('== Citrix and remote desktops: no clipboard, files through a shared folder')
+check('a folder on this PC is \\\\Client\\D$\\... inside Citrix', m.inside_path('D:\\OCC-transfer') == '\\\\Client\\D$\\OCC-transfer', m.inside_path('D:\\OCC-transfer'))
+check('a mapped drive is its share inside', m.inside_path('H:\\work', '\\\\fs01\\home\\jon') == '\\\\fs01\\home\\jon\\work')
+check('a share stays as it is', m.inside_path('\\\\srv\\share\\OCC') == '\\\\srv\\share\\OCC')
+st = os.path.join(tmp, 'settings.json')
+json.dump({'agent': {'model': ''}, 'citrix': {'mode': 'auto', 'shared': 'D:\\OCC-transfer'}}, open(st, 'w'))
+cs = m.citrix_settings(st)
+check('settings.json citrix: mode, folder, and the inside path worked out', cs == {'mode': 'auto', 'shared': 'D:\\OCC-transfer', 'inside': '\\\\Client\\D$\\OCC-transfer'}, str(cs))
+check('no citrix block: auto, no folder', m.citrix_settings(os.path.join(tmp, 'none.json')) == {'mode': 'auto', 'shared': '', 'inside': ''})
+said = []
+cx = object.__new__(m.Agent); cx.io = types.SimpleNamespace(emit=lambda kind, text, **k: said.append(text)); cx.citrix = cs
+cx.front_title, cx.front_app = 'Patient chart - Citrix Viewer', 'CDViewer'
+r = cx.clipboard_refused('key', 'ctrl+v')
+check('auto: ctrl+v into a Citrix window is refused, with the shared folder to use', 'NOT done' in r and 'D:\\OCC-transfer' in r and '\\\\Client\\D$\\OCC-transfer' in r, r)
+check('...and so is Set-Clipboard in a command', 'NOT done' in cx.clipboard_refused('shell', 'Set-Clipboard -Value $t'))
+check('typing is fine', cx.clipboard_refused('type', 'hello') == '')
+cx.front_title, cx.front_app = 'Untitled - Notepad', 'notepad'
+check('auto: copy and paste in an ordinary window is left alone', cx.clipboard_refused('key', 'ctrl+v') == '')
+cx.citrix = dict(cs, mode='on')
+check('on: refused in every window', 'NOT done' in cx.clipboard_refused('key', 'ctrl+c'))
+cx.citrix = dict(cs, mode='off'); cx.front_title = 'Citrix Viewer'
+check('off: never refused', cx.clipboard_refused('key', 'ctrl+v') == '')
+cx.citrix = {'mode': 'on', 'shared': '', 'inside': ''}
+check('no shared folder yet: says where to choose one', 'Settings > Citrix' in cx.clipboard_refused('key', 'ctrl+v'))
+sp = object.__new__(m.Agent); sp.soul = 'soul'; sp.tasks = []; sp.work = tmp; sp.no_screen = False; sp.citrix = cs
+sysm = sp.system()
+check('the model is told about the shared folder on both sides', 'D:\\OCC-transfer' in sysm and '\\\\Client\\D$\\OCC-transfer' in sysm and 'never use the clipboard' in sysm.replace('\n', ' '))
+sp.citrix = dict(cs, mode='off')
+check('Citrix mode off: nothing about it in the prompt', 'Citrix and remote desktops' not in sp.system())
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

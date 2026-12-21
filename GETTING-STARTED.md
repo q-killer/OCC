@@ -135,6 +135,9 @@ while it's working goes to the task in progress.
   well. On long jobs it may ask you along the way.
 - **Save what worked:** when a request goes well, click **Save as a task**. It shows up under Saved tasks and runs
   the same way next time.
+- **Citrix or a remote desktop:** copy and paste is often blocked there, so OCC doesn't use it. Pick a shared
+  folder under **Settings > Citrix and remote desktops** (a drive both your PC and the session can see) and OCC
+  moves text and files through it.
 - **Everything is logged** in `%LOCALAPPDATA%\OCC\openadapt\logs\agent\`, including the exact commands it ran.
 
 ## If something goes wrong

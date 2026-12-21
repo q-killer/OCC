@@ -234,6 +234,16 @@
         <p class="hint" style="margin:.35rem 0 0">Can't be undone: deleting, sending, installing, running as administrator, security changes. Every step is logged either way.</p>
         <label>Model for the agent (blank = best installed)</label><input type="text" id="apModel" placeholder="e.g. qwen3-vl:8b">
         <button class="small" id="apSave">Save</button><div id="apMsg"></div></div>
+      <div class="card"><h2>CITRIX AND REMOTE DESKTOPS</h2>
+        <p class="hint" style="margin-top:0">Copy and paste is often blocked there, so OCC never uses it with a Citrix or remote window. Text and files go through a folder both sides can see.</p>
+        <label style="margin-top:0">Citrix mode</label><select id="cxMode">
+          <option value="auto">When a Citrix or remote window is in front (recommended)</option>
+          <option value="on">Always: this PC works through Citrix</option>
+          <option value="off">Off: copy and paste works here</option></select>
+        <label>Shared folder (a drive the session can also see)</label><select id="cxPick"><option value="">Looking for drives…</option></select>
+        <input type="text" id="cxShared" placeholder="e.g. H:\OCC-transfer or \\server\share\OCC">
+        <label>The same folder, as seen inside the session</label><input type="text" id="cxInside" placeholder="worked out for you, e.g. \\Client\D$\OCC-transfer">
+        <button class="small" id="cxSave">Save</button><div id="cxMsg"></div></div>
       <div class="card"><h2>UPDATES</h2><div id="sUpd" class="hint"><span class="spin"></span>Checking...</div></div>
       <div class="card"><h2>OPEN CRUISE CONTROL</h2><p class="hint" style="margin-top:0">Closing it stops this page and the agent. The tray icon can open it again.</p><button class="quiet" id="quitBtn">Quit</button></div>
     </div>
@@ -767,8 +777,29 @@ async function openSetup() {
   setupBar(SETUP, S);
   $('apMode').value = ((S && S.agent) || {}).approve || 'cant_undo';
   if (inst) $('sUpd').textContent = 'Checked once the installer has finished.'; else api('/api/update/status').then(drawUpd);
+  loadCitrix();
   clearTimeout(instTimer);
   if (inst) instTimer = setTimeout(watchInstall, 3000);
+}
+// ---- settings: Citrix mode and the shared folder (asked 2026-12-21) ----
+async function loadCitrix() {
+  const C = await api('/api/citrix');
+  if (!C || !C.ok) { $('cxMsg').innerHTML = note(C && C.message ? C : DEAD); return; }
+  $('cxMode').value = C.mode || 'auto'; $('cxShared').value = C.shared || ''; $('cxInside').value = C.shared ? (C.inside || '') : '';
+  const ds = C.drives || [];
+  $('cxPick').innerHTML = `<option value="">${ds.length ? 'Pick a drive (or type a folder below)' : 'No drives found: type a folder below'}</option>` +
+    ds.map(d => `<option value="${esc(d.path)}" data-inside="${esc(d.inside || '')}">${esc(d.label)}</option>`).join('');
+  $('cxPick').onchange = () => {
+    const o = $('cxPick').selectedOptions[0]; if (!o || !o.value) return;
+    $('cxShared').value = o.value.replace(/\\?$/, '\\') + 'OCC-transfer';
+    $('cxInside').value = (o.dataset.inside || '').replace(/\\?$/, '\\') + 'OCC-transfer';
+  };
+  $('cxShared').oninput = () => { $('cxInside').value = ''; };
+  $('cxSave').onclick = async () => {
+    const r = await api('/api/citrix/save', { mode: $('cxMode').value, shared: $('cxShared').value, inside: $('cxInside').value });
+    $('cxMsg').innerHTML = note(r);
+    if (r && r.ok) { $('cxShared').value = r.shared || ''; $('cxInside').value = r.inside || ''; }
+  };
 }
 function drawUpd(u) {
   if (!u || u.disabled) { $('sUpd').innerHTML = esc((u && u.message) || 'Updates are not available.'); return; }

@@ -77,6 +77,11 @@ $res = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScrip
 $res | Where-Object { "$_" -match 'FAIL' } | ForEach-Object { Add-Content $out "      $_" }
 Result 'models-move-test.ps1' ($LASTEXITCODE -eq 0) (($res | Select-Object -Last 1) -join '')
 
+Section 'Citrix shared folder (citrix-test.ps1)'
+$res = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'citrix-test.ps1') 2>&1
+$res | Where-Object { "$_" -match 'FAIL' } | ForEach-Object { Add-Content $out "      $_" }
+Result 'citrix-test.ps1' ($LASTEXITCODE -eq 0) (($res | Select-Object -Last 1) -join '')
+
 Section 'Kit matches MANIFEST.txt'
 $res = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Kit 'tools\manifest.ps1') -Verify 2>&1
 $res | Where-Object { $_ -match 'CHANGED|MISSING|ADDED' } | Select-Object -First 15 | ForEach-Object { Add-Content $out "      $_" }
