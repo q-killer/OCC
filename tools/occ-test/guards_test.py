@@ -764,5 +764,103 @@ check('the model is told about the shared folder on both sides', 'D:\\OCC-transf
 sp.citrix = dict(cs, mode='off')
 check('Citrix mode off: nothing about it in the prompt', 'Citrix and remote desktops' not in sp.system())
 
+print('== playbooks: saved steps replay with no model (asked 2026-12-22)')
+pb = m.compile_playbook({'task': 'tidy downloads', 'steps': [
+    {'action': 'shell', 'text': 'Get-ChildItem $HOME\\Downloads'}, {'action': 'write_file', 'path': 'C:\\x\\r.txt', 'text': 'done'}]})
+check('a run of commands and files becomes a playbook', pb and [x['action'] for x in pb['steps']] == ['shell', 'write_file'] and pb['steps'][1]['text'] == 'done', str(pb))
+check('a run with screen steps does not (it depends on what the screen shows)', m.compile_playbook({'steps': [{'action': 'shell', 'text': 'x'}, {'action': 'click'}]}) is None)
+check('a file step whose text was not kept does not', m.compile_playbook({'steps': [{'action': 'write_file', 'path': 'x'}]}) is None)
+tu = m.load_playbook(os.path.join(OA_DIR, 'journeys', '34-tune-up'))
+check('the Tune-up playbook loads', tu and len(tu['steps']) == 12, str(tu and len(tu['steps'])))
+drv = [x for x in (tu or {}).get('steps', []) if '-Part drivers' in x['text'] and 'drivers-list' not in x['text']]
+check('...its driver step can\'t-undo (asks first) and comes after the restore point step',
+      drv and drv[0]['risk'] == 'cant_undo' and [x['text'] for x in tu['steps']].index(drv[0]['text']) > [i for i, x in enumerate(tu['steps']) if 'restorepoint' in x['text']][0])
+tus = open(os.path.join(OA_DIR, 'skills', 'tune-up.ps1'), encoding='utf-8-sig').read()
+check('tune-up.ps1 refuses drivers without a restore point from the last day, never restarts, never /ResetBase',
+      'TotalHours -lt 24' in tus and "Stop-Part 5 'no restore point" in tus and 'Restart-Computer' not in tus
+      and '/ResetBase' not in tus.replace('never /ResetBase', ''))
+check('nothing in it is past plain ASCII (Windows PowerShell 5.1)', all(ord(c) < 128 for c in tus))
+tkj = json.load(open(os.path.join(OA_DIR, 'journeys', '34-tune-up', 'journey.json'), encoding='utf-8-sig'))
+check('"Tune up this PC" names the playbook task (it can\'t-undo, but each such step asks)',
+      m.match_task('tune up this PC', [{'id': 'tune-up', 'title': tkj['title'], 'risk': 'irreversible', 'keywords': tkj['keywords'], 'playbook': 'x', 'params': []}]) is not None)
+check('...an irreversible task without a playbook still never does', m.match_task('tune up this PC', [{'id': 'tune-up', 'title': tkj['title'], 'risk': 'irreversible', 'keywords': tkj['keywords'], 'params': []}]) is None)
+
+pf = tempfile.mkdtemp(prefix='occ-pb-')
+json.dump({'title': 'Test playbook'}, open(os.path.join(pf, 'journey.json'), 'w'))
+json.dump({'steps': [
+    {'label': 'one', 'action': 'shell', 'text': 'echo {oa}', 'risk': 'auto'},
+    {'label': 'skip me', 'action': 'shell', 'text': 'echo two', 'risk': 'auto', 'before': 'check-two'},
+    {'label': 'three', 'action': 'shell', 'text': 'echo three', 'risk': 'cant_undo', 'optional': True},
+    {'label': 'four', 'action': 'shell', 'text': 'echo four', 'risk': 'auto', 'on_fail': 'continue'},
+    {'label': 'five', 'action': 'shell', 'text': 'echo five', 'risk': 'auto', 'on_fail': 'stop'}]}, open(os.path.join(pf, 'playbook.json'), 'w'))
+def pb_run(answers, fails_at=(), approve='cant_undo'):
+    rd = tempfile.mkdtemp(prefix='occ-pbrun-')
+    args = types.SimpleNamespace(task='', tasks='', learned='', after='', approve=approve, max_steps=5, ctx=8192, playbook=pf,
+                                 macro='', params='', unattended=False, approved=False, repair_ok=False, ui='page', voice=False, model='',
+                                 ollama='', log_journey=False)
+    args.task = 'Test playbook'
+    ran, asked = [], []
+    ag = m.Agent(args, m.NoModel('no model in this test'), m.IO('page', rd), rd)
+    ag.io.ask = lambda kind, what, choices=None, **k: (asked.append(what) or (answers.pop(0) if answers else None))
+    async def fake_do(n, act, text, tgt, risk, dec):
+        ran.append(text)
+        return 'exit 1\nResult: fail' if any(f in text for f in fails_at) else 'exit 0\nok'
+    ag.do = fake_do
+    real = m.run_shell
+    m.run_shell = lambda cmd, io, work, step=0: (1, 'nothing to do') if cmd == 'check-two' else (0, '')
+    try: outcome = asyncio.run(ag.run())
+    except Exception as e: outcome = f'crashed: {e}'
+    finally: m.run_shell = real
+    st = json.load(open(os.path.join(rd, 'state.json'))) if os.path.exists(os.path.join(rd, 'state.json')) else {}
+    nowj = json.load(open(os.path.join(rd, 'now.json'))) if os.path.exists(os.path.join(rd, 'now.json')) else {}
+    return outcome, ran, asked, st, nowj
+outcome, ran, asked, st, nowj = pb_run(['Yes, do it'])
+check('a playbook runs with no model and finishes done', outcome == 'done', f'{outcome} {st.get("answer")}')
+check('...{oa} becomes the kit\'s openadapt folder', ran and ran[0] == 'echo ' + m.OA, str(ran[:1]))
+check('...a step whose check finds nothing to do is skipped', 'echo two' not in ran, str(ran))
+check('...a step that can\'t be undone asks first, even so', len(asked) == 1 and 'three' in asked[0] and 'echo three' in ran, str(asked))
+check('...now.json says done, with the step count', nowj.get('state') == 'done' and nowj.get('total') == 5, str(nowj))
+outcome, ran, asked, st, nowj = pb_run(['No'])
+check('a no to an optional step skips just that step', outcome == 'done' and 'echo three' not in ran and 'echo five' in ran, f'{outcome} {ran}')
+outcome, ran, asked, st, nowj = pb_run([], approve='never')
+check('"never ask" still asks before a step that can\'t be undone (nobody answers: not done)', asked and 'echo three' not in ran, f'{asked} {ran}')
+outcome, ran, asked, st, nowj = pb_run(['Yes, do it'], fails_at=('four',))
+check('on_fail continue: a failed step is reported and the rest runs', outcome == 'done' and 'echo five' in ran, f'{outcome} {ran}')
+outcome, ran, asked, st, nowj = pb_run(['Yes, do it'], fails_at=('five',))
+check('on_fail stop: the run stops and says which step', outcome == 'gave_up' and 'five' in st.get('answer', ''), f'{outcome} {st.get("answer")}')
+check('...now.json says problem', nowj.get('state') == 'problem', str(nowj))
+outcome, ran, asked, st, nowj = pb_run(['Yes, do it'], fails_at=(m.OA,))
+check('a failed step with no rule and no model stops (it never guesses)', outcome == 'gave_up' and ran == ['echo ' + m.OA], f'{outcome} {ran}')
+
+rd = tempfile.mkdtemp(prefix='occ-pbdirect-')
+tf = os.path.join(rd, 'tasks.json'); json.dump([{'id': 'test-pb', 'title': 'Test playbook', 'risk': 'irreversible', 'keywords': [], 'playbook': pf, 'params': [], 'macro': ''}], open(tf, 'w'))
+args = types.SimpleNamespace(task='test playbook', tasks=tf, learned='', after='', approve='cant_undo', max_steps=5, ctx=8192, playbook='',
+                             macro='', params='', unattended=False, approved=False, repair_ok=False, ui='page', voice=False, model='',
+                             ollama='', log_journey=False)
+ag = m.Agent(args, m.NoModel('no model in this test'), m.IO('page', rd), rd)
+ran = []
+ag.io.ask = lambda kind, what, choices=None, **k: 'Yes, do it'
+async def fake_do2(n, act, text, tgt, risk, dec): ran.append(text); return 'exit 0\nok'
+ag.do = fake_do2
+real = m.run_shell; m.run_shell = lambda cmd, io, work, step=0: (0, '')
+try: outcome = asyncio.run(ag.run())
+except Exception as e: outcome = f'crashed: {e}'
+finally: m.run_shell = real
+check('a request that names a playbook task runs its steps here, with no model step', outcome == 'done' and len(ran) == 5, f'{outcome} {ran}')
+
+print('== portable apps')
+pa = tempfile.mkdtemp(prefix='occ-pa-')
+os.makedirs(os.path.join(pa, 'FirefoxPortable', 'App', 'AppInfo'))
+open(os.path.join(pa, 'FirefoxPortable', 'App', 'AppInfo', 'appinfo.ini'), 'w').write('[Details]\nName=Mozilla Firefox, Portable Edition\nCategory=Internet\n[Control]\nStart=FirefoxPortable.exe\n')
+os.makedirs(os.path.join(pa, 'Broken', 'App', 'AppInfo'))
+open(os.path.join(pa, 'Broken', 'App', 'AppInfo', 'appinfo.ini'), 'w').write('[Details]\nName=No start line\n')
+apps = m.portable_apps([pa])
+check('PortableApps.com apps are found by their appinfo.ini, with name, category and the program to start',
+      apps == [{'name': 'Mozilla Firefox, Portable Edition', 'category': 'Internet', 'exe': os.path.join(pa, 'FirefoxPortable', 'FirefoxPortable.exe')}], str(apps))
+pp = open(os.path.join(OA_DIR, 'platform.ps1'), encoding='utf-8-sig').read()
+check('the tray uses the same rule (platform.ps1 Get-PortableApps)', 'function Get-PortableApps' in pp and "'App\\AppInfo\\appinfo.ini'" in pp)
+tray = open(os.path.join(os.path.dirname(OA_DIR), 'tools', 'occ-tray.ps1'), encoding='utf-8-sig').read()
+check('the tray watches now.json and has the new menus, in plain ASCII', all(x in tray for x in ("'now.json'", 'Quick tasks', 'Portable apps', 'Ask OCC', 'ShowContextMenu', '--warm')) and all(ord(c) < 128 for c in tray))
+
 print(f'{"ALL PASSED" if not fails else str(fails) + " FAILED"}')
 sys.exit(1 if fails else 0)

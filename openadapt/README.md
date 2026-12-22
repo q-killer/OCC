@@ -59,6 +59,35 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.11.0: a live tray menu, saved tasks that replay without the model, and a Tune-up
+
+Asked 2026-12-22 (the upgrade plan, steps 1 to 3).
+
+- The tray icon is now a menu you can work from, on a left or right click. A dot says what OCC is doing, read every
+  2 seconds from the run's new now.json: magenta and pulsing while it works, amber while it waits for your answer or
+  OK, red when a task stopped with a problem, none when idle. A balloon only when that changes. While a task runs,
+  the top of the menu says step N of M, how long, and offers Stop and Show log. Ask OCC: type a request and press
+  Enter, and it runs in a terminal. Quick tasks: Tune up this PC (as administrator), Assess this PC, a Wi-Fi survey,
+  explain the screenshot on the clipboard, and your taught tasks with how far each is trusted. Portable apps: the
+  PortableApps.com apps on the kit's drive and the folders settings.json "portable_apps" lists, by category, with
+  the 5 you started last and a search box (the agent sees the same list). Tools and Settings (model engine, updates,
+  Citrix mode, start at sign-in, logs) have their own menus. Dark, in OCC's colours, Share Tech Mono if installed.
+  At start it loads the model a task would use (occ_agent.py --warm), so the first task doesn't wait for it.
+- Playbooks: a saved task made only of commands, files and ready-made tasks now saves its steps as playbook.json,
+  and replays them as they are, with no model step. Each step still goes through the agent's checks: a step that
+  can't be undone asks every time (even with "never ask"), a step can have a check that skips it when there is
+  nothing to do, and when a step fails the playbook says what next (stop, go on, ask you) or the agent takes over
+  from that step with what was done in front of it. Screen steps and sign-ins depend on what the screen shows, so
+  those tasks stay recipes for the agent. A request that names a playbook task runs it straight away.
+- Tune-up (journeys\34-tune-up, skills\tune-up.ps1): a fixed playbook that needs no model. A before snapshot, a
+  restore point (reused if one is under a day old), cleanup (temp files, the Recycle Bin, Disk Cleanup, component
+  cleanup, never /ResetBase), app updates with winget, Windows updates, driver updates, drive optimizing (TRIM or
+  defrag, as Windows chooses) and a before/after report in logs\assess. Each step that changes something asks
+  first and is skipped when there is nothing to do. Drivers are refused without a restore point from the last
+  24 hours. A restart is reported, never started. Most parts need Admin mode (the tray's Quick tasks starts it so).
+- Not in this release, from the same plan: commands worked out from recorded clicks, several actions per model
+  step, a you.md profile, and trimming repeated screen reads.
+
 ## v7.10.24: fixes from the laptop run -- a named task runs at once, no long thinking, a tray busy sign, Citrix mode
 
 Asked 2026-12-21 after a laptop run with no graphics card ("play minesweeper on hard", qwen3-vl:4b): about 32

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "request": "Tune up this PC",
+  "answer_from": "last",
+  "steps": [
+    {
+      "label": "Take a snapshot: free space, temp files, app updates, problem devices",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part snapshot",
+      "risk": "auto",
+      "on_fail": "stop"
+    },
+    {
+      "label": "Make or reuse a restore point",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part restorepoint",
+      "risk": "auto",
+      "on_fail": "ask",
+      "ask": "There is no restore point (System Restore is off, or this is not Admin mode). Go on without one? Drivers will be skipped either way."
+    },
+    {
+      "label": "Show what cleanup would remove",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part cleanup-show",
+      "risk": "auto",
+      "on_fail": "continue"
+    },
+    {
+      "label": "Clean up: temp files older than 2 days, the Recycle Bin, Disk Cleanup, component cleanup",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part cleanup",
+      "risk": "cant_undo",
+      "optional": true,
+      "on_fail": "continue",
+      "why": "deleted files and an emptied Recycle Bin cannot be brought back",
+      "before": "& \"{oa}\\skills\\tune-up.ps1\" -Part cleanup-show -Any"
+    },
+    {
+      "label": "List app updates (winget)",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part apps-list",
+      "risk": "auto",
+      "on_fail": "continue"
+    },
+    {
+      "label": "Upgrade the apps listed above with winget",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part apps",
+      "risk": "cant_undo",
+      "optional": true,
+      "on_fail": "continue",
+      "why": "it installs new versions and accepts each app's license, as winget asks",
+      "before": "& \"{oa}\\skills\\tune-up.ps1\" -Part apps-list -Any"
+    },
+    {
+      "label": "Search Windows Update",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part windows-list",
+      "risk": "auto",
+      "on_fail": "continue"
+    },
+    {
+      "label": "Install the Windows updates listed above",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part windows",
+      "risk": "cant_undo",
+      "optional": true,
+      "on_fail": "continue",
+      "why": "updates are installed; a restart, if needed, is reported and never started",
+      "before": "& \"{oa}\\skills\\tune-up.ps1\" -Part windows-list -Any"
+    },
+    {
+      "label": "Check devices and driver updates",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part drivers-list",
+      "risk": "auto",
+      "on_fail": "continue"
+    },
+    {
+      "label": "Install the driver updates listed above (only with a restore point)",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part drivers",
+      "risk": "cant_undo",
+      "optional": true,
+      "on_fail": "continue",
+      "why": "a driver change can stop a device working; the restore point from step 2 can undo it",
+      "before": "& \"{oa}\\skills\\tune-up.ps1\" -Part drivers-list -Any"
+    },
+    {
+      "label": "Optimize the drives (TRIM or defrag, as Windows chooses)",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part optimize",
+      "risk": "auto",
+      "on_fail": "continue"
+    },
+    {
+      "label": "Write the before and after report",
+      "action": "shell",
+      "text": "& \"{oa}\\skills\\tune-up.ps1\" -Part report",
+      "risk": "auto",
+      "on_fail": "stop"
+    }
+  ]
+}

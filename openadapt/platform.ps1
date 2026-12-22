@@ -399,3 +399,42 @@ function Test-PolicyUrl([string]$Url) {
     $h = try { ([uri]$Url).Host.ToLower() } catch { return $false }
     [bool](@($pol.teach_allow_domains) | Where-Object { $h -like ([string]$_).ToLower() -or $h -eq ([string]$_).ToLower().TrimStart('*', '.') })
 }
+
+# Portable apps OCC can start (the tray's Portable apps menu; the agent's own list is occ_agent.py portable_apps, same
+# rule): <kit drive>\PortableApps\*\App\AppInfo\appinfo.ini ([Details] Name, Category; [Control] Start, relative to
+# the app's folder), plus every .exe in the folders settings.json "portable_apps" lists. -Cache keeps the list in a
+# file for a day so opening the menu doesn't walk a USB drive each time. -> name, category, exe
+function Get-PortableApps([string]$Cache = '', [switch]$Fresh) {
+    if ($Cache -and -not $Fresh -and (Test-Path $Cache) -and ((Get-Date) - (Get-Item $Cache).LastWriteTime).TotalHours -lt 24) {
+        $c = try { @(Get-Content $Cache -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { $null }
+        if ($c) { return @($c | Where-Object { $_ -and $_.exe }) }
+    }
+    $here = $PSScriptRoot
+    $roots = @(); $drive = [IO.Path]::GetPathRoot($here); if ($drive) { $roots += (Join-Path $drive 'PortableApps') }
+    $extra = try { @((Get-Content (Join-Path $here 'settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).portable_apps | Where-Object { $_ -is [string] }) } catch { @() }
+    $out = New-Object System.Collections.ArrayList
+    foreach ($root in $roots) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($app in Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name) {
+            $ini = Join-Path $app.FullName 'App\AppInfo\appinfo.ini'
+            if (-not (Test-Path $ini)) { continue }
+            $sec = ''; $v = @{}
+            foreach ($l in Get-Content $ini -Encoding UTF8 -ErrorAction SilentlyContinue) {
+                if ($l -match '^\s*\[(.+?)\]') { $sec = $Matches[1]; continue }
+                if ($l -match '^\s*([^=;]+?)\s*=\s*(.*?)\s*$') { $v["$sec.$($Matches[1])"] = $Matches[2] }
+            }
+            if (-not $v['Control.Start']) { continue }
+            $null = $out.Add([pscustomobject][ordered]@{ name = $(if ($v['Details.Name']) { $v['Details.Name'] } else { $app.Name })
+                                                         category = $(if ($v['Details.Category']) { $v['Details.Category'] } else { 'Utilities' })
+                                                         exe = (Join-Path $app.FullName $v['Control.Start']) })
+        }
+    }
+    foreach ($f in $extra) {
+        if (-not (Test-Path $f)) { continue }
+        foreach ($e in Get-ChildItem $f -Filter *.exe -File -ErrorAction SilentlyContinue | Sort-Object Name) {
+            $null = $out.Add([pscustomobject][ordered]@{ name = $e.BaseName; category = 'Tools'; exe = $e.FullName })
+        }
+    }
+    if ($Cache) { try { [IO.File]::WriteAllText($Cache, (ConvertTo-Json @($out) -Depth 3), (New-Object Text.UTF8Encoding($false))) } catch { } }
+    @($out)
+}

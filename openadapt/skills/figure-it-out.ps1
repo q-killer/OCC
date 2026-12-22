@@ -9,7 +9,7 @@
   settings.json "agent": model, approve (cant_undo | changes | never), max_steps, context.
 #>
 [CmdletBinding(PositionalBinding = $false)]       # loose words are the request, never a setting
-param([string]$Task, [string]$Learned, [string]$Macro, [string]$ParamsJson, [switch]$Approved, [int]$MaxSteps = 0, [string]$Model,
+param([string]$Task, [string]$Learned, [string]$Macro, [string]$Playbook, [string]$ParamsJson, [switch]$Approved, [int]$MaxSteps = 0, [string]$Model,
       [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
@@ -47,6 +47,10 @@ if ($Macro) {
 if ($Learned) {
     if (-not (Test-Path (Join-Path $Learned 'journey.json'))) { throw "Not a saved task folder: $Learned" }
     $a += '--learned', $Learned
+}
+if ($Playbook) {                                  # a fixed playbook (Tune-up): its steps run with no model unless one fails
+    if (-not (Test-Path (Join-Path $Playbook 'playbook.json'))) { throw "No playbook.json in $Playbook" }
+    $a += '--playbook', $Playbook
 }
 try { & $py -X utf8 @a } finally { Remove-Item $tasks -ErrorAction SilentlyContinue; if ($Macro) { Remove-Item $pf -ErrorAction SilentlyContinue } }
 exit $LASTEXITCODE

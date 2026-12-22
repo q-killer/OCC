@@ -77,6 +77,43 @@ def inside_path(path, unc=''):
     return ('\\\\Client\\' + m.group(1).upper() + '$\\' + m.group(2)).rstrip('\\')
 
 
+def portable_apps(roots=None):
+    """Portable apps the agent can start: <kit drive>\\PortableApps\\*\\App\\AppInfo\\appinfo.ini (the PortableApps.com
+    Format: [Details] Name and Category, [Control] Start, relative to the app's folder), plus every .exe in the folders
+    settings.json "portable_apps" lists. Same rule as platform.ps1 Get-PortableApps. -> [{name, category, exe}]"""
+    import configparser
+    out = []
+    if roots is None:
+        drive = os.path.splitdrive(os.path.abspath(OA))[0]
+        roots = [os.path.join(drive + os.sep, 'PortableApps')] if drive else []
+        try:
+            with open(os.path.join(OA, 'settings.json'), encoding='utf-8-sig') as f: extra = (json.load(f) or {}).get('portable_apps') or []
+        except Exception: extra = []
+        extra = [str(x) for x in extra if isinstance(x, str)]
+    else:
+        roots, extra = list(roots), []
+    for root in roots:
+        if not os.path.isdir(root): continue
+        for app in sorted(os.listdir(root)):
+            ini = os.path.join(root, app, 'App', 'AppInfo', 'appinfo.ini')
+            if not os.path.isfile(ini): continue
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                with open(ini, encoding='utf-8-sig', errors='replace') as f: cp.read_file(f)
+            except Exception: continue
+            start = cp.get('Control', 'Start', fallback='').strip()
+            if not start: continue
+            out.append({'name': cp.get('Details', 'Name', fallback=app).strip() or app,
+                        'category': cp.get('Details', 'Category', fallback='Utilities').strip() or 'Utilities',
+                        'exe': os.path.join(root, app, start)})
+    for folder in extra:
+        if not os.path.isdir(folder): continue
+        for fn in sorted(os.listdir(folder)):
+            if fn.lower().endswith('.exe'):
+                out.append({'name': os.path.splitext(fn)[0], 'category': 'Tools', 'exe': os.path.join(folder, fn)})
+    return out
+
+
 def citrix_settings(path=None):
     """settings.json "citrix": mode auto (when a Citrix or remote window is in front) | on | off, and the shared
     folder (here, and as seen inside the session)."""
@@ -174,7 +211,35 @@ class IO:
             if kw.get('secs') is not None: body += f'  ({kw["secs"]:.0f} s' + (f', {kw["tok_s"]:.0f} tokens/s' if kw.get('tok_s') else '') + ')'
             print(f'{c}  {rec["t"][11:]} {kind:<7} {body}\033[0m' if c else f'  {kind}: {body}', flush=True)
             if self.voice and kind in ('ask', 'approve', 'done', 'gave_up', 'stopped'): self.voice.say(spoken(kind, text))
+        self.write_now(kind, str(text), kw)
         return rec
+
+    # now.json: what the run is doing this moment, in one small file the tray watches (asked 2026-12-22: a live tray).
+    # state = working | waiting (a question or an OK) | done | problem; step counts the steps taken, total is known
+    # for a playbook; label is the step in plain words; started is when the run began.
+    NOW_STATE = {'ask': 'waiting', 'approve': 'waiting', 'done': 'done', 'end': 'done', 'gave_up': 'problem', 'stopped': 'done'}
+
+    def write_now(self, kind, text, kw):
+        now_ = getattr(self, 'now', None)
+        if now_ is None:
+            now_ = self.now = {'step': 0, 'total': 0, 'label': 'starting', 'state': 'working', 'started': now(), 'request': ''}
+        if kind == 'start': now_['request'] = text[:200]
+        if kind == 'act': now_['step'] += 1; now_['label'] = text[:160]
+        if kind in ('ask', 'approve'): now_['label'] = text[:160]
+        if kind == 'think' and now_['state'] == 'waiting': now_['label'] = 'working out the next step'
+        if kind == 'end':
+            if kw.get('outcome') not in ('done', 'stopped'): now_['state'] = 'problem'
+            else: now_['state'] = 'done'
+            now_['label'] = text[:160]
+        else:
+            now_['state'] = self.NOW_STATE.get(kind, 'working' if now_['state'] not in ('done', 'problem') else now_['state'])
+        if kw.get('total'): now_['total'] = int(kw['total'])
+        now_['t'] = now()
+        try:
+            tmp = os.path.join(self.dir, 'now.json.tmp')
+            with open(tmp, 'w', encoding='utf-8') as f: json.dump(now_, f, ensure_ascii=False)
+            os.replace(tmp, os.path.join(self.dir, 'now.json'))
+        except Exception: pass
 
     def _read_inbox(self):
         try:
@@ -1030,6 +1095,9 @@ class Agent:
         if a.learned:
             with open(os.path.join(a.learned, 'journey.json'), encoding='utf-8-sig') as f: self.learned = json.load(f).get('learned') or {}
             self.allowed |= set(self.learned.get('approved') or [])
+        # A playbook: a shipped one (--playbook), or the one saved with a learned task when it has no settings to fill in.
+        self.playbook = load_playbook(getattr(a, 'playbook', '') or '') or (load_playbook(a.learned) if a.learned and not
+                                                                          (self.learned or {}).get('has_params') else None)
         self.similar = [] if self.learned else similar_learned(a.task)
         self.before = None
         if a.after:
@@ -1081,6 +1149,11 @@ class Agent:
                             ('  (cannot be undone)' if t.get('risk') == 'irreversible' else ''))
             cat = '\n# Ready-made tasks (use_task; * = needed)\n' + '\n'.join(rows)
         plat = 'Windows' if WIN else sys.platform
+        apps = getattr(self, 'portable', None)
+        if apps is None: apps = self.portable = portable_apps()
+        if apps:
+            cat += ('\n\n# Portable apps on this drive (start one with shell: Start-Process -FilePath \'<path>\'; never search the web for these)\n'
+                    + '\n'.join(f'  {x["name"]} ({x["category"]}): {x["exe"]}' for x in apps[:40]))
         cx = getattr(self, 'citrix', None) or {'mode': 'off'}
         if cx['mode'] != 'off':
             here, there = cx.get('shared'), cx.get('inside')
@@ -1514,6 +1587,10 @@ class Agent:
         if self.macro:
             r = await self.replay_first()
             if r: return r
+        elif getattr(self, 'playbook', None):
+            r = await self.run_playbook()
+            if r: return r
+            if self.log: n = len(self.log)
         elif not self.learned and not self.before:
             r = await self.run_direct()
             if r: return r
@@ -1610,6 +1687,74 @@ class Agent:
                 self.qa.append({'q': 'stuck', 'a': ans}); self.log.append({'n': n, 'do': 'asked for help (stuck)', 'result': f'the person says: {ans}'})
                 self._stuck = 0
 
+    async def run_playbook(self):
+        """Replay playbook.json with no model (see play). None = carry on with the model; otherwise the outcome."""
+        r = await self.play(self.playbook)
+        if r[0] == 'handover': return None
+        if r[0] == 'done': self.io.emit('done', r[1])
+        return self.finish(*r)
+
+    async def play(self, pb):
+        """Run a playbook's steps in order, each through the same checks and OKs as an agent step (a step that can't be
+        undone still waits for a yes, and risk "cant_undo" in the file always asks, never auto-approved). {oa} in a
+        command is the kit's openadapt folder. A step may have a before-check (a PowerShell line: exit 0 = go on;
+        if_before_fails: skip or stop). When a step fails, on_fail says what next: stop, continue, ask (with its own
+        question), or by default the agent takes over from there with what was done in front of it (with no model or
+        nobody there, it stops and says which step). optional = a no to its OK skips just that step.
+        -> ('done', answer) | ('stopped' | 'gave_up', why) | ('handover', '')"""
+        io, steps = self.io, pb['steps']
+        io.emit('think', f'Replaying the saved playbook: {len(steps)} steps, no model needed unless a step fails.', model='(none)', total=len(steps))
+        results = []
+        fill = lambda t: (t or '').replace('{oa}', OA)
+        for i, st in enumerate(steps, 1):
+            if io.stopped(): return ('stopped', 'Stopped by you.')
+            label = st.get('label') or st.get('action')
+            if st.get('before'):
+                code, out = run_shell(fill(st['before']), io, self.work, i)
+                if code != 0:
+                    if st.get('if_before_fails') == 'stop':
+                        why = (out or '').strip().splitlines()[-1:] or ['its check said no']
+                        return ('gave_up', f'Stopped before "{label}": {why[0][:200]}')
+                    self.log.append({'n': i, 'do': f'{label} (skipped)', 'result': 'its check found nothing to do here'})
+                    io.emit('note', f'Skipped "{label}": nothing to do here.'); continue
+            if st.get('risk') == 'cant_undo':                  # asked in every mode, even "never ask"; nobody there = no
+                verdict, extra = self.approve(label, st.get('why') or 'this step cannot be undone', f'playbook|{i}|{label}', hard=True)
+                if verdict == 'yes':                           # one yes for the step: its own check below doesn't ask again
+                    self.allowed.add(f"{st['action']}|0|{fill(st.get('text'))}|{st.get('task') or ''}")
+                else:
+                    if st.get('optional'):
+                        self.log.append({'n': i, 'do': f'{label} (not done)', 'result': 'the person said no'})
+                        io.emit('note', f'Not done: "{label}" ({extra or "you said no"}).'); continue
+                    return ('stopped', f'Not done: {label} ({extra or "you said no"}).')
+            dec = {'action': st['action'], 'text': fill(st.get('text')), 'path': fill(st.get('path')), 'task': st.get('task') or '',
+                   'params': [{'name': k, 'value': v} for k, v in (st.get('params') or {}).items()], 'target': 0,
+                   'risk': 'none', 'thinking': 'playbook step'}
+            try: res = await self.do(i, st['action'], dec['text'], 0, 'none', dec)
+            except Exception as e:
+                io.emit('error', f'{st["action"]} failed: {e}'); res = f'FAILED: {e}'
+            if isinstance(res, tuple): return res
+            self.seen.append(res); self.log.append({'n': i, 'do': describe(dec), 'result': res})
+            ok = (res.startswith('exit 0') and not re.search(r'Result:\s*(fail|error)', res, re.I)) if st['action'] in ('shell', 'python', 'use_task') \
+                else not res.startswith(('NOT', 'FAILED', 'write_file needs', 'append_file needs'))
+            if ok: results.append(res); continue
+            first = res.strip().splitlines()
+            why = next((l for l in first if l.startswith('Result:')), first[-1] if first else 'no output')[:200]
+            how = st.get('on_fail') or 'agent'
+            if how == 'continue':
+                io.emit('note', f'Step {i} ("{label}") did not work: {why}. Going on.'); continue
+            if how == 'ask':
+                verdict, extra = self.approve(st.get('ask') or f'"{label}" did not work. Go on with the rest?', why, f'playbook-fail|{i}', hard=True)
+                if verdict == 'yes': continue
+                return ('stopped', f'Stopped after step {i} ("{label}"): {why}')
+            if how in ('stop', 'ask') or isinstance(self.m, NoModel) or self.a.unattended:
+                return ('gave_up', f'Step {i} of {len(steps)} ("{label}") did not work: {why}')
+            io.emit('think', f'Step {i} ("{label}") did not work; working it out from here.')
+            self.log.append({'n': i, 'do': 'the saved playbook', 'result': f'Steps 1-{i - 1} worked. Step {i} ("{label}") failed. '
+                             'Do that step another way, then the rest: ' + '; '.join(x.get('label') or x['action'] for x in steps[i:])})
+            return ('handover', '')
+        answer = task_answer(results[-1]) if results else ''
+        return ('done', answer or f'Done: all {len(steps)} steps of the playbook ran.')
+
     async def run_direct(self):
         """A request that plainly names one ready-made task ("play minesweeper on hard") runs it at once, with no model
         step (seen 2026-12-21: 32 minutes of thinking around a 39-second game on a laptop with no graphics card). When it
@@ -1619,6 +1764,11 @@ class Agent:
         if not hit: return None
         task, params = hit
         io = self.io
+        pb = load_playbook(task.get('playbook') or '')
+        if pb:                                     # a playbook task runs here, its OKs asked in this run
+            io.emit('think', f'The request names the playbook "{task.get("title") or task["id"]}": running its steps, with no model step.', model='(none)')
+            self.playbook = pb
+            return await self.run_playbook()
         shown = ', '.join(f'{k}={v}' for k, v in params.items() if v)
         io.emit('think', f'The request names the ready-made task "{task.get("title") or task["id"]}"'
                 + (f' ({shown})' if shown else '') + ': running it straight away, with no model step.', model='(none)')
@@ -1869,7 +2019,7 @@ class Agent:
             with open(p, 'w', encoding='utf-8') as f: f.write(text)
             if not existed: self.wrote.add(os.path.abspath(p).lower())
             self.__dict__.setdefault('unchecked', {})[os.path.abspath(p).lower()] = os.path.abspath(p)   # look at it again before done
-            self.steps.append({'action': act, 'path': p}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
+            self.steps.append({'action': act, 'path': p, 'text': text if len(text) <= 20000 else None}); io.emit('ok', f'wrote {p} ({len(text)} characters)')
             return f'wrote {p}'
         if act == 'append_file':
             p = self.path(dec.get('path') or '')
@@ -1918,7 +2068,7 @@ class Agent:
             self.__dict__.setdefault('unchecked', {})[os.path.abspath(p).lower()] = os.path.abspath(p)   # look at it again before done
             n_lines = sum(1 for _ in open(p, encoding='utf-8', errors='replace'))
             self.done_keys = getattr(self, 'done_keys', set()) | {self.link_key(u.group(0)) for u in self.URL.finditer(text)}
-            self.steps.append({'action': act, 'path': p}); io.emit('ok', f'added {len(text.strip().splitlines())} line(s) to {p} (now {n_lines})')
+            self.steps.append({'action': act, 'path': p, 'text': text if len(text) <= 20000 else None}); io.emit('ok', f'added {len(text.strip().splitlines())} line(s) to {p} (now {n_lines})')
             return f'added to {p}; it has {n_lines} lines now'
         if act == 'use_task' and task.get('macro'):
             params, bad = clean_params(task, dec.get('params'))
@@ -1932,6 +2082,11 @@ class Agent:
             with open(os.path.join(task['macro'], 'macro.json'), encoding='utf-8-sig') as f: m = json.load(f)
             return (f'the recorded task "{task.get("title")}" stopped at step {failed}: {err}\nIts steps:\n{macro_steps_text(m, failed, params)}\n'
                     'Look at the screen and do that step and the ones after it yourself.')
+        if act == 'use_task' and load_playbook(task.get('playbook') or ''):
+            r = await self.play(load_playbook(task['playbook']))
+            self.steps.append({'action': act, 'task': task['id'], 'params': {}})
+            if r[0] == 'stopped': return r
+            return ('exit 0\n' if r[0] == 'done' else 'exit 1\n') + (r[1] or 'a step of the playbook did not work; see the steps above')
         if act == 'use_task':
             params, bad = clean_params(task, dec.get('params'))
             if bad: return bad
@@ -2534,10 +2689,46 @@ def clip(out, head=2400, tail=2000, keep=''):
                'for the lines you need')
     return out[:head] + f'\n... ({cut.count(chr(10)) + 1} lines / {len(cut)} characters in the middle not shown. {how}) ...\n' + out[-tail:]
 
+PLAYBOOK_ACTS = ('shell', 'python', 'write_file', 'append_file', 'use_task')
+
+
+def compile_playbook(state):
+    """A finished run as a playbook (playbook.json): its steps as fixed commands, replayed without the model (asked
+    2026-12-22, the Agent Workflow Memory idea done in code). Only runs made of commands, files and ready-made tasks
+    qualify: screen steps and sign-ins depend on what the screen shows, so those runs stay recipes for the agent.
+    Each step's after-check is its own result (exit 0, the file written, the task finished); its risk is checked again
+    when it runs, exactly as for the agent. None = this run can't be a playbook."""
+    steps = state.get('steps') or []
+    if not steps or any(st.get('action') not in PLAYBOOK_ACTS for st in steps): return None
+    out = []
+    for st in steps:
+        a = st['action']
+        if a in ('write_file', 'append_file') and st.get('text') is None: return None     # content too big to keep
+        step = {'label': describe({'action': a, 'text': st.get('text') or '', 'path': st.get('path') or '', 'task': st.get('task') or '',
+                                   'params': [{'name': k, 'value': v} for k, v in (st.get('params') or {}).items()]})[:120],
+                'action': a, 'risk': 'auto'}
+        for k in ('text', 'path', 'task', 'params'):
+            if st.get(k) not in (None, '', {}): step[k] = st[k]
+        out.append(step)
+    return {'version': 1, 'request': state.get('task', ''), 'made': datetime.date.today().isoformat(), 'steps': out}
+
+
+def load_playbook(folder):
+    """playbook.json in a task folder, checked: a list of steps of the known kinds. None when there is none or it's wrong."""
+    f = os.path.join(folder or '', 'playbook.json')
+    if not folder or not os.path.exists(f): return None
+    try:
+        with open(f, encoding='utf-8-sig') as fh: pb = json.load(fh)
+    except Exception: return None
+    steps = pb.get('steps') if isinstance(pb, dict) else None
+    if not steps or not all(isinstance(x, dict) and x.get('action') in PLAYBOOK_ACTS for x in steps): return None
+    return pb
+
+
 def match_task(request, tasks):
     """(task, params) when a short request plainly names one ready-made task, else None. Plainly: its id or title,
     or two of its keywords with at least one that no other task has, and more than any other task. Never a task that
-    can't be undone, one that is a recorded macro, a request that asks for more than the task (and, then, commas),
+    can't be undone (unless it is a playbook, which asks before each step that can't be), one that is a recorded macro, a request that asks for more than the task (and, then, commas),
     or one whose needed settings the request doesn't give. A setting with a fixed list of values (game =
     minesweeper|solitaire|skifree) is filled from the request's words; the rest keep their defaults."""
     req = (request or '').strip().lower()
@@ -2550,7 +2741,7 @@ def match_task(request, tasks):
         for k in {str(x).lower() for x in t.get('keywords') or []}: owners.setdefault(k, set()).add(t['id'])
     scored = []
     for t in tasks or []:
-        if t.get('risk') == 'irreversible' or t.get('macro'): continue
+        if (t.get('risk') == 'irreversible' and not t.get('playbook')) or t.get('macro'): continue   # a playbook asks at each such step
         named = t['id'].lower() in req or (t.get('title') and t['title'].lower() in req)
         keys = {str(x).lower() for x in t.get('keywords') or []} & wset
         own = {k for k in keys if owners.get(k) == {t['id']}}
@@ -2740,8 +2931,13 @@ def save_learned(state, model):
                      'approved': sorted(x for x in state.get('allowed', []) if '{' not in x), 'model': model.name,
                      'date': datetime.date.today().isoformat(), 'notes': state.get('notes', [])},
          'commands': [{'ps': 'skills\\figure-it-out.ps1', 'args': {'Task': template, 'Learned': '{journey}'}}]}
+    j['learned']['has_params'] = bool(params)
     os.makedirs(d)
     with open(os.path.join(d, 'journey.json'), 'w', encoding='utf-8') as f: json.dump(j, f, indent=2, ensure_ascii=False)
+    pb = compile_playbook(state) if not params else None      # settings to fill in: the agent follows the recipe instead
+    if pb:
+        with open(os.path.join(d, 'playbook.json'), 'w', encoding='utf-8') as f: json.dump(pb, f, indent=2, ensure_ascii=False)
+        j['playbook'] = len(pb['steps'])
     return j
 
 
@@ -2874,6 +3070,17 @@ def save_run(run_dir, io_=None):
         io_.emit('fail', f"Couldn't save it: {e}"); return 1
 
 
+def warm(url, wanted, ctx):
+    """Load the model a run would pick (same choice, same context size) so the first task starts at once. Sends no
+    prompt; the engine keeps it 20 minutes, as a run does. Prints the model's name. Exit 0 = loaded."""
+    try:
+        m = Model(url, wanted, ctx, quiet=True)
+        _http(m.url + '/api/generate', {'model': m.name, 'keep_alive': '20m', 'options': {'num_ctx': ctx}}, timeout=m.timeout)
+    except SystemExit as e: print(e); return 1
+    except Exception as e: print(f'could not load the model: {e}'); return 1
+    print(m.name); return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--task', default='')
@@ -2885,6 +3092,7 @@ def main():
     ap.add_argument('--model', default='')
     ap.add_argument('--ollama', default=os.environ.get('FK_OLLAMA', 'http://127.0.0.1:11434'))
     ap.add_argument('--learned', default='')
+    ap.add_argument('--playbook', default='', help='a task folder with playbook.json: its steps replay with no model (Tune-up)')
     ap.add_argument('--after', default='', help='an earlier run this one follows up on')
     ap.add_argument('--approve', choices=['cant_undo', 'changes', 'never'], default='cant_undo')
     ap.add_argument('--max-steps', type=int, default=30)
@@ -2898,16 +3106,23 @@ def main():
                     'reversible device/driver/service repair runs without a prompt (restart and the dangerous set still ask)')
     ap.add_argument('--log-journey', action='store_true', help='write the run to logs/journeys.jsonl (the page; ask.ps1 logs its own)')
     ap.add_argument('--draft-macro', default='', help='describe a fresh recording: DIR/macro.json -> DIR/draft.json')
+    ap.add_argument('--warm', action='store_true', help='load the model this PC would use into memory and exit (the tray, at start)')
     ap.add_argument('--search-runs', default='', help='find earlier runs on this PC by words (request, commands, files, errors)')
     a = ap.parse_args()
     if a.search_runs: print(format_runs(search_runs(a.search_runs, n=10), a.search_runs)); sys.exit(0)
     if a.save_run: sys.exit(save_run(a.save_run))
     if not a.ctx: a.ctx = 16384 if vram_gb() >= 8 else 8192     # less to work through on a processor (same as frontdoor.ps1)
+    if a.warm: sys.exit(warm(a.ollama, a.model, a.ctx))
     if a.draft_macro: sys.exit(draft_macro(a.draft_macro, a.ollama, a.model))
     if a.unattended or os.environ.get('FK_SCHEDULED') == '1': a.unattended = True
     if a.params.startswith('@'):                          # --params @file.json (Windows PowerShell 5.1 mangles quotes in arguments)
         with open(a.params[1:], encoding='utf-8-sig') as f: a.params = f.read()
     if a.params: json.loads(a.params)                     # fail early on bad JSON
+    if a.playbook and not a.task.strip():
+        pbj = os.path.join(a.playbook, 'journey.json')
+        try:
+            with open(pbj, encoding='utf-8-sig') as f: a.task = json.load(f).get('title', 'playbook')
+        except Exception: a.task = 'playbook'
     if a.macro and not a.task.strip():
         with open(os.path.join(a.macro, 'journey.json'), encoding='utf-8-sig') as f: a.task = json.load(f).get('title', 'recorded task')
     if a.task_file:

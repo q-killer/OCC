@@ -138,6 +138,11 @@ while it's working goes to the task in progress.
 - **Citrix or a remote desktop:** copy and paste is often blocked there, so OCC doesn't use it. Pick a shared
   folder under **Settings > Citrix and remote desktops** (a drive both your PC and the session can see) and OCC
   moves text and files through it.
+- **The tray icon** (bottom right, by the clock) is a menu on a left or right click: what OCC is doing now, a box
+  to ask it something, Quick tasks (Tune up this PC, Assess this PC) and your portable apps. Its dot is magenta
+  while it works, amber when it's waiting for you, red when a task stopped with a problem.
+- **Tune up this PC** (Quick tasks, or type it): a restore point, cleanup, app and Windows updates, drivers and drive
+  optimizing, with a report. Each step that changes something asks you first; it never restarts the PC.
 - **Everything is logged** in `%LOCALAPPDATA%\OCC\openadapt\logs\agent\`, including the exact commands it ran.
 
 ## If something goes wrong

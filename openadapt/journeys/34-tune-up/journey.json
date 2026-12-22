@@ -1,0 +1,41 @@
+{
+  "id": "tune-up",
+  "title": "Tune up this PC",
+  "blurb": "Restore point, cleanup, app and Windows updates, drivers and drive optimizing, with a before and after report.",
+  "description": "A maintenance pass on THIS computer, as a fixed playbook that needs no model: a snapshot, a restore point, cleanup (temp files, Recycle Bin, Disk Cleanup, component cleanup), app updates (winget), Windows updates, driver updates (only with a restore point), drive optimizing (TRIM or defrag) and a before/after report in logs\\assess. Every step that can't be undone asks first; a restart is never started. Most parts need Admin mode. Use for 'tune up this PC', 'clean up and update this computer', 'maintenance'.",
+  "keywords": [
+    "tune",
+    "tune-up",
+    "tuneup",
+    "maintenance",
+    "cleanup",
+    "clean",
+    "optimize",
+    "defrag",
+    "drivers",
+    "updates",
+    "speed"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "risk": "irreversible",
+  "summary": [
+    "Snapshot and a restore point first",
+    "Cleanup, app updates, Windows updates, drivers: each asks before it runs",
+    "Optimize the drives, then a before/after report",
+    "No restart is ever started; most parts need Admin mode"
+  ],
+  "params": [],
+  "playbook": true,
+  "commands": [
+    {
+      "ps": "skills\\figure-it-out.ps1",
+      "args": {
+        "Task": "Tune up this PC",
+        "Playbook": "{journey}"
+      }
+    }
+  ],
+  "group": "pc"
+}

@@ -14,13 +14,13 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
    model's speed in tokens a second; it answers in the language you wrote in. A short request that names a
    ready-made task ("play minesweeper on hard") runs it at once, with no model step; without screen control the
    model is never offered the screen actions.
-   `openadapt/agent/occ_agent.py` (2926), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
-   `skills/figure-it-out.ps1` (52)
+   `openadapt/agent/occ_agent.py` (3141), `openadapt/agent/soul.md` (who OCC is), `openadapt/agent-run.ps1` (63),
+   `skills/figure-it-out.ps1` (56)
 2. **Honesty checks** on what the agent reports: no price, link, number, name or photo detail it never actually saw;
    no reopening what it already wrote down; no repeating a failed step; no saying it restarted or replugged
    something it didn't. A restart, shutdown or sign-out always waits for a yes; a delete that would reach a drive
    root or system folder is refused outright; curly quotes and hidden characters are fixed before a command runs.
-   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (768)
+   inside `occ_agent.py` (the guards), proven by `tools/occ-test/guards_test.py` (866)
 3. **See and control Windows** with Windows' own parts: UI Automation, SendInput, screenshots, OCR. When UI
    Automation sees almost nothing on a browser page or remote desktop, OCC reads the screen with OCR on its own
    (no skill per site). Citrix and remote desktops: no copy and paste (often blocked there); text and files go
@@ -30,14 +30,15 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 4. **Saved sign-ins** the agent can fill but never see (Windows Credential Manager), only on the site they belong to.
    `openadapt/logins.ps1` (248), `tools/logins.bat`
 5. **Ready-made tasks** ("journeys"): one card each (what it does, its settings, its risk), run by a skill script.
-   `openadapt/journeys/*/journey.json` (29), `openadapt/skills/*` (26)
+   `openadapt/journeys/*/journey.json` (30), `openadapt/skills/*` (27)
 6. **Picking a task from plain words** (the planner), and a ladder of models: small first, bigger only when needed.
    `openadapt/ask.ps1` (365), `planner.ps1` (180), `cascade.ps1` (232), `llm.ps1` (122, the one way to call a model)
 7. **Learning**: a task the agent worked out can be saved and replayed (taught tasks); a recorded task replays exactly.
+   One made only of commands and files saves as a playbook and replays with no model step (playbook.json).
    inside `occ_agent.py` (learned-*, macro-*), `skills/learn-tool.ps1` (202, teach it a command-line tool)
 8. **Trust ladder**: each task earns watch → preview → automatic from its own clean record; irreversible ones never
    reach automatic. Nothing extra stored: worked out from the log each time.
-   `openadapt/trust.ps1` (65), `stats.ps1` (134), `skills/task-stats.ps1` (39)
+   `openadapt/trust.ps1` (66), `stats.ps1` (134), `skills/task-stats.ps1` (39)
 9. **Choosing the model** for this PC, and checking a new model before switching to it. With no graphics card
    (card pulled, built-in graphics only) it picks a small model, gives it more time and says so; a broken
    nvidia-smi no longer stops it. qwen3-vl's -instruct editions are installed and preferred (the plain ones think
@@ -56,9 +57,10 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
     `openadapt/frontdoor.ps1` (1128), `frontdoor.html` (994), `qr.js` (166)
 13. **The terminal**: the same agent without a browser.  `openadapt/console.ps1` (58)
 14. **The tray icon**: starts at sign-in, shows how OCC is doing, restarts the model engine, watches for restarts.
-    While a task runs, a cyan dot and the step it is on; recent tasks and their answers, start the model engine,
-    check for updates, the logs folder.
-    `tools/occ-tray.ps1` (308), `openadapt/status.ps1` (91)
+    A live dot (working, waiting for you, a problem) with step N of M, Stop and Show log; Ask OCC; Quick tasks
+    (Tune-up, Assess, Wi-Fi, your taught tasks with their trust); Portable apps by category with recent and search;
+    Tools; Recent tasks; Settings (model engine, updates, Citrix mode, start at sign-in). Loads the model at start.
+    `tools/occ-tray.ps1` (543), `openadapt/status.ps1` (91)
 15. **Telegram, in plain words**: the local model answers, a request runs at once (one that sends, replies as you,
     deletes, buys or submits waits for Run it), a run's questions come as buttons, results come back; connect with
     "Is this you?". `openadapt/tg-doorman.ps1` (160), `tg-chat.ps1` (157), `tg-relay.ps1` (87), `tg-phone.ps1` (189),
@@ -92,7 +94,8 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 28. **Make and print parts**: describe a part, get STL + STEP (CadQuery), send G-code to the printer.
     `skills/make-part.ps1` (145), `print-part.ps1` (66), `tools/cad/` (190)
 29. **Small command-line tools on demand** (Scoop, no admin).  `tools/get.ps1` (119), `tools/catalog.json`
-30. **PC fixes**: mouse misclicks, pointer settings, qBittorrent hogging the line, too many Explorer windows.
+30. **PC fixes**: Tune-up (restore point, cleanup, app and Windows updates, drivers, drive optimizing, a report;
+    `skills/tune-up.ps1` (251)), mouse misclicks, pointer settings, qBittorrent hogging the line, too many Explorer windows.
     `tools/mouse-check.ps1` (88), `click-steady.ps1` (231), `pointer-check.ps1` (39), `qbt-qos.ps1` (103),
     `tidy-windows.ps1` (46)
 31. **Games**: survey installed games, well-known mods, Playnite library, the game demo (plays Minesweeper,
@@ -105,7 +108,7 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 33. **Install** from the internet, no USB, no admin, into your own account's folder; models already in the folder it
     runs from are brought over, not downloaded again.  `install-occ.ps1` (919), `install-occ.bat`
 34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
-35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (401), `setup-platform.ps1` (183),
+35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (440), `setup-platform.ps1` (183),
     `test-platform.ps1` (91)
 36. **The kit's own Python**, in its folder.  `openadapt/setup-openadapt.ps1` (71), `tools/prune-python.py` (80)
 37. **Integrity and signing**: every file's SHA-256, who signed what, signing with your Artifact Signing account.
