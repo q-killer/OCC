@@ -59,9 +59,10 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
-## v7.10.25: updates by itself while nobody is using the PC
+## v7.10.26: updates by itself while nobody is using the PC
 
-Asked 2026-12-27: "make sure this thing can automatically update during downtime". Until now only the open page
+Asked 2026-12-27: "make sure this thing can automatically update during downtime". Numbered 7.10.26 because the
+installer fix in pull request 1 (reuse installed tools) is 7.10.25. Until now only the open page
 updated (its 15-second countdown); with the page closed, nothing did.
 
 - update.ps1 -Idle, run every hour by a scheduled task (Task Scheduler \OCC\ "Update OCC when idle", as you, no
