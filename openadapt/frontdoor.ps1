@@ -272,7 +272,9 @@ function Get-UpdateView {
     }
     [ordered]@{ ok = $true; local = $local; remote = $(if ($c) { [string]$c.remote } else { '' }); newer = [bool]($c -and $c.newer -and [string]$c.local -eq $local)
                 checking = [bool]$busy; checked = $(if ($c) { [string]$c.checked } else { '' }); page = $(if ($c -and $c.page) { [string]$c.page } else { 'https://github.com/q-killer/OCC' })
-                message = $(if ($c -and -not $c.ok) { [string]$c.message } else { '' }); auto = $auto; check = $chk }
+                message = $(if ($c -and -not $c.ok) { [string]$c.message } else { '' }); auto = $auto; check = $chk
+                channel = $(if ($u -and [string]$u.channel -eq 'release') { 'release' } else { 'main' })
+                last = $(try { $n = Get-Content (Join-Path $Log 'update-notice.json') -Raw -Encoding UTF8 | ConvertFrom-Json; [ordered]@{ when = [string]$n.when; outcome = [string]$n.outcome; message = [string]$n.message } } catch { $null }) }
 }
 
 # ---- setup wizard: the add-ons it can install, and the desktop shortcut ---------------------------------------
@@ -937,10 +939,15 @@ function Invoke-Api($req) {
             $all = if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{} }
             $u = if ($all.updates) { $all.updates } else { [pscustomobject]@{} }
             if ($null -ne $in.auto) { $u | Add-Member -NotePropertyName auto -NotePropertyValue ([bool]$in.auto) -Force }
+            if ($null -ne $in.channel -and [string]$in.channel -in 'main', 'release') { $u | Add-Member -NotePropertyName channel -NotePropertyValue ([string]$in.channel) -Force }
             if ($null -ne $in.check) { $u | Add-Member -NotePropertyName check -NotePropertyValue ([bool]$in.check) -Force }
             $all | Add-Member -NotePropertyName updates -NotePropertyValue $u -Force
             [IO.File]::WriteAllText($f, ($all | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
-            return [ordered]@{ ok = $true; message = 'Saved.' }
+            $sch = ''                                      # the idle update's scheduled task follows "auto" (update.ps1 -Schedule)
+            if ($null -ne $in.auto -and $Plat.IsWindows) {
+                $sch = try { [string](& (Get-KitShell) -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Here 'update.ps1') $(if ($in.auto) { '-Schedule' } else { '-Unschedule' }) 2>&1 | Select-Object -Last 1) } catch { '' }
+            }
+            return [ordered]@{ ok = $true; message = "Saved.$(if ($sch) { " $sch" })" }
         }
         '^/api/onboarding/done$' { [IO.File]::WriteAllText((Join-Path $Log 'onboarding-done'), (Get-Date).ToString('o')); return [ordered]@{ ok = $true } }
         '^/api/notify/set$' {

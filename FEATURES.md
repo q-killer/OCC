@@ -53,12 +53,12 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 
 12. **The page**: OCC's window in your browser, served only to this computer (localhost, a token on every request).
     Settings lists every check at once and fills each in as it is done; a setup that is under way shows as such.
-    `openadapt/frontdoor.ps1` (1128), `frontdoor.html` (994), `qr.js` (166)
+    `openadapt/frontdoor.ps1` (1135), `frontdoor.html` (995), `qr.js` (166)
 13. **The terminal**: the same agent without a browser.  `openadapt/console.ps1` (58)
 14. **The tray icon**: starts at sign-in, shows how OCC is doing, restarts the model engine, watches for restarts.
     While a task runs, a cyan dot and the step it is on; recent tasks and their answers, start the model engine,
     check for updates, the logs folder.
-    `tools/occ-tray.ps1` (308), `openadapt/status.ps1` (91)
+    `tools/occ-tray.ps1` (319), `openadapt/status.ps1` (91)
 15. **Telegram, in plain words**: the local model answers, a request runs at once (one that sends, replies as you,
     deletes, buys or submits waits for Run it), a run's questions come as buttons, results come back; connect with
     "Is this you?". `openadapt/tg-doorman.ps1` (160), `tg-chat.ps1` (157), `tg-relay.ps1` (87), `tg-phone.ps1` (189),
@@ -103,8 +103,9 @@ Python Software Foundation). Nothing compiled of our own, so nothing for Smart A
 ## D. Keeping the kit itself healthy
 
 33. **Install** from the internet, no USB, no admin, into your own account's folder; models already in the folder it
-    runs from are brought over, not downloaded again.  `install-occ.ps1` (919), `install-occ.bat`
-34. **Update** from GitHub, with rollback.  `openadapt/update.ps1` (187)
+    runs from are brought over, not downloaded again.  `install-occ.ps1` (928), `install-occ.bat`
+34. **Update** from GitHub, with rollback, by itself while the PC is idle (hourly scheduled task; puts the old files back
+    if the new version doesn't start).  `openadapt/update.ps1` (390)
 35. **One kit for Windows, macOS, Linux** (the USB stick).  `openadapt/platform.ps1` (401), `setup-platform.ps1` (183),
     `test-platform.ps1` (91)
 36. **The kit's own Python**, in its folder.  `openadapt/setup-openadapt.ps1` (71), `tools/prune-python.py` (80)

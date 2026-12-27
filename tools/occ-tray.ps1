@@ -287,7 +287,18 @@ Show-Balloon (Invoke-DiskCheck)
 try { $sac = (Get-OccStatus).SmartAppControl; if ($sac.Enforcing) { Log "Smart App Control: $($sac.Message)"; Show-Balloon $sac.Message } } catch { }
 $tick = New-Object System.Windows.Forms.Timer; $tick.Interval = 60000
 $script:n = 0
+# An idle update (update.ps1 -Idle) leaves logs\update-notice.json: say once what happened.
+function Show-UpdateNotice {
+    $f = Join-Path $Logs 'update-notice.json'
+    if (-not (Test-Path $f)) { return }
+    $n = try { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return }
+    if ($n.seen) { return }
+    Show-Balloon ([string]$n.message)
+    $n.seen = $true; [IO.File]::WriteAllText($f, ($n | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+}
+Show-UpdateNotice
 $tick.add_Tick({
+    Show-UpdateNotice
     Update-Status
     if ((++$script:n % 5) -eq 0) { Show-Balloon (Invoke-RestartCheck); Show-Balloon (Invoke-DiskCheck) }   # every 5 minutes
 })

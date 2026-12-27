@@ -805,7 +805,8 @@ function drawUpd(u) {
   if (!u || u.disabled) { $('sUpd').innerHTML = esc((u && u.message) || 'Updates are not available.'); return; }
   $('sUpd').innerHTML = `Version <b>${esc(u.local || '?')}</b>. ${u.newer ? `<span style="color:var(--cyan)">Version ${esc(u.remote)} is available.</span> <button class="small go" id="sUpdGo">Update now</button>`
       : (u.checking ? '<span class="spin"></span>Checking for a newer one...' : (u.message ? esc(u.message) : 'Up to date.'))} <button class="small quiet" id="sUpdChk">Check now</button>
-    <label class="on"><input type="checkbox" id="sUpdAuto" ${u.auto ? 'checked' : ''}> Update by itself when a new version is out (15 seconds to say "Not now"; never while a task runs)</label><div id="sUpdMsg"></div>`;
+    <label class="on"><input type="checkbox" id="sUpdAuto" ${u.auto ? 'checked' : ''}> Update by itself when a new version is out: on this page after 15 seconds (to say "Not now"), and with the page closed when nobody has used the PC for 20 minutes, not on battery. Never while a task runs.</label>
+    ${u.last ? `<div class="hint">Last automatic update, ${esc(new Date(u.last.when).toLocaleString())}: ${esc(u.last.message)}</div>` : ''}<div id="sUpdMsg"></div>`;
   if ($('sUpdGo')) $('sUpdGo').onclick = () => { updSkip = false; checkUpdate(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('sUpdChk').onclick = async () => { $('sUpd').innerHTML = '<span class="spin"></span>Checking...'; await api('/api/update/status', { force: true }); setTimeout(async () => drawUpd(await api('/api/update/status')), 6000); };
   $('sUpdAuto').onchange = async e => { $('sUpdMsg').innerHTML = note(await api('/api/update/settings', { auto: e.target.checked })); };
