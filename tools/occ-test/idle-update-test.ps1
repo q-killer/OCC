@@ -112,7 +112,7 @@ try {
     Set-Updates $A @{ auto = $true }
     $env:OCC_NO_SCHEDULE = ''
     $o = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $A 'openadapt\update.ps1') -Schedule 2>&1
-    $t = @(Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Update OCC when idle*' -and $_.Actions[0].Arguments -like "*$A*" })
+    $t = @(Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Update OCC when idle*' -and $_.Actions[0].Arguments -like "*occ-idle-test-$PID*" })
     Check '-Schedule makes it, in \OCC\' ($t.Count -eq 1) "$o"
     if ($t) {
         Check '...every hour, waiting for a PC that was off, never waking one' ($t[0].Triggers[0].Repetition.Interval -eq 'PT1H' -and $t[0].Settings.StartWhenAvailable -and -not $t[0].Settings.WakeToRun)
@@ -120,12 +120,12 @@ try {
     }
     Set-Updates $A @{ auto = $false }
     $o = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $A 'openadapt\update.ps1') -Schedule 2>&1
-    $t = @(Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Update OCC when idle*' -and $_.Actions[0].Arguments -like "*$A*" })
+    $t = @(Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Update OCC when idle*' -and $_.Actions[0].Arguments -like "*occ-idle-test-$PID*" })
     Check 'with auto off, -Schedule removes it' ($t.Count -eq 0) "$o"
 } catch {
     $script:fails++; Write-Host "  FAIL  the test stopped: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
 } finally {
-    Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.Actions[0].Arguments -like "*$tmp*" } | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
+    Get-ScheduledTask -TaskPath '\OCC\' -ErrorAction SilentlyContinue | Where-Object { $_.Actions[0].Arguments -like "*occ-idle-test-$PID*" } | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host $(if ($fails) { "$fails FAILED" } else { 'ALL PASSED' })

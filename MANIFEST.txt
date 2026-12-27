@@ -201,7 +201,7 @@ eded1549c2de87c4a3a591e471197848df77ed2bf01964565a66cc1c6d14f12c	205	tools/occ-t
 c83895791cb9ff85eedee38d15cdbca38906eacd469b1a8b3aef09f74a67c46c	6501	tools/occ-test/fresh-install-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\fresh-install-test.ps1 [-From <zip file or link>] (results in Documents\occ-tests)
 2ad7a0cde04a85638728e0be7494cb581edd49ecb609c267874a879d724d6ef3	6424	tools/occ-test/gpu-fallback-test.ps1	checks that OCC still picks a model and runs the agent on a PC with no graphics card.
 3b384daf1997da7b8c47076dd5ffe8331789a753f0ce9fbaafaba7c3978ce18d	60096	tools/occ-test/guards_test.py	quick checks of the agent's safety and honesty rules, without a model or a screen
-22676b4dbc9bafc7e08bb0f5ba2e886e49195d6240c24b6e34620f2fa034be8d	10316	tools/occ-test/idle-update-test.ps1	checks the update that runs when nobody is using the PC (update.ps1 -Idle, asked 2026-12-27).
+b02a8c834701b31c81a903dd6e0f945db7a5aa2074bc1b41a9f9fed6d4d7177b	10362	tools/occ-test/idle-update-test.ps1	checks the update that runs when nobody is using the PC (update.ps1 -Idle, asked 2026-12-27).
 c9c50eb8cdd80612c5b17c202886e59e8f4646f4ecd48625a102252c3fbdea6e	8046	tools/occ-test/install-race-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\install-race-test.ps1 -From <kit zip> (results in Documents\occ-tests)
 8c00befa58d1b05b9947c266366a2226eaae95361b30163d373136d4a2d7bc08	2159	tools/occ-test/mock_ollama.py	a stand-in for Ollama on 127.0.0.1, for testing model choice on a PC with no graphics card.
 32a7b3484fc0b3963b1a7a053bb574be85a8fa2bbb7420c544486df5e56867f6	6863	tools/occ-test/mock_telegram.py	a stand-in for api.telegram.org on 127.0.0.1, for testing OCC's Telegram connect.
