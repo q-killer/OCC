@@ -308,7 +308,7 @@ function Invoke-IdleUpdate {
     $st = Get-UpdateStatus                                 # asks the internet at most once in 20 hours
     if (-not $st.ok) { & $save "couldn't check: $($st.message)" $skipV; Write-Host $st.message; return }
     if (-not $st.newer) { & $save "up to date ($($st.local))" $skipV; Write-Host "Up to date (version $($st.local))."; return }
-    if ($skipV -and $st.remote -eq $skipV) { & $save "skipping $skipV (it did not start here last time)" $skipV; Write-Host "Skipping $skipV: it did not start on this PC before."; return }
+    if ($skipV -and $st.remote -eq $skipV) { & $save "skipping $skipV (it did not start here last time)" $skipV; Write-Host "Skipping ${skipV}: it did not start on this PC before."; return }
     $from = Get-KitVersion
     foreach ($p in @($run.Page) + @($run.Tray)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
     if (@($run.Page).Count + @($run.Tray).Count) { Start-Sleep -Seconds 2 }

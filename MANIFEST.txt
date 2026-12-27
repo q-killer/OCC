@@ -132,7 +132,7 @@ a3a54fa9a00b29874890c8ff15210889ba9de9a9749f91a8f1091b5d2669eed3	13364	openadapt
 0022392052e9ca23439981796f8471d88a3e45f72b6b31cd9adb6d4738412b28	14480	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
 e2c508d68671e38039300a19f611e7f5d6350f7fe33fdbfa10d4f4a8831421ee	5825	openadapt/tg-relay.ps1	passes one agent run's questions to Telegram as buttons, and its result when it ends. Written by Claude.
 12d79a5af7504e646f9544bb793d13b835f17b6dfede2bd3acacaa9ad3cebe55	4493	openadapt/trust.ps1	how much a task is trusted, worked out from its track record each time (nothing extra is stored).
-84205e4ee8a5bfefded2de08dbb59f4df612e1dc6b080411d817978903dfadc8	27635	openadapt/update.ps1	keeps Open Cruise Control up to date from its home on GitHub (or wherever settings.json "updates" says).
+3f2ada401170269929d994cbe0318378ef1c9b33a1880669faac0f485e292d50	27637	openadapt/update.ps1	keeps Open Cruise Control up to date from its home on GitHub (or wherever settings.json "updates" says).
 b857a04ec1c2f04f2b53e30132939971fa46f1f08701b0ff3c56d4e13863bfef	7746	openadapt/voice.ps1	OCC speaks and listens with what Windows already has (System.Speech): nothing to download, no network,
 3d3acf2eaf476f9d972527cfa0ef2bc742f237fac41e6a4eaa63b9dc1993e325	14391	openadapt/watch-sources.ps1	where watch.ps1 gets new messages from. Each source returns messages in one shape:
 e34422c73be714e30a6bc1bd2144f35f14820493458fddd78c11a0f89e55cc67	1357	openadapt/watch.example.json	example settings for the message watcher (which mailboxes, which rules)
