@@ -1,4 +1,4 @@
-OPEN CRUISE CONTROL v7.10.24 - every file in this release, with its SHA-256 and what it is for.
+OPEN CRUISE CONTROL v7.10.25 - every file in this release, with its SHA-256 and what it is for.
 Check a copy: double-click tools\verify-kit.bat (or tools\manifest.ps1 -Verify). This file does not list itself;
 the release zip's SHA-256, published with the zip, covers it. Columns are separated by tabs.
 Files: 243. Generated 2026-12-21.
@@ -94,7 +94,7 @@ e534b4df642f4ba2bd4cf5d0e3251d0434b31ec19a3fb3b5afbb370857ec1c03	26823	openadapt
 3738a1198e8d48587f97fad7cd72e407048929564be22a21d8ffc52e281af7ac	827	openadapt/policy.example.json	
 97d38741f9da9a9afda9f5dacb94a0bbdbef0e1a20e2aa44ae29154bbc39e04d	2383	openadapt/practice/index.html	A typed field, so the practice task can fill it with any value you give it.
 da7d1a632977287c878fdb55cfdacdf381084db2cc99c8d713170eae01606c58	8539	openadapt/qr.js	a small QR code maker (byte mode, error correction level M, versions 1-10: up to 213 bytes, plenty for a
-d0ab5aebc5a4c6472b2c8c7eec0260cd35fffb5a9630aa995fd6aea138a9065c	124726	openadapt/README.md	Open Cruise Control: the engine room
+f5be16952ffc4130f1a22fde958923492b494bec0f9ec7c6f2df1f08464f4747	125863	openadapt/README.md	Open Cruise Control: the engine room
 ec0abd70af2f2d7945e2d0b4f68efc8c4ccbe771bf33db0d519711f8340db188	4105	openadapt/schedule.ps1	run a taught task on a schedule, as you (no admin/root): Windows Task Scheduler, macOS launchd
 128a64a21e30956e197cfe6ee03e0d1ad63741b8646e33f5a4b2885a2ca0b3c1	1332	openadapt/settings.json	the kit's settings (models, how careful the agent is); edited by the Setup page
 f90e8f813fc444195efc55630e13406b41709eacfdc049d28a935f6d7161cd7e	4115	openadapt/setup-openadapt.ps1	the kit's own Python, in this folder (run once, online). No admin, no install, any drive letter.
@@ -139,7 +139,7 @@ e34422c73be714e30a6bc1bd2144f35f14820493458fddd78c11a0f89e55cc67	1357	openadapt/
 8f80ee6cf8934d9df3365bae4166c63ed16c46f2d3b0970dd911d69d4018451e	20145	openadapt/watch.ps1	Open Cruise Control's message watcher. Notices new email / Teams messages, works out whether one asks for
 db2b62e774e6ea0ec13b5deea743af756077a5ded86d4800f67a2945c0ff23be	7895	README.md	Open Cruise Control
 e2a2cceb44bbec33a6b96145cfe899441d83c3b2fdb6d5c892d4e6af9e342e4b	1074	removed-files.txt	Files and folders older versions had and this one doesn't. install-occ.ps1 removes them when it updates a kit
-16faa93b167243a63682413e2c116f86d34745777cfdff3ecd2181953a96186c	13466	setup-platform.ps1	put each system's programs on the stick, so one stick runs on Windows, macOS and Linux.
+122c9efadfdc25968fd86ab45089b937c9f36998421ad1d9571e1939729108cb	14331	setup-platform.ps1	put each system's programs on the stick, so one stick runs on Windows, macOS and Linux.
 74a0cca01c3649ddda2d180eb486409a24950de239c91ad274e7d1a2bb7dcf47	16437	START-HERE.txt	OPEN CRUISE CONTROL
 15e2e88861807c01726053d05a3ed6cb87c775e633c2ec4c3e5171996a7843df	6506	test-platform.ps1	check the kit works on THIS computer, top to bottom. Read-only apart from logs/ui.
 2b3faee4e00c5c16dd4c83f0568172b82657b1a6dd219c40314d74f30ad3d6a4	326	tools/admin-task.bat	Admin mode: OCC does one task as administrator, after Windows' own prompt (runs openadapt\admin-task.ps1).
@@ -245,4 +245,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 a7d2305ab8bca9da805a96fb167aeba3d7ee429f79d2801dcbb9664e94923972	5248	tools/voice/setup-whisper.ps1	better listening for OCC: whisper.cpp (speech to text, offline, on this PC) and one English model.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-f049238790b1e5ecfaa1e0321fb35f24425a4aa8d828bfbe474e36ee8fd14aa0	7	VERSION	the version of this release (what the updater compares)
+50517d930f079fecf034e524178e83538abb7c52871b989493e5ab29e02dd06f	7	VERSION	the version of this release (what the updater compares)

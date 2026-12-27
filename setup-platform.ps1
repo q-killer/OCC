@@ -20,6 +20,7 @@ param(
     [switch]$All,
     [ValidateSet('pwsh', 'ollama', 'node', 'python', 'sigcheck')][string[]]$Only,
     [switch]$OpenAdapt,
+    [switch]$Update,             # re-fetch a tool even when a verified copy is already installed (chase the latest upstream)
     [switch]$ListOnly            # show what would be downloaded, download nothing
 )
 $ErrorActionPreference = 'Stop'
@@ -98,6 +99,13 @@ foreach ($t in $Targets) {
     foreach ($item in (Get-Plan $t)) {
         $row = [ordered]@{ System = $t; Program = $item.Id; Version = ''; Result = '' }
         try {
+            # Reuse any verified copy already in the kit: a point release upstream shouldn't trigger a fresh download
+            # (Ollama is ~1.5 GB). Pass -Update to chase the newest upstream release on purpose. Sigcheck keeps its own
+            # freshness check below; -ListOnly still reports what it would fetch.
+            if (-not $item.Sysinternals -and -not $Update -and -not $ListOnly) {
+                $have = Get-ChildItem (Join-Path $bin $item.Id) -Recurse -Depth 2 -Filter '.verified' -Force -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($have) { $row.Version = Split-Path $have.DirectoryName -Leaf; $row.Result = 'already there'; $results.Add([pscustomobject]$row); continue }
+            }
             if ($item.Sysinternals) {
                 $row.Version = 'latest'
                 if ($ListOnly) { $row.Result = "would get $($item.Sysinternals)"; $results.Add([pscustomobject]$row); continue }

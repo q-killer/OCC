@@ -59,6 +59,19 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.25: the installer reuses a tool it already has instead of re-downloading on every upstream release
+
+Seen on the laptop: running install re-downloaded Ollama (~1.5 GB) and Node even though both were already installed. The
+cause was in setup-platform.ps1: the "already there" check was keyed to the exact latest upstream version
+(bin\<system>\<tool>\<version>\.verified), so each time Ollama or Node shipped a point release the new version's folder
+had no marker and the whole download ran again -- the bin had ended up with ollama v0.40.19 and v0.40.21 side by side.
+
+- setup-platform.ps1: before resolving or downloading a tool, reuse any verified copy already in the kit (the same check
+  sigcheck already used), so a point release upstream no longer forces a fresh download. This also skips the upstream
+  release lookup when a copy is present, so install does no network work for a tool it already has.
+- New -Update switch chases the newest upstream release on purpose (the old always-latest behaviour, now opt-in).
+  Sigcheck keeps its own Microsoft-signature freshness check; -ListOnly still reports what it would fetch.
+
 ## v7.10.24: fixes from the laptop run -- a named task runs at once, no long thinking, a tray busy sign, Citrix mode
 
 Asked 2026-12-21 after a laptop run with no graphics card ("play minesweeper on hard", qwen3-vl:4b): about 32
