@@ -59,6 +59,32 @@ schedule it in bulk. Slickdeals' own Deal Alerts (email) plus an email journey i
 
 File names in these entries are as they were at the time; tools\tidy.ps1 lists the files that were retired and why.
 
+## v7.10.26: updates by itself while nobody is using the PC
+
+Asked 2026-12-27: "make sure this thing can automatically update during downtime". Numbered 7.10.26 because the
+installer fix in pull request 1 (reuse installed tools) is 7.10.25. Until now only the open page
+updated (its 15-second countdown); with the page closed, nothing did.
+
+- update.ps1 -Idle, run every hour by a scheduled task (Task Scheduler \OCC\ "Update OCC when idle", as you, no
+  admin; a PC that was asleep or off runs it when it's next on, and none is woken for it). It updates only with
+  Settings > Updates "Update by itself" on (and never with policy.json "updates": false), after 20 minutes with no key
+  press or mouse move (settings.json updates.idle_minutes), with no OCC task, terminal, installer or other update
+  running, and not on battery (updates.on_battery). It asks GitHub at most once in 20 hours.
+- It closes the page and the tray icon if they are open, updates as before (every file checked against the
+  download's MANIFEST.txt, a copy of the old files in _backup), then checks that the new version starts: every
+  script it lists parses, the agent's Python compiles, VERSION reads, and the page comes up again if it was open.
+  If not, it puts the old files back and skips that version from then on (a newer one is tried as usual). Then it
+  opens again what was open.
+- It says what happened: logs\update.log, a balloon from the tray icon (once), a line under Settings > Updates, and
+  your phone if notices are set up.
+- install-occ.ps1 adds the scheduled task, and the page's "Update by itself" switch adds or removes it
+  (update.ps1 -Schedule, -Unschedule).
+- settings.json updates.channel: "main" (the default, as before: what is on GitHub's main branch) or "release" (the
+  newest published GitHub release and its own zip, so a kit's version is a published one). A release whose tag is
+  not a version number is refused. zip_url and version_url can also be a file path, for an offline update.
+- Fixed: the newest backup was picked by its name, so 7.10.3 would have counted as newer than 7.10.24.
+- Tests: idle-update-test.ps1 (when it waits, an update from a local zip, a broken version put back and skipped,
+  the release channel, the scheduled task), run by the release check.
 ## v7.10.25: the installer reuses a tool it already has instead of re-downloading on every upstream release
 
 Seen on the laptop: running install re-downloaded Ollama (~1.5 GB) and Node even though both were already installed. The

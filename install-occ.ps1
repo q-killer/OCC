@@ -888,6 +888,15 @@ if ($IsWin -and -not $NoShortcut -and (Test-Path $tray)) {
     catch { Done 'tray icon' "skipped ($($_.Exception.Message)); tools\occ-tray.bat sets it up" }
 }
 
+# ---- Idle updates: a scheduled task (\OCC\, as you, no admin) that runs update.ps1 -Idle every hour, so the kit
+# updates itself when nobody is using the PC and no task runs (asked 2026-12-27). It follows settings.json updates.auto
+# and policy.json "updates": false (then there is none). OCC_NO_SCHEDULE=1 skips it (tests).
+$updPs = Join-Path $Dir 'openadapt\update.ps1'
+if ($IsWin -and $env:OCC_NO_SCHEDULE -ne '1' -and (Test-Path $updPs)) {
+    try { $r = & powershell -NoProfile -ExecutionPolicy Bypass -File $updPs -Schedule 2>&1 | Select-Object -Last 1; Done 'idle updates' "$r (Task Scheduler > OCC; Settings > Updates turns it off)" }
+    catch { Done 'idle updates' "skipped ($($_.Exception.Message)); the page still updates when it is open" }
+}
+
 # ---- Summary -------------------------------------------------------------------------------------------
 Step 'Summary'
 $Steps | ForEach-Object { Say ("   {0,-28} {1}" -f $_.Step, $_.Result) $(if ($_.Result -match '^(FAILED|BLOCKED)') { 'Red' } else { 'Gray' }) }

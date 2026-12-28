@@ -266,6 +266,12 @@ What a scanner or EDR may notice, and why it is there
                             (SHA-256), copies the kit's current files to _backup\, and runs the new install-occ.ps1 as
                             the user (no admin) for the kit's files and Python packages; programs and models are left
                             alone (install-occ.bat refreshes those). Automatic by default (the page counts down 15 s; never during a task).
+                            With the page closed, a scheduled task (Task Scheduler \OCC\ "Update OCC when idle", as the
+                            user, hourly, never wakes the PC) runs update.ps1 -Idle: only after 20 minutes with no input,
+                            no OCC task running, not on battery. It closes and reopens the page and tray, checks the new
+                            version's scripts parse and its Python compiles, and puts the old files back if not.
+                            settings.json "updates": "channel": "release" follows published GitHub releases
+                            (api.github.com) instead of the main branch; "idle_minutes", "on_battery".
                             The sources are in settings.json "updates" (point them at an internal mirror if you like);
                             "updates": false in policy.json switches checking and updating off entirely.
   Field Nation assistant    Optional Chrome extension (tools/fn-assist/chrome), loaded by the person with "Load

@@ -161,6 +161,10 @@ after 15 seconds (press **Not now** to wait; it never updates while a task is ru
 shows the update, and OCC opens again about a minute later. Your settings, saved tasks, logs and models are kept.
 
 - To update by hand: **Setup > Updates > Update now**, or double-click `tools\update.bat`.
+- With the page closed, it updates while nobody is using the PC: after 20 minutes with no key press or mouse move,
+  never while a task runs, and not on battery. It closes the tray icon (and the page, if it was open), updates,
+  checks the new version starts, and opens them again. If the new version doesn't start, it puts the old files back
+  and says so. The tray icon (and your phone, if notices are set up) tells you what happened.
 - To turn the automatic part off: untick **Update by itself** in Setup. You still see the bar.
 - If an update ever causes trouble: `tools\update.bat rollback` puts back the files from before it.
 
@@ -172,7 +176,7 @@ Each update checks every downloaded file against the release's own list of SHA-2
 2. Delete the folder `%LOCALAPPDATA%\OCC` (paste that into the Explorer address bar to find it). The models are
    inside it too, so this frees all the space.
 3. Delete the **Open Cruise Control** icons from your desktop and Start menu.
-4. Only if you turned them on: delete the **OCC** folder in Task Scheduler (scheduled tasks), and run
+4. Delete the **OCC** folder in Task Scheduler (it holds the idle update and any scheduled tasks), and run
    `tools\click-steady.bat uninstall` *before* step 2 if you used Click Steady.
 
 ## Learn more
