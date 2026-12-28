@@ -167,12 +167,12 @@ function Add-Item($parent, [string]$text, [scriptblock]$click = $null) {
     $it = New-Object System.Windows.Forms.ToolStripMenuItem $text
     $it.ForeColor = $Fg
     if ($click) { $it.add_Click($click) }
-    $coll = if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $parent.DropDownItems } else { $parent.Items }
+    if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $coll = $parent.DropDownItems } else { $coll = $parent.Items }
     $null = $coll.Add($it)
     if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { Set-Look $parent.DropDown }
     $it
 }
-function Add-Sep($parent) { $coll = if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $parent.DropDownItems } else { $parent.Items }; $null = $coll.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
+function Add-Sep($parent) { if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $coll = $parent.DropDownItems } else { $coll = $parent.Items }; $null = $coll.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
 function Add-Note($parent, [string]$text) { $it = Add-Item $parent $text; $it.Enabled = $false; $it }
 function Add-Box($parent, [scriptblock]$onEnter) {
     $tb = New-Object System.Windows.Forms.ToolStripTextBox
@@ -185,7 +185,7 @@ function Add-Box($parent, [scriptblock]$onEnter) {
             if ($t -and $act) { & $act $t }
         }
     })
-    $coll = if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $parent.DropDownItems } else { $parent.Items }
+    if ($parent -is [System.Windows.Forms.ToolStripMenuItem]) { $coll = $parent.DropDownItems } else { $coll = $parent.Items }
     $null = $coll.Add($tb); $tb
 }
 
