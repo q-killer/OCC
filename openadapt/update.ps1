@@ -5,11 +5,13 @@
                                this kit's files in _backup\, then update with the new install-occ.ps1. Your settings,
                                saved tasks, logs, Python and models are kept.
       update.ps1 -Rollback     put back the files from before the last update
+      -Branch <name>           update from that branch instead of the usual one (e.g. -Branch upgrade-plan to try a
+                               pre-release). Add -Force to apply it even when its version isn't higher. Testing only.
       -WaitPid <id> -Restart   (used by the page) wait for the page to close first, then open it again afterwards
   Outbound HTTPS only (raw.githubusercontent.com for the version, codeload.github.com for the zip). Nothing listens,
   no admin. IT can switch updates off with "updates": false in policy.json (see IT-ADMIN.txt).
 #>
-param([switch]$Check, [switch]$Apply, [switch]$Rollback, [switch]$Force, [int]$WaitPid = 0, [switch]$Restart)
+param([switch]$Check, [switch]$Apply, [switch]$Rollback, [switch]$Force, [string]$Branch = '', [int]$WaitPid = 0, [switch]$Restart)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'                # Windows PowerShell's progress bar slows downloads to a crawl
 $Oa = $PSScriptRoot
@@ -33,6 +35,12 @@ function Get-UpdateConfig {
     if (Test-Path $f) {
         try { $u = (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).updates } catch { $u = $null }
         if ($u) { foreach ($k in @($c.Keys)) { if ($u.PSObject.Properties[$k] -and $null -ne $u.$k -and "$($u.$k)" -ne '') { $c[$k] = $u.$k } } }
+    }
+    if ($Branch -ne '') {                                  # -Branch <name>: point at that branch, keeping the same repo
+        $b = $Branch.Trim()
+        $c.version_url = $c.version_url -replace '/[^/]+/VERSION$', "/$b/VERSION"
+        $c.zip_url     = $c.zip_url     -replace '/zip/.*$',       "/zip/refs/heads/$b"
+        $c.branch      = $b
     }
     $pol = Get-KitPolicy
     if ($pol.PSObject.Properties['updates'] -and -not $pol.updates) { $c.check = $false; $c.auto = $false; $c.blocked = $true }
@@ -99,7 +107,7 @@ function Invoke-Update {
     $st = Get-UpdateStatus -Fresh
     if (-not $st.ok) { throw $st.message }
     if (-not $st.newer -and -not $Force) { Write-Step "Already up to date (version $($st.local))." 'Green'; return $false }
-    Write-Step "Updating Open Cruise Control from $($st.local) to $($st.remote) ..." 'Cyan'
+    Write-Step "Updating Open Cruise Control from $($st.local) to $($st.remote)$(if ($cfg.branch) { " (branch $($cfg.branch))" }) ..." 'Cyan'
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("occ-update-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force $tmp | Out-Null
     try {
@@ -170,7 +178,7 @@ try {
     if ($Rollback) { Invoke-Rollback }
     elseif ($Apply) { $null = Invoke-Update }
     else {
-        $s = Get-UpdateStatus -Fresh:$Force
+        $s = Get-UpdateStatus -Fresh:($Force -or $Branch -ne '')
         if ($Check -or -not $Apply) {
             if (-not $s.ok) { Write-Host $s.message -ForegroundColor Yellow; $rc = 1 }
             elseif ($s.newer) { Write-Host "Version $($s.remote) is available (this is $($s.local)). Update: tools\update.bat" -ForegroundColor Cyan }
