@@ -214,7 +214,7 @@ faaa3738ac4be869a0c0ace3292c3ff3e83f573daa35b20c1571f552b9eb2c29	4343	tools/occ-
 aa0321c48ac00622e55bcda06b32716aee3f36ada326e3b0270d94f8487ded28	22924	tools/occ-test/tg-connect-test.ps1	Run: powershell -ExecutionPolicy Bypass -File tools\occ-test\tg-connect-test.ps1 -Kit <a COPY of the kit> (results in Documents\occ-tests)
 faa7f4298e124e7e1677f8993d29782a0f3f060e2b3106abd9a454209d5f587b	9130	tools/occ-test/umbrella-test.ps1	the release check: everything that can be tested without a person, in one run. No admin.
 fc89daf51e7a5b87085d8cb495d9f87ff9f74e0b96b5275dfa911f1c7f38436b	328	tools/occ-tray.bat	the tray icon: set up (now and at sign-in), run, uninstall, check (occ-tray.ps1)
-607029475f5bb5751967c57bef712684ec89452e8a196d381fddf63700332cfb	35415	tools/occ-tray.ps1	Open Cruise Control's tray icon: starts at sign-in, shows how OCC is doing, opens it. No admin.
+9bf9382a9d9878077d26ea3ed8b0744430fed900a8473407d9fe74b9a42317f0	35440	tools/occ-tray.ps1	Open Cruise Control's tray icon: starts at sign-in, shows how OCC is doing, opens it. No admin.
 c03a2584acd9abb328affdb8f6073a2d63b6d3bbe88e131875d5e549281ff5ab	3451	tools/ocr-image.ps1	read the text in picture files (PNG, JPG, TIFF, BMP) with Windows' own OCR engine. Read-only,
 1c43f6670c4d9eab303fd607880de1b61219ffb7dd8bf46ed2be578c0d968cef	2203	tools/office-com.ps1	save a document as PDF with Microsoft Office, when Office is installed (best fidelity). Used by
 476b5fc57e12f05946cceda03f886831ed127ea3d755d8d2786d2f8ac7204859	818	tools/office.ps1	run office.py (PDF, Word, Excel, PowerPoint and more) on the kit's own Python. Same arguments:

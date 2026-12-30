@@ -60,7 +60,7 @@ function Stop-Others {
 # ---- restarts: "coming" once per pending restart, "back" once per boot -------------------------------------------
 function Read-State { if (Test-Path $StateFile) { try { return (Get-Content $StateFile -Raw | ConvertFrom-Json) } catch { } }; [pscustomobject]@{ boot = ''; warned = '' } }
 function Save-State($st) { $st | ConvertTo-Json | Set-Content $StateFile -Encoding UTF8 }
-function Send-Phone([string]$title, [string]$body) {
+function Send-TrayNotice([string]$title, [string]$body) {
     try { if (-not (Get-Command Send-Notice -ErrorAction SilentlyContinue)) { . (Join-Path $Oa 'notify.ps1') }
           $null = Send-Notice -Title $title -Body $body; Log "notice sent: $title" }
     catch { Log "notice not sent ($($_.Exception.Message)): $title" }
@@ -73,14 +73,14 @@ function Invoke-RestartCheck {
         $cut = @(Set-InterruptedRuns $boot)
         $body = "Windows restarted at $($boot.ToString('h:mm tt, ddd MMM d')); you're signed in again and OCC is running."
         if ($cut) { $body += " Interrupted by the restart: $(($cut | ForEach-Object { '"' + $_.Task + '"' }) -join ', '). Open OCC to run them again." }
-        Send-Phone 'OCC is back after a restart' $body; $msg = $body; Log $body
+        Send-TrayNotice 'OCC is back after a restart' $body; $msg = $body; Log $body
         $st.warned = ''
     }
     if ($bootKey) { $st.boot = $bootKey }
     $why = Get-RestartPending
     if ($why -match 'Windows' -and $st.warned -ne $bootKey) {      # Update/servicing restart on their own; file renames alone wait for you
         $body = "Windows is waiting to restart ($why). When it does, anything OCC is running stops, and nothing of OCC runs until you sign in again. You'll get an 'OCC is back' message after."
-        Send-Phone 'Windows restart coming' $body; $msg = $body; Log $body
+        Send-TrayNotice 'Windows restart coming' $body; $msg = $body; Log $body
         $st.warned = $bootKey
     }
     Save-State $st
@@ -374,7 +374,7 @@ function Invoke-Watchdog($s) {
         $ok = try { Start-KitModelEngine } catch { $false }
         $m = if ($ok) { 'The model engine (Ollama) had stopped; it has been started again.' } else { 'The model engine (Ollama) stopped and would not start again. Open OCC to see why.' }
         Log $m; Show-Balloon $m
-        if (-not $ok) { Send-Phone 'OCC model engine is down' $m }
+        if (-not $ok) { Send-TrayNotice 'OCC model engine is down' $m }
         $s.Ollama = $ok
     }
     $script:wasUp = $s.Ollama
@@ -393,7 +393,7 @@ function Invoke-DiskCheck {                                             # once a
     $gb = [math]::Round($drv.AvailableFreeSpace / 1GB, 1)
     if ($gb -ge 10) { return $null }
     $m = "Only $gb GB free on $($drv.Name) (where OCC's models are). Downloads and model updates may fail; free some space."
-    Log $m; Send-Phone 'Low disk space for OCC' $m; $m
+    Log $m; Send-TrayNotice 'Low disk space for OCC' $m; $m
 }
 # ---- Quick tasks, Portable apps, Tools (rebuilt each time the menu opens; cheap) ---------------------------------
 function Start-Journey([string]$Id) { Start-KitTerminal 'ask.ps1' "-Journey $Id"; Log "quick task: $Id" }
