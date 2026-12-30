@@ -1173,6 +1173,13 @@ class Agent:
 
     def prompt(self):
         parts = [f'REQUEST: {self.a.task}']
+        if re.search(r"\b(price|prices|cheap|cheapest|deal|deals|buy|shop|shopping|cost|how much|where.{0,10}buy)\b", self.a.task or "", re.I):
+            parts.append("COMPARING PRICES: search the open web / shopping results across well-known retailers first "
+                         "(Amazon, Walmart, Best Buy, Target, Home Depot, Lowe's, Tractor Supply, eBay, or the maker's own site); "
+                         "use Facebook Marketplace only if they asked for used or local listings. Name the retailer next to each price. "
+                         "Be skeptical of unfamiliar price-comparison or aggregator sites you do not recognise - they can be stale or scams, "
+                         "so never label one verified. If the lowest price is from an unknown site or looks too good, flag it unverified - check the seller, "
+                         "and recommend the best price from a retailer you recognise.")
         if self.before:
             parts.append(f'EARLIER IN THIS CONVERSATION: they asked "{self.before.get("task", "")}" and you answered: '
                          f'{str(self.before.get("answer", ""))[:1500]}')
