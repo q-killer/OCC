@@ -12,6 +12,25 @@ if (-not (Get-Command Start-KitModelEngine -ErrorAction SilentlyContinue)) { . (
 
 $script:PhoneDir = Join-Path $script:AwayDir 'phone'
 
+# "Approve all this session": while on, the doorman runs consequential requests (send, reply, delete, buy, submit)
+# without the Run it / Cancel prompt. You turn it on with the "Always this session" button or /trust on, off with
+# /trust off; it also lapses on its own after a while so a forgotten "yes" can't linger. Nothing is stored but a flag.
+function Test-SessionApprove {
+    $f = Join-Path $script:AwayDir 'approve-session.json'
+    if (-not (Test-Path $f)) { return $false }
+    $t = try { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null }
+    if (-not $t -or -not $t.on -or -not $t.until) { return $false }
+    try { if ((Get-Date) -gt [datetime]$t.until) { return $false } } catch { return $false }
+    $true
+}
+function Set-SessionApprove([bool]$On, [int]$Hours = 8) {
+    $f = Join-Path $script:AwayDir 'approve-session.json'
+    if ($On) {
+        New-Item -ItemType Directory -Force $script:AwayDir | Out-Null
+        [IO.File]::WriteAllText($f, ([ordered]@{ on = $true; since = (Get-Date).ToString('o'); until = (Get-Date).AddHours($Hours).ToString('o') } | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+    } else { Remove-Item $f -Force -ErrorAction SilentlyContinue }
+}
+
 # A run's files are written by the agent while we read them: open them shared, never locked. ([IO.File]::ReadAll*
 # allows other readers only, so the agent's next write failed with "permission denied" and the run crashed.)
 function Read-SharedText([string]$Path) {

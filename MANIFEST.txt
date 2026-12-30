@@ -128,11 +128,11 @@ edd62421bdc1bb4766f454117cec5f9d6d6160bb376cc4aebad86837112b5871	2974	openadapt/
 bf9dcb2dc2cd8ae16842a1ef5e17a3d6be3ea6728580c9385d119937e4af21c7	11993	openadapt/skills/trends.py	Google Trends both ways (trendspy): trending in a place, where a term is searched most, related, over time.
 d1244c53622543e6e45f70467f4341fea3321f71143c9ec3518003c08914e16d	7021	openadapt/skills/web-search.ps1	look something up on the web in your own browser and read the results, the way you would.
 04ac4487333271c751abe969d578ae8681f7394151fceda8ae19c23f2dda8be8	9380	openadapt/stats.ps1	what the log says about how well each task works, and tests harvested from real use.
-a4908721a42b6afefe5d0f7739b507ff300fac95360338be3a6820f512e97408	6062	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
+63154bd00e44d655024ad8d43274a659ba433d956508ea9fe009dc3126a22f76	6156	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
 ce7f1ca5e6e2744a6f878a16625363d0de42854eadef3fed4bd1c761852b8e46	4941	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
-a3a54fa9a00b29874890c8ff15210889ba9de9a9749f91a8f1091b5d2669eed3	13364	openadapt/tg-chat.ps1	answers the owner's Telegram messages with the local model, while away mode is off. Written by Claude.
-86351641bdad7227d8717cb7b5317677cb0911150bbb90c940315a9234a54a48	11312	openadapt/tg-doorman.ps1	your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
-0022392052e9ca23439981796f8471d88a3e45f72b6b31cd9adb6d4738412b28	14480	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
+53f5b7e8446bc1f23cb96e745bbe8b48ccbf7add692a6b6d7d9a31c6a3409108	13730	openadapt/tg-chat.ps1	answers the owner's Telegram messages with the local model, while away mode is off. Written by Claude.
+0c2ad6682665815b6aad9c1db11feb3d68cfe80786e9bf721c94c9a8a7bda974	12662	openadapt/tg-doorman.ps1	your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
+13395d45ff5a46246a10d0640481be758e16d98ec35353c5bfeba962c8241f5a	15702	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
 e2c508d68671e38039300a19f611e7f5d6350f7fe33fdbfa10d4f4a8831421ee	5825	openadapt/tg-relay.ps1	passes one agent run's questions to Telegram as buttons, and its result when it ends. Written by Claude.
 951d076a471156e3aa123065d6c20c5e0bea6b165f2adf7d55727104534a8a2e	4600	openadapt/trust.ps1	how much a task is trusted, worked out from its track record each time (nothing extra is stored).
 676fab476be7f32138b8b86d2067d1d657d958db5503ea04a940ac49e6669e97	12348	openadapt/update.ps1	keeps Open Cruise Control up to date from its home on GitHub (or wherever settings.json "updates" says).
@@ -248,4 +248,4 @@ b03dae373a8779c9889c3d2e651b1f77b02b2d765ca72a0a267bd986a77dcbf9	656	tools/updat
 a7d2305ab8bca9da805a96fb167aeba3d7ee429f79d2801dcbb9664e94923972	5248	tools/voice/setup-whisper.ps1	better listening for OCC: whisper.cpp (speech to text, offline, on this PC) and one English model.
 3b3dff2c79221e617183cff1b757990964a63a5bcef1aaa49f77f611d30905f9	196	tools/wifi-survey.bat	Nearby Wi-Fi networks, channels and security (read-only, no admin). Report: logs\wifi-survey.txt
 91d40fd8f02eeada6031db063954904f61023ad5db8c4c28fbd2a4b3e400d6fd	5405	tools/wifi-survey.ps1	nearby Wi-Fi networks, their signal, channel and security, and which channel is least crowded.
-30f52b53e8edcd1c6686ad2de3c0296d51184e1a281549f7e3ca6db6670caaf0	6	VERSION	the version of this release (what the updater compares)
+8326b8547c5e013504d5de1f8a51e98d1e68881abfdd271eab0fef3293a1c8ab	6	VERSION	the version of this release (what the updater compares)
