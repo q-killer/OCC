@@ -84,7 +84,7 @@ ebd5abd33b0768e54f50252a62c1a559c452e316d33725557cf665542bb230af	1667	openadapt/
 d4fad45c2260e6bd5c20104db1273ccd4b910e677d05313c84d3400208ccf372	3395	openadapt/journeys/30-flight-search/journey.json	ready-made task: Find flights on Skiplagged (risk: read)
 97c63831b540ef755ecd904e9fcd96d80690cc66aabf0e8150397dd417a9d9bf	1901	openadapt/journeys/31-web-search/journey.json	ready-made task: Look it up on the web (risk: read)
 4769068b8bf5f94d81f0550be9a747c236cbbf4ed11dbb95dde7dd2eb38c22b0	2577	openadapt/journeys/32-trends/journey.json	Google Trends both ways, as data: mode now lists trending searches in a country, state or metro (geo like US, US-IN, or a name like Indiana) with G...
-e2d25bddeb44d2c44f2414ca4cceb081753077f042c7b5b072aaa03c08553f2a	2504	openadapt/journeys/33-marketplace/journey.json	Opens a Facebook Marketplace search in the person's own browser (signed in as them), with filters: price range, listed in the last 1/7/30 days, sor...
+a6e6cb384e6566bf6d3b1ca99658dec162d7503c03e5c3b978ac49508ee20238	2505	openadapt/journeys/33-marketplace/journey.json	Opens a Facebook Marketplace search in the person's own browser (signed in as them), with filters: price range, listed in the last 1/7/30 days, sor...
 cb00359047366d9e00ed140c4fba86155559e24f034c1362469ca439f6dfb44d	1430	openadapt/journeys/34-tune-up/journey.json	Tune up this PC: restore point, cleanup, app and Windows updates, drivers, drive optimizing and a report, as a fixed playbook.
 cf2a17a32f753e7bc40ca4b892f46ad6ba3627d5db56b6e5bdca0a9c5123c79e	3593	openadapt/journeys/34-tune-up/playbook.json	the Tune-up steps, replayed with no model; each step that changes something asks first.
 5b77b797ca9368b397a0404d8a2c6b4da4011bf48882cc51b3f463112bfde3f6	7724	openadapt/llm.ps1	one way to call a local model, shared by the planner and every skill.
@@ -113,7 +113,7 @@ d992328de9975914877e015db7e86a0080326046d8633d5b9f55dc7c5ba1287b	1692	openadapt/
 ae14005692148ada08368ffadd7e184de2c62e2abb4cb55e4b42598a5d1de15e	3027	openadapt/skills/gpu-vram.json	graphics cards and their memory, used to pick models that fit the PC
 fb5002a01eb6a7f3acebde14b5b918ffce9cc48e4dd372da33cbd1769fcf2b22	13663	openadapt/skills/learn-tool.ps1	teach Cruise Control a command-line tool it has never seen.
 0c42be883ed1b2c4ec1d9cb3aef21774c9ee36d8779b108174b4410841b54373	10748	openadapt/skills/make-part.ps1	describe a part, get a printable STL and a STEP file for CAD.
-dbb5e056cbc8cfeb5eff03bf64e1f1c431c1bc42297bd0e2dd2a332c89d45c42	4233	openadapt/skills/marketplace.ps1	search Facebook Marketplace in your own browser (signed in as you), with filters.
+be08ada2f22e01398e878d830279f4a629c997a5e27f63a229c04f206006a376	4295	openadapt/skills/marketplace.ps1	search Facebook Marketplace in your own browser (signed in as you), with filters.
 aec0082fd01dfaacae31188fe0a89906f1e31229eaeca1d695e1f3fc2fdb742d	10841	openadapt/skills/page-watch.ps1	tell me when a web page changes (a vendor status page, a bid board, a policy page). Read-only.
 43d8a9065ddf9a3fc11f0052888dd350710b63714bec6d4a37ca37e34135694a	4159	openadapt/skills/print-part.ps1	send sliced G-code to the printer and start it. Physical and not undoable, so:
 ede390f5decbcd809ad1f386fc480c72952babdd937df7e4dfd905f9b27802b2	698	openadapt/skills/printer.example.json	example 3D printer connection for print-part.ps1
