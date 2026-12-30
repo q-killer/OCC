@@ -1173,6 +1173,13 @@ class Agent:
 
     def prompt(self):
         parts = [f'REQUEST: {self.a.task}']
+        if re.search(r"\b(price|prices|cheap|cheapest|deal|deals|buy|shop|shopping|cost|how much|where.{0,10}buy)\b", self.a.task or "", re.I):
+            parts.append("COMPARING PRICES: search the open web / shopping results across well-known retailers first "
+                         "(Amazon, Walmart, Best Buy, Target, Home Depot, Lowe's, Tractor Supply, eBay, or the maker's own site); "
+                         "use Facebook Marketplace only if they asked for used or local listings. Name the retailer next to each price. "
+                         "Be skeptical of unfamiliar price-comparison or aggregator sites you do not recognise - they can be stale or scams, "
+                         "so never label one verified. If the lowest price is from an unknown site or looks too good, flag it unverified - check the seller, "
+                         "and recommend the best price from a retailer you recognise.")
         if self.before:
             parts.append(f'EARLIER IN THIS CONVERSATION: they asked "{self.before.get("task", "")}" and you answered: '
                          f'{str(self.before.get("answer", ""))[:1500]}')
@@ -2096,9 +2103,17 @@ class Agent:
             self.steps.append({'action': act, 'task': task['id'], 'params': params})
             ok = code == 0 and not re.search(r'Result:\s*(fail|error)|cancelled|stopped before', out, re.I)
             io.emit('ok' if ok else 'fail', f'task {task["id"]} ' + ('finished' if ok else f'had a problem (exit {code})'), exit=code)
+            if not hasattr(self, 'task_fails'): self.task_fails = {}
+            tid = task['id']
+            self.task_fails[tid] = 0 if ok else self.task_fails.get(tid, 0) + 1
             # the plan header (task, steps, trust) is for people; the agent needs what the task found, first
             if re.match(r'\s*PLAN\b', out or ''): out = re.sub(r'^.*?\n[ \t]*> [^\n]*\n', '', out, count=1, flags=re.S)
-            return f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt'))
+            body = f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt'))
+            if not ok and self.task_fails[tid] >= 2:
+                io.emit('fail', f"task {tid} has failed {self.task_fails[tid]} times; treating it as unavailable this run.")
+                return (body + f"\n\nSTOP: the task '{tid}' has failed {self.task_fails[tid]} times this run and is not working. "
+                        "Do NOT call it again. Use a different approach (read the screen, open a URL, another task), or ask_user.")
+            return body
 
         # screen actions
         if act in ('click', 'double_click') and el and re.search(r'^\s*(send|submit|pay|place order|buy|purchase|book|post|publish|transfer)\b', el.get('name', ''), re.I):

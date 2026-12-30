@@ -29,7 +29,7 @@ $Query = $Query.Trim()
 if (-not $Query) { throw 'Say what to search for (-Query).' }
 $City = $City.Trim().ToLower()
 if ($City -match '^(current|here|local|me|my|mine|home|default|none|any|blank)$') { $City = '' }   # "my location", not a city named that
-if ($City -and $City -notmatch '^[a-z0-9]{2,40}$') { throw "City must be a Marketplace city slug (like chicago) or its number, not '$City'." }
+if ($City -and $City -notmatch '^[a-z0-9]{2,40}$') { Write-Host "Ignoring '$City' (not a Marketplace city slug); using your own Marketplace location set on Facebook." -ForegroundColor Yellow; $City = '' }
 
 function Get-Num([string]$v, [string]$name) {           # blank = 0; "$300" and "1,500" are fine; anything else is an error
     $t = ($v -replace '[\s$,]', '')

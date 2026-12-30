@@ -2,7 +2,7 @@
   "id": "web-search",
   "title": "Look it up on the web",
   "blurb": "Searches the web (or shopping results) in your browser and reads the results.",
-  "description": "Looks something up on the web the way you would: opens a Bing search (or Bing shopping results, with products, prices and stores, or any page you name) in your own browser, reads the page's text and links, and closes the tab. Use it for current facts, prices, products and gift ideas, then read a result's page with url to check details. Prices are as shown at that moment.",
+  "description": "Looks something up on the web the way you would: opens a Bing search (or Bing shopping results, with products, prices and stores, or any page you name) in your own browser, reads the page's text and links, and closes the tab. Use it for current facts, prices, products and gift ideas, then read a result's page with url to check details. Prices are as shown at that moment. When comparing prices, prefer well-known retailers and name each one; treat a price from an unfamiliar comparison or aggregator site as unverified, not a confirmed deal.",
   "keywords": [
     "buy",
     "deal",
@@ -43,7 +43,7 @@
       "name": "shopping",
       "description": "yes for shopping results (products, prices, stores); blank or no for ordinary web results.",
       "required": false,
-      "pattern": "^(yes|no)?$"
+      "pattern": "^(yes|no|true|false|y|n|1|0)?$"
     },
     {
       "name": "url",
