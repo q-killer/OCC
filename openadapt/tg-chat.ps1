@@ -129,7 +129,7 @@ $background
             $trust = Get-TrustLevel -Journey $j -LogFile (Join-Path $PSScriptRoot 'logs/journeys.jsonl') -Settings $set
         }
     }
-    $wait = if ($j -and $trust.Level -eq 'auto') { '' } else { Test-PhoneConsequential $task ([bool]$r.consequential) $j }
+    $wait = if ($j -and ($trust.Level -eq 'auto' -or [string]$j.risk -eq 'read')) { '' } else { Test-PhoneConsequential $task ([bool]$r.consequential) $j }
     Note "decision: $(if ($wait) { "ask first ($wait)" } else { 'run now' })$(if ($j) { "; taught task $($j.id), trust $($trust.Level)" })"
     if ($wait) {
         $id = New-PhoneToken

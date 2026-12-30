@@ -33,7 +33,7 @@ a59700017b5d70f32a57ce51797ea4d102a0514116962af169b77a2d1f99e967	142	Open-Cruise
 bcb8ce9321a128ccafe7b7c6448024bc226ea01f79b824462c82a6f43cbfbb99	1560	Open-Cruise-Control.sh	Open Cruise Control for macOS and Linux: opens its page in your browser. Runs as you (no sudo/root).
 d2a6e1da90eeb2e88da4099377f5828b14de2d0c93a93df2068fec7e959d3781	6383	openadapt/admin-task.ps1	admin mode: run ONE agent task as administrator, after Windows' own admin prompt.
 572acdb61b428bdf089cbb56ccf521fd7b07bca6ef82ac1a586cd070beb2d954	4609	openadapt/agent-run.ps1	start one agent run in this console: shared by console.ps1 (OCC in a terminal) and admin-task.ps1.
-1e3f44146b27b98988a96458e95f8b021feb1393ecce701045f9c8ce44a6dedd	224514	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
+fc02906e9d8f3d7ab92eb93bb54160d0875a703e61a4662cded4aad3f3b431e2	225157	openadapt/agent/occ_agent.py	Open Cruise Control's agent: does what the person asks, on this PC, one checked step at a time.
 418e40c6b19d3d7d7ed50c17dc9129d6368a2cb1811bdbf68c78e8d18936f1f0	13302	openadapt/agent/soul.md	Who you are
 ce058387de367af7e082baead694b9946539a5a2dec57a8e108f4f6d97a64aa4	459	openadapt/ask.bat	Double-click, or: ask.bat (then type what you want done)
 634d6fdbb6e7c135ebb733dd24570c40865682288e7b37b219c640a73cd23e9e	23283	openadapt/ask.ps1	Open Cruise Control from the command line: one request in, one approved plan, then it runs.
@@ -82,7 +82,7 @@ dfb45544e43a025b9e7c89efba9d99269297df10aa0fbfbca393f0e39504fa96	1213	openadapt/
 ebd5abd33b0768e54f50252a62c1a559c452e316d33725557cf665542bb230af	1667	openadapt/journeys/28-download/journey.json	ready-made task: Download a file (risk: reversible)
 427da2df21215b6fe1479e19831e550158a93476aa5e17207b18c07275f0762a	1889	openadapt/journeys/29-copy-to-share/journey.json	ready-made task: Copy files to a shared drive (risk: reversible)
 d4fad45c2260e6bd5c20104db1273ccd4b910e677d05313c84d3400208ccf372	3395	openadapt/journeys/30-flight-search/journey.json	ready-made task: Find flights on Skiplagged (risk: read)
-905099486344bca40f21116ad8d732c47977b10993ee48cd1298ae4649f20829	1882	openadapt/journeys/31-web-search/journey.json	ready-made task: Look it up on the web (risk: read)
+97c63831b540ef755ecd904e9fcd96d80690cc66aabf0e8150397dd417a9d9bf	1901	openadapt/journeys/31-web-search/journey.json	ready-made task: Look it up on the web (risk: read)
 4769068b8bf5f94d81f0550be9a747c236cbbf4ed11dbb95dde7dd2eb38c22b0	2577	openadapt/journeys/32-trends/journey.json	Google Trends both ways, as data: mode now lists trending searches in a country, state or metro (geo like US, US-IN, or a name like Indiana) with G...
 e2d25bddeb44d2c44f2414ca4cceb081753077f042c7b5b072aaa03c08553f2a	2504	openadapt/journeys/33-marketplace/journey.json	Opens a Facebook Marketplace search in the person's own browser (signed in as them), with filters: price range, listed in the last 1/7/30 days, sor...
 cb00359047366d9e00ed140c4fba86155559e24f034c1362469ca439f6dfb44d	1430	openadapt/journeys/34-tune-up/journey.json	Tune up this PC: restore point, cleanup, app and Windows updates, drivers, drive optimizing and a report, as a fixed playbook.
@@ -130,7 +130,7 @@ d1244c53622543e6e45f70467f4341fea3321f71143c9ec3518003c08914e16d	7021	openadapt/
 04ac4487333271c751abe969d578ae8681f7394151fceda8ae19c23f2dda8be8	9380	openadapt/stats.ps1	what the log says about how well each task works, and tests harvested from real use.
 a4908721a42b6afefe5d0f7739b507ff300fac95360338be3a6820f512e97408	6062	openadapt/status.ps1	how OCC is doing, and Windows restarts. Shared by the tray icon (tools\occ-tray.ps1) and the agent.
 ce7f1ca5e6e2744a6f878a16625363d0de42854eadef3fed4bd1c761852b8e46	4941	openadapt/telegram.ps1	two-way Telegram for away mode: send choices with A/B/C buttons, read your answers.
-a3a54fa9a00b29874890c8ff15210889ba9de9a9749f91a8f1091b5d2669eed3	13364	openadapt/tg-chat.ps1	answers the owner's Telegram messages with the local model, while away mode is off. Written by Claude.
+61fef2fdfd8e81d93406f905b2d19a2274e2d19c5c97b3a88aab8f6346dcd39d	13397	openadapt/tg-chat.ps1	answers the owner's Telegram messages with the local model, while away mode is off. Written by Claude.
 86351641bdad7227d8717cb7b5317677cb0911150bbb90c940315a9234a54a48	11312	openadapt/tg-doorman.ps1	your Telegram bot while away mode is off: you can talk to it in plain words. Written by Claude.
 0022392052e9ca23439981796f8471d88a3e45f72b6b31cd9adb6d4738412b28	14480	openadapt/tg-phone.ps1	talking to OCC from Telegram while away mode is off: shared by tg-doorman.ps1 (the tray reads the
 e2c508d68671e38039300a19f611e7f5d6350f7fe33fdbfa10d4f4a8831421ee	5825	openadapt/tg-relay.ps1	passes one agent run's questions to Telegram as buttons, and its result when it ends. Written by Claude.

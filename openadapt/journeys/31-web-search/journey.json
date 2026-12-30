@@ -43,7 +43,7 @@
       "name": "shopping",
       "description": "yes for shopping results (products, prices, stores); blank or no for ordinary web results.",
       "required": false,
-      "pattern": "^(yes|no)?$"
+      "pattern": "^(yes|no|true|false|y|n|1|0)?$"
     },
     {
       "name": "url",

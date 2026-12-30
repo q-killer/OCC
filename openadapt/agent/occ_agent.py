@@ -2096,9 +2096,17 @@ class Agent:
             self.steps.append({'action': act, 'task': task['id'], 'params': params})
             ok = code == 0 and not re.search(r'Result:\s*(fail|error)|cancelled|stopped before', out, re.I)
             io.emit('ok' if ok else 'fail', f'task {task["id"]} ' + ('finished' if ok else f'had a problem (exit {code})'), exit=code)
+            if not hasattr(self, 'task_fails'): self.task_fails = {}
+            tid = task['id']
+            self.task_fails[tid] = 0 if ok else self.task_fails.get(tid, 0) + 1
             # the plan header (task, steps, trust) is for people; the agent needs what the task found, first
             if re.match(r'\s*PLAN\b', out or ''): out = re.sub(r'^.*?\n[ \t]*> [^\n]*\n', '', out, count=1, flags=re.S)
-            return f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt'))
+            body = f'exit {code}\n' + clip(out, keep=os.path.join(self.work, f'output{n:02d}.txt'))
+            if not ok and self.task_fails[tid] >= 2:
+                io.emit('fail', f"task {tid} has failed {self.task_fails[tid]} times; treating it as unavailable this run.")
+                return (body + f"\n\nSTOP: the task '{tid}' has failed {self.task_fails[tid]} times this run and is not working. "
+                        "Do NOT call it again. Use a different approach (read the screen, open a URL, another task), or ask_user.")
+            return body
 
         # screen actions
         if act in ('click', 'double_click') and el and re.search(r'^\s*(send|submit|pay|place order|buy|purchase|book|post|publish|transfer)\b', el.get('name', ''), re.I):
