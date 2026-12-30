@@ -79,7 +79,7 @@ function Get-OccStatus {
         RestartReason = Get-RestartPending
         LastBoot      = Get-LastBoot
         Version       = $(try { (Get-Content (Join-Path $script:StKit 'VERSION') -TotalCount 1).Trim() } catch { '?' })
-        SmartAppControl = Get-SmartAppControl
+        SmartAppControl = $(try { Get-SmartAppControl } catch { [pscustomobject]@{ State = 'unknown'; Enforcing = $false; Message = '' } })
     }
 }
 

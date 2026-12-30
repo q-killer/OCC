@@ -130,11 +130,13 @@ $background
         }
     }
     $wait = if ($j -and $trust.Level -eq 'auto') { '' } else { Test-PhoneConsequential $task ([bool]$r.consequential) $j }
-    Note "decision: $(if ($wait) { "ask first ($wait)" } else { 'run now' })$(if ($j) { "; taught task $($j.id), trust $($trust.Level)" })"
+    $autoAppr = $false
+    if ($wait -and (Test-SessionApprove)) { $autoAppr = $true; $wait = '' }   # "approve all this session" is on: run without asking
+    Note "decision: $(if ($wait) { "ask first ($wait)" } elseif ($autoAppr) { 'run now (approve-all on)' } else { 'run now' })$(if ($j) { "; taught task $($j.id), trust $($trust.Level)" })"
     if ($wait) {
         $id = New-PhoneToken
         $what = if ($j) { "Taught task: $($j.title)`n" } else { '' }
-        $msg = Send-Phone "$(if ($reply) { $reply } else { 'I can do that on the PC.' })`n`n$($what)Task: $task`n`nThis one waits for you: $wait." @(@{ text = 'Run it'; data = "p:$id`:run" }, @{ text = 'Cancel'; data = "p:$id`:no" })
+        $msg = Send-Phone "$(if ($reply) { $reply } else { 'I can do that on the PC.' })`n`n$($what)Task: $task`n`nThis one waits for you: $wait." @(@{ text = 'Run it'; data = "p:$id`:run" }, @{ text = 'Always this session'; data = "p:$id`:all" }, @{ text = 'Cancel'; data = "p:$id`:no" })
         $props = Read-PhoneJson 'proposals.json'
         foreach ($k in @($props.Keys)) { if (((Get-Date) - [datetime]$props[$k].created).TotalHours -gt 24) { $props.Remove($k) } }   # old ones go
         $props[$id] = [ordered]@{ task = $task; journey = $(if ($j) { $j.id } else { '' }); values = $vals; background = $background
@@ -148,6 +150,7 @@ $background
         $repairOk = [bool](@($newOwner) -match '\bdo whatever(?:''s| is| it)?\s+(?:necessary|needed|takes|required)\b|\bwhatever(?:''s| is)?\s+necessary\b')
         $null = Start-PhoneRun $task $j $vals $background -RepairOk:$repairOk
         $lead = if ($j -and $trust.Level -eq 'auto') { "Running your taught task '$($j.title)' (trusted to run on its own)." } elseif ($reply) { $reply } else { 'On it.' }
+        if ($autoAppr) { $lead = "$lead (ran without asking - approve-all is on; /trust off to stop)" }
         $also = if ($live) { "`n(Also still running: $(((([string]$live[0].task) -split "`r?`n")[0])). /stop stops both.)" } else { '' }
         $null = Send-Phone "$lead`nTask: $task`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it.$also"
     } catch { $null = Send-Phone "Couldn't start it: $($_.Exception.Message)" }

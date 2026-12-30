@@ -14,7 +14,7 @@ function Get-DoormanHelp {
     "do something on the PC (look something up, check a site, find a file) and I start on it. Anything that would send, reply " +
     "as you, delete, buy or submit waits for your Run it first. While it runs, its questions come here with buttons, plus a " +
     "line every 5 minutes and the result.`n" +
-    "/status  what OCC is doing`n/stop  stop what you started from here`n/away  turn on away mode (it also watches your messages)`n/help  this"
+    "/status  what OCC is doing`n/stop  stop what you started from here`n/trust on|off  run what you ask this session without asking first`n/away  turn on away mode (it also watches your messages)`n/help  this"
 }
 
 function Get-DoormanStatus {
@@ -25,6 +25,7 @@ function Get-DoormanStatus {
       $(if ($runs) { "Working on: $($runs -join '; ')" } else { 'Not working on anything.' }),
       "Page: $(if ($s.Page) { 'open' } else { 'closed' }). Model engine: $(if ($s.Ollama) { 'ready' } else { 'off' }).",
       $(if ($s.RestartReason) { "Windows is waiting to restart ($($s.RestartReason))." }),
+      $(if (Test-SessionApprove) { 'Approve-all: on (I run what you ask this session without asking; /trust off to stop).' }),
       'Away mode: off.') -join "`n" -replace "`n+", "`n"
 }
 
@@ -55,6 +56,11 @@ function Invoke-DoormanText($Cfg, [string]$Chat, [string]$Text) {
         return ((Get-DoormanStatus) + $(if ($mine) { "`nStarted from here and still running: $($mine -join '; ')" } else { '' }))
     }
     if ($t -match '^/away\b') { return (Start-DoormanAway) }
+    if ($t -match '^/trust\b') {
+        if ($t -match '\boff\b') { Set-SessionApprove $false; return 'Approve-all is off. I''ll ask again before anything that sends, replies as you, deletes, buys or submits.' }
+        if ($t -match '\b(on|all|yes)\b') { Set-SessionApprove $true; return 'Approve-all is on for this session. I''ll run what you ask without asking first - send, reply, delete, buy and submit included. It lapses after a while on its own, or send /trust off. (Away mode is unchanged.)' }
+        return 'Approve-all is ' + $(if (Test-SessionApprove) { 'ON - I run what you ask without asking first (/trust off to stop).' } else { 'OFF - I ask before anything that sends, replies, deletes, buys or submits. Send /trust on to approve everything for this session.' })
+    }
     if ($t -match '^/stop\b') {
         $mine = @(Get-PhoneRuns)
         foreach ($r in $mine) { [IO.File]::WriteAllText((Join-Path $r.dir 'stop'), (Get-Date).ToString('o')) }
@@ -82,17 +88,19 @@ function Invoke-DoormanText($Cfg, [string]$Chat, [string]$Text) {
 function Invoke-DoormanButton($Cfg, $Cb) {
     $data = [string]$Cb.data
     $say = ''; $toast = ''
-    if ($data -match '^p:([a-z0-9]{8}):(run|no)$') {                          # a suggested task: Run it / Cancel
-        $props = Read-PhoneJson 'proposals.json'; $p = $props[$Matches[1]]
+    if ($data -match '^p:([a-z0-9]{8}):(run|no|all)$') {                      # a suggested task: Run it / Always this session / Cancel
+        $ptok = $Matches[1]; $act = $Matches[2]
+        $props = Read-PhoneJson 'proposals.json'; $p = $props[$ptok]
         if (-not $p) { $toast = 'That one is gone.' }
         else {
-            $props.Remove($Matches[1]); Save-PhoneJson 'proposals.json' $props
+            $props.Remove($ptok); Save-PhoneJson 'proposals.json' $props
             Clear-PhoneButtons ([long]$p.message)
-            if ($Matches[2] -eq 'no') { $toast = 'Cancelled.'; $say = 'Cancelled.' }
+            if ($act -eq 'no') { $toast = 'Cancelled.'; $say = 'Cancelled.' }
             else {
+                if ($act -eq 'all') { Set-SessionApprove $true }               # from now on, run without asking this session
                 $j = if ([string]$p.journey) { Get-KitJourneys $PSScriptRoot | Where-Object { $_.id -eq [string]$p.journey } | Select-Object -First 1 } else { $null }
                 $vals = [ordered]@{}; if ($p.values) { foreach ($v in $p.values.PSObject.Properties) { $vals[$v.Name] = [string]$v.Value } }
-                try { $null = Start-PhoneRun ([string]$p.task) $j $vals $(if ($p.background) { [string]$p.background } else { Get-PhoneBackground 3 }); $toast = 'Started.'; $say = "Started: $($p.task)`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it." }
+                try { $null = Start-PhoneRun ([string]$p.task) $j $vals $(if ($p.background) { [string]$p.background } else { Get-PhoneBackground 3 }); $toast = $(if ($act -eq 'all') { 'Approving all this session.' } else { 'Started.' }); $say = "Started: $($p.task)`nI'll send any question it has, a line every 5 minutes, and the result. /stop stops it.$(if ($act -eq 'all') { "`nApprove-all is on - I'll run what you ask this session without asking first. /trust off to stop." })" }
                 catch { $toast = 'Could not start.'; $say = "Couldn't start it: $($_.Exception.Message)" }
             }
         }
